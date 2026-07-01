@@ -1,0 +1,92 @@
+=== ART FUNDAMENTALS: THE ULTIMATE GRIND LIST ===
+The goal of these exercises is permanent muscle memory, spatial awareness, and complete control over your tools. Do these hundreds or thousands of times.
+
+*** THE GOLDEN RULES ***
+RULE 1: Relax your hand. Hold your mouse or pen lightly. Tension ruins fluid lines and causes fatigue.
+RULE 2: Draw from your shoulder, not your wrist. Let your entire arm do the sweeping movements.
+RULE 3: Keep your strokes confident. One smooth stroke, no scratching or "hairy" lines.
+************************
+
+PART 1: THE STRAIGHT LINE (Absolute Control)
+1. Ghosting: Place point A and point B. Hover your pen/mouse back and forth over them 3 times, without touching the canvas.
+2. Straight horizontal line (left to right)
+3. Straight horizontal line (right to left)
+4. Straight vertical line (top to bottom)
+5. Straight vertical line (bottom to top)
+6. Straight diagonal line (bottom-left to top-right)
+7. Straight diagonal line (top-left to bottom-right)
+8. Straight diagonal line (top-right to bottom-left)
+9. Straight diagonal line (bottom-right to top-left)
+10. 5 perfectly parallel horizontal lines (even spacing)
+11. 5 perfectly parallel vertical lines (even spacing)
+12. 5 perfectly parallel diagonal lines
+
+PART 2: HATCHING & PRESSURE (Line Weight)
+13. Linear Hatching (light pressure/thin lines, even spacing)
+14. Linear Hatching (heavy pressure/thick lines, even spacing)
+15. Cross-hatching (two overlapping grids of parallel lines)
+16. Complex Cross-hatching (three overlapping grids at different angles)
+17. Tapered Line: Start pressing hard, flick the wrist/shoulder to taper out to nothing
+18. Swelling Line: Start light, push hard in the middle, taper out at the end
+19. Stippling: Gradient made entirely out of dots
+
+PART 3: CURVES & ARCS (The Wrist/Shoulder Pivot)
+20. Small perfect circle (clockwise)
+21. Small perfect circle (counter-clockwise)
+22. Medium perfect circle
+23. Massive perfect circle (using full arm swing)
+24. Narrow vertical ellipse (like a coin viewed from the side)
+25. Wide horizontal ellipse (almost circular)
+26. Tilted ellipse (45 degree angle)
+27. C-Curve (convex arc)
+28. C-Curve (concave arc)
+29. S-Curve (horizontal orientation)
+30. S-Curve (vertical orientation)
+31. Inward Spiral (start outside, spiral precisely to the center)
+32. Outward Spiral (start inside, spiral to the edge with even spacing)
+33. Figure 8 / Infinity loop (horizontal orientation)
+34. Figure 8 (vertical orientation)
+
+PART 4: 2D SHAPES (Freehand, No Rulers)
+35. Perfect Square (ensure all 4 sides are truly equal)
+36. Wide Rectangle
+37. Tall Rectangle
+38. Equilateral Triangle (all sides equal)
+39. Isosceles Triangle (two sides equal)
+40. Right-Angled Triangle
+41. 5-sided Pentagon
+42. 6-sided Hexagon
+43. 8-sided Octagon
+44. Shape matching: Square with a perfect circle inside it touching all 4 edges
+
+PART 5: PERSPECTIVE & 3D (The Box)
+45. 1-Point Perspective Grid (horizon line and radiating vanishing lines)
+46. Freehand Cube in 1-point perspective (sitting below the horizon)
+47. Freehand Cube in 1-point perspective (floating above the horizon)
+48. 2-Point Perspective Grid (two vanishing points on a horizon)
+49. Freehand Cube in 2-point perspective
+50. Freehand Cube rotated 15 degrees in 2-point perspective
+51. 3-Point Perspective Grid (looking down / bird's eye view)
+52. 3-Point Perspective Grid (looking up / worm's eye view)
+53. Freehand Box in 3-point perspective
+54. Stacking Boxes: Box perfectly resting on top of another box in perspective
+
+PART 6: ORGANIC & ROUND 3D FORMS
+55. Cylinder (standing vertically in perspective)
+56. Cylinder (lying horizontally in perspective)
+57. Cone (ellipse base, converging to a single point)
+58. Sphere (circle with cross-section ellipses inside to show volume)
+59. Pyramid (square base in perspective)
+60. The "Bean": Two overlapping spheres of equal size, connected by smooth tangent lines
+61. The "Flour Sack": A bean shape but with sharp corner points indicating shoulders and hips
+62. The "Sausage": An organic, bending tube with varying thickness
+
+PART 7: FORM INTERSECTIONS & TOPOGRAPHY
+63. Surface wrapping: Sphere with contour lines wrapped around its surface like a globe
+64. Surface wrapping: Bending Sausage with contour lines wrapped around it like rubber bands
+65. Form Intersections: Box intersected by a Cylinder cutting straight through it
+66. Form Intersections: Two Boxes merging into each other
+67. Form Intersections: Sphere pierced by a Box
+68. Cast Shadows: Shadow cast by a Cube (from a single imagined light source)
+69. Cast Shadows: Shadow cast by a Sphere
+70. Form Shading: Sphere shaded with a core shadow, terminator, and reflected light

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Art Trainer — Learn the absolute fundamentals of drawing with structured, validated pixel-art challenges.">
+  <title>Art Trainer — Master the Fundamentals</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/main.css">
+</head>
+<body>
+  <!-- Welcome Overlay -->
+  <div id="welcome-overlay" class="overlay">
+    <div class="overlay-card">
+      <div class="overlay-icon">✏️</div>
+      <h1>Art Trainer</h1>
+      <p>Master the absolute fundamentals of drawing, one pixel at a time. Start at 16×16 and work your way up — the app will tell you exactly how you did.</p>
+      <button id="btn-get-started" class="btn btn-primary btn-glow">Get Started</button>
+    </div>
+  </div>
+
+  <!-- App Layout -->
+  <div class="app-layout">
+    <!-- Header -->
+    <header class="header" id="header">
+      <div class="header-left">
+        <span class="logo-icon">✏️</span>
+        <h1 class="logo-text">Art Trainer</h1>
+      </div>
+      <div class="header-right">
+        <label class="resolution-label" for="resolution-select">Resolution</label>
+        <div class="select-wrapper">
+          <select id="resolution-select">
+            <option value="16">16 × 16</option>
+            <option value="32">32 × 32</option>
+            <option value="64">64 × 64</option>
+            <option value="128">128 × 128</option>
+            <option value="256">256 × 256</option>
+            <option value="512">512 × 512</option>
+          </select>
+        </div>
+      </div>
+    </header>
+
+    <!-- Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-inner">
+        <div class="sidebar-section">
+          <h2 class="sidebar-heading">Challenges</h2>
+          <div id="challenge-list" class="challenge-list">
+            <!-- Populated by sidebar.js -->
+          </div>
+        </div>
+        <div class="sidebar-section sidebar-progress">
+          <h2 class="sidebar-heading">Overall Progress</h2>
+          <div class="progress-bar-container">
+            <div class="progress-bar" id="overall-progress-bar">
+              <div class="progress-bar-fill" id="overall-progress-fill"></div>
+            </div>
+            <span class="progress-text" id="overall-progress-text">0%</span>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content" id="main-content">
+      <!-- Challenge Header -->
+      <div class="challenge-header" id="challenge-header">
+        <div class="challenge-header-top">
+          <h2 class="challenge-name" id="challenge-name">Straight Lines</h2>
+          <span class="phase-badge" id="phase-badge">Phase 1 / 6 — 16×16</span>
+        </div>
+        <p class="challenge-instructions" id="challenge-instructions">
+          Draw 20 horizontal lines, each exactly 8 pixels wide.
+        </p>
+      </div>
+
+      <!-- Canvas Area -->
+      <div class="canvas-viewport" id="canvas-viewport">
+        <div class="canvas-container" id="canvas-container">
+          <canvas id="drawing-canvas"></canvas>
+          <canvas id="grid-canvas"></canvas>
+          <canvas id="feedback-canvas"></canvas>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="toolbar" id="toolbar">
+        <div class="toolbar-group">
+          <button class="btn btn-tool" id="btn-undo" title="Undo (Ctrl+Z)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+            <span>Undo</span>
+          </button>
+          <button class="btn btn-tool" id="btn-redo" title="Redo (Ctrl+Y)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.13-9.36L23 10"/></svg>
+            <span>Redo</span>
+          </button>
+          <button class="btn btn-tool" id="btn-clear" title="Clear Canvas">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            <span>Clear</span>
+          </button>
+          <div class="toolbar-divider"></div>
+          <button class="btn btn-tool" id="btn-grid" title="Toggle Grid">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+            <span>Grid</span>
+          </button>
+          <button class="btn btn-tool" id="btn-eraser" title="Toggle Eraser">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20H7L3 16l9-9 8 8-4 4z"/><line x1="6" y1="11" x2="13" y2="18"/></svg>
+            <span>Eraser</span>
+          </button>
+        </div>
+        <div class="toolbar-group">
+          <button class="btn btn-tool" id="btn-settings" title="Challenge Settings">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            <span>Settings</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Feedback Area -->
+      <div class="feedback-area" id="feedback-area">
+        <div class="feedback-content" id="feedback-content">
+          <!-- Populated by feedback.js -->
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Settings Panel (slide-in drawer) -->
+  <div class="settings-backdrop" id="settings-backdrop"></div>
+  <div class="settings-panel" id="settings-panel">
+    <div class="settings-header">
+      <h3>⚙️ Challenge Settings</h3>
+      <button class="btn btn-icon" id="btn-close-settings" title="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="settings-body" id="settings-body">
+      <!-- Populated by settings-panel.js -->
+    </div>
+    <div class="settings-footer">
+      <button class="btn btn-secondary" id="btn-reset-settings">Reset to Defaults</button>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div class="modal-backdrop" id="modal-backdrop"></div>
+  <div class="modal" id="confirm-modal">
+    <h3 id="modal-title">Confirm</h3>
+    <p id="modal-message">Are you sure?</p>
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="modal-cancel">Cancel</button>
+      <button class="btn btn-primary" id="modal-confirm">Confirm</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
