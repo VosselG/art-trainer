@@ -89,4 +89,4 @@ PART 7: FORM INTERSECTIONS & TOPOGRAPHY
 67. Form Intersections: Sphere pierced by a Box
 68. Cast Shadows: Shadow cast by a Cube (from a single imagined light source)
 69. Cast Shadows: Shadow cast by a Sphere
-70. Form Shading: Sphere shaded with a core shadow, terminator, and reflected light
+70. Form Shading: Sphere shaded with a core shadow, terminator, and reflected light.
