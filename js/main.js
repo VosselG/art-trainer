@@ -255,7 +255,7 @@ setInterval(window.saveSession, SAVE_INTERVAL_MS);
 window.addEventListener('beforeunload', () => window.saveSession());
 
 // --- Download PNG Logic ---
-document.getElementById('download-btn')?.addEventListener('click', () => {
+document.getElementById('download-btn')?.addEventListener('click', (e) => {
   if (strokes.length === 0) {
     alert("Nothing to download yet!");
     return;
@@ -313,10 +313,46 @@ document.getElementById('download-btn')?.addEventListener('click', () => {
 
   const dataUrl = offscreen.toDataURL('image/png');
   
-  const a = document.createElement('a');
-  a.href = dataUrl;
-  a.download = `art-trainer-${Date.now()}.png`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  if (!e.ctrlKey) {
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `art-trainer-${Date.now()}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  } else {
+    offscreen.toBlob(async (blob) => {
+      try {
+        if (typeof window.showDirectoryPicker !== 'function') {
+          alert("Direct folder access is blocked by your browser when running offline (file://).\n\nTo save files:\n- Hold CTRL + Click to use standard downloads.\n- OR run 'node server.js' to unlock direct saving!");
+          return;
+        }
+        if (!window.dirHandle) {
+          window.dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        }
+        const filename = `art-trainer-${Date.now()}.png`;
+        const fileHandle = await window.dirHandle.getFileHandle(filename, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        
+        const btn = document.getElementById('download-btn');
+        const originalColor = btn.style.color;
+        btn.style.color = '#4ade80'; // Success green
+        setTimeout(() => btn.style.color = originalColor, 1000);
+      } catch (err) {
+        console.error("Save failed or cancelled:", err);
+      }
+    });
+  }
+});
+
+// --- Clear Canvas Logic ---
+document.getElementById('clear-btn')?.addEventListener('click', () => {
+  if (strokes.length > 0) {
+    strokes = [];
+    hasUnsavedChanges = true;
+    markDirty();
+    window.saveSession();
+  }
 });

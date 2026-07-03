@@ -97,6 +97,39 @@ body {
   transform: translateY(1px);
 }
 
+.top-left-clear {
+  position: absolute;
+  top: 84px;
+  left: 24px;
+  background: var(--panel-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--panel-border);
+  color: var(--text-color);
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  transition: all 0.2s ease;
+  z-index: 10;
+}
+
+.top-left-clear:hover {
+  background: rgba(255, 50, 50, 0.2);
+  color: #ff5555;
+  border-color: rgba(255, 50, 50, 0.3);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+}
+
+.top-left-clear:active {
+  transform: translateY(1px);
+}
+
 .slider-wrapper {
   height: 200px;
   width: 24px;
