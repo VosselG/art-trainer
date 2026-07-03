@@ -66,6 +66,37 @@ body {
   opacity: 0.6;
 }
 
+.top-left-save {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  background: var(--panel-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--panel-border);
+  color: var(--text-color);
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  transition: all 0.2s ease;
+  z-index: 10;
+}
+
+.top-left-save:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+}
+
+.top-left-save:active {
+  transform: translateY(1px);
+}
+
 .slider-wrapper {
   height: 200px;
   width: 24px;

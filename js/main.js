@@ -14,6 +14,15 @@ let lastMouseY = window.innerHeight / 2;
 let strokes = [];
 let currentStroke = null;
 
+const savedStrokes = localStorage.getItem('art-trainer-strokes');
+if (savedStrokes) {
+  try {
+    strokes = JSON.parse(savedStrokes);
+  } catch (e) {
+    console.error('Failed to parse saved strokes', e);
+  }
+}
+
 let isDirty = true;
 function markDirty() { isDirty = true; }
 
@@ -230,9 +239,27 @@ function render() {
 
 requestAnimationFrame(render);
 
-// --- Auto-Save Logic ---
-window.saveDrawing = async function() {
-  if (strokes.length === 0 || !hasUnsavedChanges) return;
+// --- Auto-Save Logic (Local Storage) ---
+window.saveSession = function() {
+  if (!hasUnsavedChanges) return;
+  try {
+    localStorage.setItem('art-trainer-strokes', JSON.stringify(strokes));
+    console.log('Session auto-saved locally.');
+    hasUnsavedChanges = false;
+  } catch (err) {
+    console.error('Failed to auto-save session locally:', err);
+  }
+};
+
+setInterval(window.saveSession, SAVE_INTERVAL_MS);
+window.addEventListener('beforeunload', () => window.saveSession());
+
+// --- Download PNG Logic ---
+document.getElementById('download-btn')?.addEventListener('click', () => {
+  if (strokes.length === 0) {
+    alert("Nothing to download yet!");
+    return;
+  }
 
   // Calculate Bounding Box (in logical unscaled coordinates)
   let minX = Infinity, minY = Infinity;
@@ -253,8 +280,7 @@ window.saveDrawing = async function() {
   const height = Math.ceil(maxY - minY + padding * 2);
 
   if (width <= 0 || height <= 0 || width > 10000 || height > 10000) {
-     // Safety fallback for insanely large bounds
-     console.warn("Canvas bounds are too large to safely generate a PNG. Skipping auto-save.");
+     alert("Drawing is too large to safely generate a PNG.");
      return;
   }
 
@@ -287,20 +313,10 @@ window.saveDrawing = async function() {
 
   const dataUrl = offscreen.toDataURL('image/png');
   
-  try {
-    const res = await fetch('/save', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId, imageData: dataUrl })
-    });
-    if (res.ok) {
-      console.log('Session auto-saved.');
-      hasUnsavedChanges = false;
-    }
-  } catch (err) {
-    console.error('Failed to auto-save session:', err);
-  }
-};
-
-setInterval(window.saveDrawing, SAVE_INTERVAL_MS);
-window.addEventListener('beforeunload', () => window.saveDrawing());
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = `art-trainer-${Date.now()}.png`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+});
