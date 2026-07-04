@@ -1,5 +1,5 @@
 const canvas = document.getElementById('infinite-canvas');
-const ctx = canvas.getContext('2d', { alpha: false });
+const ctx = canvas.getContext('2d'); // Ensure alpha is true (default) for transparency in 3D mode!
 const brushSizeInput = document.getElementById('brush-size');
 const sizeDisplay = document.getElementById('size-display');
 
@@ -30,6 +30,16 @@ function markDirty() { isDirty = true; }
 const sessionId = 'session_' + Date.now();
 let hasUnsavedChanges = false;
 const SAVE_INTERVAL_MS = 2 * 60 * 1000;
+
+let is3DMode = false;
+const mainSceneViewer = document.getElementById('main-scene-viewer');
+
+// Reference Drawer elements
+const drawer = document.getElementById('reference-drawer');
+const drawerToggleBtn = document.getElementById('drawer-toggle-btn');
+const addRefBtn = document.getElementById('add-ref-btn');
+const refUpload = document.getElementById('reference-upload');
+const refGallery = document.getElementById('reference-gallery');
 
 function resize() {
   canvas.width = window.innerWidth * window.devicePixelRatio;
@@ -133,7 +143,21 @@ window.addEventListener('mouseup', (e) => {
 
 let isSpacePressed = false;
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && !isSpacePressed) {
+  if (e.code === 'Tab') {
+    e.preventDefault();
+    is3DMode = !is3DMode;
+    
+    if (is3DMode) {
+      document.body.classList.add('mode-3d');
+      canvas.classList.add('pointer-events-none');
+    } else {
+      document.body.classList.remove('mode-3d');
+      canvas.classList.remove('pointer-events-none');
+      drawer.classList.remove('drawer-open');
+      drawerToggleBtn?.classList.remove('shifted');
+    }
+    markDirty();
+  } else if (e.code === 'Space' && !isSpacePressed) {
     e.preventDefault(); // prevent scrolling
     isSpacePressed = true;
     if (!isPanning && !isDrawing) {
@@ -170,8 +194,13 @@ window.addEventListener('keyup', (e) => {
 
 function render() {
   if (isDirty) {
-    ctx.fillStyle = getComputedStyle(document.body).getPropertyValue('--bg-color').trim();
-    ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    
+    if (!is3DMode) {
+      // Dim the 3D background in 2D mode
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.75)';
+      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+    }
     
     ctx.save();
     ctx.translate(cameraX, cameraY);
@@ -225,11 +254,19 @@ function render() {
         ctx.arc(lastMouseX, lastMouseY, radius, 0, Math.PI * 2);
       }
       
-      ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--text-color').trim();
+      // Draw a highly visible white stroke with a black shadow/outline
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
       ctx.lineWidth = 1;
-      ctx.globalCompositeOperation = 'difference'; 
+      
+      // Add a subtle drop shadow to make it visible against light 3D models
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+      ctx.shadowBlur = 4;
+      
       ctx.stroke();
-      ctx.globalCompositeOperation = 'source-over';
+      
+      // Reset shadow for the rest of the drawing
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
     }
     
     isDirty = isDrawing;
@@ -356,3 +393,90 @@ document.getElementById('clear-btn')?.addEventListener('click', () => {
     window.saveSession();
   }
 });
+
+// --- Reference Drawer Logic ---
+
+drawerToggleBtn?.addEventListener('click', () => {
+  drawer.classList.toggle('drawer-open');
+  drawerToggleBtn.classList.toggle('shifted');
+});
+
+addRefBtn?.addEventListener('click', () => {
+  refUpload.click();
+});
+
+function addModelToDrawer(modelUrl, isLocalUrl = false) {
+  const container = document.createElement('div');
+  container.className = 'reference-model-container';
+  
+  const viewer = document.createElement('model-viewer');
+  viewer.src = modelUrl;
+  viewer.setAttribute('camera-controls', 'true');
+  viewer.setAttribute('auto-rotate', 'true');
+  viewer.setAttribute('shadow-intensity', '1');
+  viewer.setAttribute('environment-image', 'legacy');
+  
+  const deleteBtn = document.createElement('button');
+  deleteBtn.className = 'reference-delete-btn';
+  deleteBtn.innerHTML = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="18" y1="6" x2="6" y2="18"></line>
+      <line x1="6" y1="6" x2="18" y2="18"></line>
+    </svg>
+  `;
+  
+  const useBtn = document.createElement('button');
+  useBtn.className = 'reference-use-btn';
+  useBtn.innerText = 'Use';
+  useBtn.addEventListener('click', () => {
+    mainSceneViewer.src = modelUrl;
+  });
+  
+  deleteBtn.addEventListener('click', () => {
+    if (isLocalUrl) URL.revokeObjectURL(modelUrl); // Free up memory if it was an object URL
+    container.remove();
+  });
+  
+  container.appendChild(viewer);
+  container.appendChild(useBtn);
+  container.appendChild(deleteBtn);
+  refGallery.appendChild(container);
+}
+
+refUpload?.addEventListener('change', (e) => {
+  const files = Array.from(e.target.files);
+  files.forEach(file => {
+    if (!file.name.endsWith('.glb') && !file.name.endsWith('.gltf')) {
+      alert("Only .glb or .gltf files are supported.");
+      return;
+    }
+    
+    // Create an object URL from the local file
+    const modelUrl = URL.createObjectURL(file);
+    addModelToDrawer(modelUrl, true);
+  });
+  
+  // Clear input so same file can be selected again if needed
+  refUpload.value = '';
+});
+
+// Helper to safely load base64 as a native Blob URL to bypass any strict data URI policies
+function loadBase64AsBlobUrl(dataUrl) {
+  const parts = dataUrl.split(',');
+  const contentType = parts[0].split(':')[1].split(';')[0];
+  const b64 = parts[1];
+  const raw = window.atob(b64);
+  const rawLength = raw.length;
+  const uInt8Array = new Uint8Array(rawLength);
+  for (let i = 0; i < rawLength; ++i) {
+    uInt8Array[i] = raw.charCodeAt(i);
+  }
+  const blob = new Blob([uInt8Array], { type: contentType });
+  return URL.createObjectURL(blob);
+}
+
+// Pre-load default testing cube from the local base64 data to perfectly bypass file:// CORS
+if (typeof defaultCubeData !== 'undefined') {
+  const blobUrl = loadBase64AsBlobUrl(defaultCubeData);
+  addModelToDrawer(blobUrl, true);
+}
