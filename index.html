@@ -11,7 +11,8 @@
 </head>
 
 <body>
-  <model-viewer id="main-scene-viewer" camera-controls shadow-intensity="1" environment-image="legacy" min-camera-orbit="auto auto 5%" max-camera-orbit="auto auto 1000%"></model-viewer>
+  <!-- Three.js Container -->
+  <div id="three-container"></div>
   <canvas id="infinite-canvas"></canvas>
 
   <button id="download-btn" class="top-left-save ui-element hide-in-3d" aria-label="Save as PNG">
@@ -38,10 +39,21 @@
 
   <div id="reference-drawer" class="reference-drawer">
     <div class="drawer-header">
-      <h3>3D References</h3>
-      <button id="add-ref-btn" class="toolbar-btn">Load Model</button>
-      <input type="file" id="reference-upload" multiple accept=".glb,.gltf" style="display: none;">
+      <h3>3D REFERENCES</h3>
+      <input type="file" id="reference-upload" accept=".glb,.gltf" style="display: none;" multiple>
+      <button id="add-ref-btn" class="add-ref-btn">Load Model</button>
     </div>
+    
+    <div class="drawer-section-title">1D Shapes</div>
+    <div id="gallery-1d" class="reference-gallery primitive-grid"></div>
+    
+    <div class="drawer-section-title">2D Shapes</div>
+    <div id="gallery-2d" class="reference-gallery primitive-grid"></div>
+    
+    <div class="drawer-section-title">3D Shapes</div>
+    <div id="gallery-3d" class="reference-gallery primitive-grid"></div>
+    
+    <div class="drawer-section-title">Custom Models</div>
     <div id="reference-gallery" class="reference-gallery"></div>
   </div>
 
@@ -54,7 +66,19 @@
     </div>
   </div>
 
-  <script src="js/cubeData.js"></script>
+  <div id="parameters-panel" class="parameters-panel ui-element show-in-3d">
+    <div class="drawer-header">
+      <h3>SHAPE PARAMETERS</h3>
+    </div>
+    <div id="parameters-content" class="parameters-content">
+      <div style="padding: 16px; opacity: 0.5; font-size: 13px; text-align: center;">Select a shape to edit its parameters</div>
+    </div>
+  </div>
+
+  <script src="lib/three.min.js"></script>
+  <script src="lib/OrbitControls.js"></script>
+  <script src="lib/GLTFLoader.js"></script>
+  <script src="js/parametric.js"></script>
   <script src="js/main.js"></script>
 </body>
 

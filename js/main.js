@@ -32,7 +32,6 @@ let hasUnsavedChanges = false;
 const SAVE_INTERVAL_MS = 2 * 60 * 1000;
 
 let is3DMode = false;
-const mainSceneViewer = document.getElementById('main-scene-viewer');
 
 // Reference Drawer elements
 const drawer = document.getElementById('reference-drawer');
@@ -40,6 +39,9 @@ const drawerToggleBtn = document.getElementById('drawer-toggle-btn');
 const addRefBtn = document.getElementById('add-ref-btn');
 const refUpload = document.getElementById('reference-upload');
 const refGallery = document.getElementById('reference-gallery');
+const gallery1D = document.getElementById('gallery-1d');
+const gallery2D = document.getElementById('gallery-2d');
+const gallery3D = document.getElementById('gallery-3d');
 
 function resize() {
   canvas.width = window.innerWidth * window.devicePixelRatio;
@@ -405,16 +407,38 @@ addRefBtn?.addEventListener('click', () => {
   refUpload.click();
 });
 
-function addModelToDrawer(modelUrl, isLocalUrl = false) {
+function addModelToDrawer(modelUrl, isLocalUrl = false, targetGallery = refGallery, labelName = null) {
   const container = document.createElement('div');
   container.className = 'reference-model-container';
   
-  const viewer = document.createElement('model-viewer');
-  viewer.src = modelUrl;
-  viewer.setAttribute('camera-controls', 'true');
-  viewer.setAttribute('auto-rotate', 'true');
-  viewer.setAttribute('shadow-intensity', '1');
-  viewer.setAttribute('environment-image', 'legacy');
+  if (labelName) {
+    const label = document.createElement('div');
+    label.style.position = 'absolute';
+    label.style.top = '4px';
+    label.style.left = '8px';
+    label.style.fontSize = '10px';
+    label.style.fontWeight = 'bold';
+    label.style.pointerEvents = 'none';
+    label.style.zIndex = '10';
+    label.innerText = labelName;
+    container.appendChild(label);
+  }
+  
+  // Create thumbnail image instead of a full model-viewer instance
+  const thumb = document.createElement('img');
+  thumb.style.width = '100%';
+  thumb.style.height = '100%';
+  thumb.style.objectFit = 'contain';
+  
+  if (labelName) {
+    // It's a primitive shape, generate a thumbnail
+    thumb.src = generateThumbnail(labelName);
+  } else {
+    // Custom uploaded model placeholder
+    thumb.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path><polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline><line x1="12" y1="22.08" x2="12" y2="12"></line></svg>';
+    thumb.style.padding = '32px';
+    thumb.style.opacity = '0.5';
+  }
   
   const deleteBtn = document.createElement('button');
   deleteBtn.className = 'reference-delete-btn';
@@ -429,18 +453,28 @@ function addModelToDrawer(modelUrl, isLocalUrl = false) {
   useBtn.className = 'reference-use-btn';
   useBtn.innerText = 'Use';
   useBtn.addEventListener('click', () => {
-    mainSceneViewer.src = modelUrl;
+    if (labelName) {
+      loadParametricShape(labelName);
+    } else {
+      loadCustomModel(modelUrl);
+    }
   });
   
-  deleteBtn.addEventListener('click', () => {
-    if (isLocalUrl) URL.revokeObjectURL(modelUrl); // Free up memory if it was an object URL
+  deleteBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
     container.remove();
+    if (!isLocalUrl) {
+      URL.revokeObjectURL(modelUrl);
+    }
   });
   
-  container.appendChild(viewer);
+  container.appendChild(thumb);
   container.appendChild(useBtn);
-  container.appendChild(deleteBtn);
-  refGallery.appendChild(container);
+  if (!labelName) {
+    // Only custom models get a delete button
+    container.appendChild(deleteBtn);
+  }
+  targetGallery.appendChild(container);
 }
 
 refUpload?.addEventListener('change', (e) => {
@@ -475,8 +509,14 @@ function loadBase64AsBlobUrl(dataUrl) {
   return URL.createObjectURL(blob);
 }
 
-// Pre-load default testing cube from the local base64 data to perfectly bypass file:// CORS
-if (typeof defaultCubeData !== 'undefined') {
-  const blobUrl = loadBase64AsBlobUrl(defaultCubeData);
-  addModelToDrawer(blobUrl, true);
+// Pre-load default primitive shapes into the primitive grids
+for (const name of Object.keys(shapeDefinitions)) {
+  let targetGallery = gallery3D;
+  if (name.includes('Plane')) {
+    targetGallery = gallery2D;
+  } else if (name.includes('Line')) {
+    targetGallery = gallery1D;
+  }
+  
+  addModelToDrawer(null, true, targetGallery, name);
 }

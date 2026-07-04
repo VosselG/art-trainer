@@ -38,7 +38,7 @@ body:not(.mode-3d) .show-in-3d {
   transform: translateY(-10px);
 }
 
-#main-scene-viewer {
+#three-container {
   position: absolute;
   top: 0;
   left: 0;
@@ -202,17 +202,77 @@ body:not(.mode-3d) .show-in-3d {
   top: 0;
   right: 0;
   width: 300px;
-  height: 100%;
-  background: var(--panel-bg);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  height: 100vh;
+  background-color: var(--panel-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
   border-left: 1px solid var(--panel-border);
-  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.2);
+  transform: translateX(100%);
+  transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 50;
   display: flex;
   flex-direction: column;
-  transform: translateX(100%);
-  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  z-index: 9;
+}
+
+.parameters-panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 300px;
+  height: 100vh;
+  background-color: var(--panel-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-right: 1px solid var(--panel-border);
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+}
+
+.parameters-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.param-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.param-group label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-color);
+  display: flex;
+  justify-content: space-between;
+}
+
+.param-group input[type="range"] {
+  width: 100%;
+  appearance: none;
+  background: rgba(255, 255, 255, 0.1);
+  height: 4px;
+  border-radius: 2px;
+  outline: none;
+}
+
+.param-group input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent-color);
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.param-group input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.2);
 }
 
 .reference-drawer.drawer-open {
@@ -244,28 +304,53 @@ body:not(.mode-3d) .show-in-3d {
   gap: 16px;
   flex: 1;
 }
-
 .reference-gallery::-webkit-scrollbar {
   width: 6px;
 }
 
-.reference-gallery::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
-  border-radius: 3px;
+.reference-gallery {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.primitive-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding-bottom: 0;
+  flex: none;
+}
+
+.drawer-section-title {
+  padding: 16px 16px 0 16px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: var(--text-color);
+  opacity: 0.6;
 }
 
 .reference-model-container {
   position: relative;
   width: 100%;
   height: 250px;
-  background: rgba(0, 0, 0, 0.4);
+  background-color: rgba(255, 255, 255, 0.03);
   border-radius: 8px;
   overflow: hidden;
-  box-shadow: inset 0 4px 12px rgba(0,0,0,0.5);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--panel-border);
 }
 
-.reference-model-container model-viewer {
+.primitive-grid .reference-model-container {
+  height: 120px;
+}
+
+/* Three.js Thumbnail Canvas */
+.reference-model-container canvas {
   width: 100%;
   height: 100%;
   display: block;
