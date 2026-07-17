@@ -1,0 +1,672 @@
+# Overhauling the Shape Recognizer: Spatio-Temporal DBSCAN + Geometric Ensemble Classification
+
+## Why the current system breaks down
+
+Two independent weaknesses are compounding:
+
+1. **Clustering bug**: `evaluateCluster()` only checks whether a *new stroke's start point* falls within the *previous* cluster's bounding box + a flat 100px margin. This is a sequential, order-dependent heuristic, not real clustering — it can't reason about strokes drawn out of order, can't split two shapes drawn overlapping in time but apart in space, and can't merge a shape whose strokes were drawn in a different sequence.
+2. **$P is a global point-cloud matcher**: it resamples the *entire* point cloud to 32 points and compares centroid-normalized distributions. It has no concept of "corners," "straight edges," or "roundness" — so a squashed rectangle or a lopsided triangle can score closer to the wrong template, and there's no way to reason about *why* a match failed.
+
+The fix is architectural, not a parameter tweak: separate **grouping** (which strokes belong together) from **classification** (what shape is that group), make both robust to distortion/scale, and move all of it off the main thread.
+
+---
+
+## New architecture
+
+```
+mousedown/mousemove/mouseup (main thread)
+        │  (raw screen-space points + timestamps per finished stroke)
+        ▼
+RecognitionEngine.addStroke()  ───────────────►  Web Worker
+        │                                        (recognizer.worker.js)
+        │                                              │
+        │                                 ┌────────────┴─────────────┐
+        │                                 │ 1. Buffer strokes         │
+        │                                 │ 2. Debounce (700ms idle)  │
+        │                                 │ 3. Spatio-temporal DBSCAN │
+        │                                 │    (groups strokes)       │
+        │                                 │ 4. Per-cluster:           │
+        │                                 │    Convex Hull            │
+        │                                 │    → Angle-based corner   │
+        │                                 │      simplification       │
+        │                                 │    → Circularity check    │
+        │                                 │    → $P ensemble fallback │
+        │                                 │      only if ambiguous    │
+        │                                 └────────────┬─────────────┘
+        │◄────────────── postMessage({name, score}) ───┘
+        ▼
+HUD counters updated (shapeCounts, flashHUDItem)
+```
+
+Key design decisions:
+
+- **DBSCAN over strokes, not points** — transitive spatial grouping instead of a fragile "am I near the last shape" check. It also folds in a **temporal gate** (strokes more than ~4s apart never merge even if spatially close), which the pure spatial approach couldn't express.
+- **Geometry before $P** — convex hull + turn-angle corner filtering + circularity (`4πA/P²`) directly measures "is this basically 3 corners / 4 right-ish angles / round," which tolerates skew, rotation, and wildly uneven proportions far better than point-cloud resampling.
+- **$P demoted to a tie-breaker** — only consulted when the geometric signal is weak/ambiguous (e.g. 5–6 noisy hull corners with medium circularity). This keeps its rotation/scale invariance as a safety net without letting it be the primary source of false positives.
+- **Everything expensive lives in a Worker.** Convex hull is O(n log n), DBSCAN here is O(n²) but n is "strokes drawn in the last ~1s" (almost always < 30), so it's microseconds — but it's still fully isolated from the render loop, guaranteeing the 60fps `requestAnimationFrame` draw loop never stalls, no matter how messy the sketch gets.
+- **Graceful fallback with no Worker** (e.g. running directly off `file://`, where Chrome blocks `new Worker()` due to CORS): the same pure algorithm runs on the main thread but scheduled via `requestIdleCallback`, so it only executes in the browser's spare cycles between frames.
+
+---
+
+## Libraries/models needed
+
+**None to download.** This stays 100% vanilla JS, reusing your existing `lib/pdollar.js`. 
+
+*Optional future phase (not required, mentioned for completeness):* if you ever want to recognize dozens of QuickDraw-style categories instead of 3 primitives, you'd want a tiny pretrained CNN — e.g. convert a subset of Google's [Quick, Draw! dataset](https://github.com/googlecreativelab/quickdraw-dataset) into a small Keras model and run `tensorflowjs_converter` to get a ~200–500KB model, loaded locally with `tf.min.js` (~1MB) via `<script>` — fully offline-capable. For 3 well-defined primitives this is overkill; the geometric ensemble below is faster, smaller, fully deterministic/debuggable, and needs zero binary assets.
+
+---
+
+## File changes
+
+```
+art-trainer/
+├── index.html                 (add one <script> tag)
+├── js/
+│   ├── main.js                 (edit: remove old cluster code, add RecognitionEngine)
+│   ├── shape-classifier.js     (NEW — shared pure algorithm, used by worker + fallback)
+│   └── recognizer.worker.js    (NEW — Worker entry point)
+└── lib/
+    └── pdollar.js               (unchanged, now only used as an ensemble fallback)
+```
+
+### `index.html` — add before `main.js`
+
+```html
+<script src="lib/pdollar.js"></script>
+<script src="js/shape-classifier.js"></script> <!-- NEW -->
+<script src="js/main.js"></script>
+```
+
+---
+
+## `js/shape-classifier.js` (new file)
+
+Pure, dependency-free geometry + clustering, shared verbatim by the worker and the main-thread fallback. Attaches itself to `self`, which resolves correctly in both `window` and `WorkerGlobalScope`.
+
+```js
+// js/shape-classifier.js
+// Shared, dependency-free geometry + ensemble shape classification engine.
+// Runs identically inside a Web Worker or on the main thread (fallback mode).
+// Requires lib/pdollar.js to be loaded first (for Point / PDollarRecognizer).
+
+(function (global) {
+
+  // ---------------- Geometry primitives ----------------
+
+  function convexHull(points) {
+    const pts = points
+      .map(p => ({ x: p.X, y: p.Y }))
+      .sort((a, b) => (a.x - b.x) || (a.y - b.y));
+
+    const unique = [];
+    for (const p of pts) {
+      const last = unique[unique.length - 1];
+      if (!last || last.x !== p.x || last.y !== p.y) unique.push(p);
+    }
+    if (unique.length < 3) return unique;
+
+    const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+
+    const lower = [];
+    for (const p of unique) {
+      while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
+      lower.push(p);
+    }
+    const upper = [];
+    for (let i = unique.length - 1; i >= 0; i--) {
+      const p = unique[i];
+      while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
+      upper.push(p);
+    }
+    upper.pop();
+    lower.pop();
+    return lower.concat(upper);
+  }
+
+  function polygonArea(poly) {
+    let a = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const j = (i + 1) % poly.length;
+      a += poly[i].x * poly[j].y - poly[j].x * poly[i].y;
+    }
+    return Math.abs(a / 2);
+  }
+
+  function polygonPerimeter(poly) {
+    let p = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const j = (i + 1) % poly.length;
+      p += Math.hypot(poly[j].x - poly[i].x, poly[j].y - poly[i].y);
+    }
+    return p;
+  }
+
+  // Strips near-collinear vertices from a CLOSED hull so only real corners
+  // remain — this is what makes the classifier tolerant of hand tremor
+  // and heavily distorted proportions (a "square" doesn't need square pixels,
+  // it just needs 4 real direction changes).
+  function simplifyHullByAngle(hull, angleThresholdDeg) {
+    const n = hull.length;
+    if (n < 3) return hull.slice();
+    const keep = [];
+    for (let i = 0; i < n; i++) {
+      const prev = hull[(i - 1 + n) % n];
+      const curr = hull[i];
+      const next = hull[(i + 1) % n];
+      const v1x = curr.x - prev.x, v1y = curr.y - prev.y;
+      const v2x = next.x - curr.x, v2y = next.y - curr.y;
+      let turn = (Math.atan2(v2y, v2x) - Math.atan2(v1y, v1x)) * 180 / Math.PI;
+      while (turn > 180) turn -= 360;
+      while (turn < -180) turn += 360;
+      if (Math.abs(turn) > angleThresholdDeg) keep.push(curr);
+    }
+    return keep.length >= 3 ? keep : hull.slice();
+  }
+
+  function computeInteriorAngles(poly) {
+    const n = poly.length;
+    const angles = [];
+    for (let i = 0; i < n; i++) {
+      const prev = poly[(i - 1 + n) % n];
+      const curr = poly[i];
+      const next = poly[(i + 1) % n];
+      const v1x = prev.x - curr.x, v1y = prev.y - curr.y;
+      const v2x = next.x - curr.x, v2y = next.y - curr.y;
+      const mag1 = Math.hypot(v1x, v1y), mag2 = Math.hypot(v2x, v2y);
+      if (mag1 === 0 || mag2 === 0) { angles.push(180); continue; }
+      const dot = (v1x * v2x + v1y * v2y) / (mag1 * mag2);
+      angles.push(Math.acos(Math.max(-1, Math.min(1, dot))) * 180 / Math.PI);
+    }
+    return angles;
+  }
+
+  // ---------------- $P ensemble (fallback only) ----------------
+
+  function createPrimitiveRecognizer() {
+    const recognizer = new PDollarRecognizer();
+    recognizer.DeleteUserGestures();
+
+    recognizer.AddGesture("Triangle", [
+      new Point(50, 10, 1), new Point(10, 90, 1), new Point(90, 90, 1), new Point(50, 10, 1)
+    ]);
+    recognizer.AddGesture("Square", [
+      new Point(10, 10, 1), new Point(90, 10, 1), new Point(90, 90, 1),
+      new Point(10, 90, 1), new Point(10, 10, 1)
+    ]);
+    const circlePts = [];
+    for (let i = 0; i <= 32; i++) {
+      const theta = (i / 32) * Math.PI * 2;
+      circlePts.push(new Point(50 + 40 * Math.cos(theta), 50 + 40 * Math.sin(theta), 1));
+    }
+    recognizer.AddGesture("Circle", circlePts);
+
+    return recognizer;
+  }
+
+  // points: array of pdollar Point({X,Y,ID}) merged from every stroke in a cluster.
+  function classifyShape(points, recognizer) {
+    if (!points || points.length < 6) return null;
+
+    const hull = convexHull(points);
+    if (hull.length < 3) return null;
+
+    const area = polygonArea(hull);
+    const perimeter = polygonPerimeter(hull);
+    if (perimeter < 1e-6) return null;
+
+    const circularity = (4 * Math.PI * area) / (perimeter * perimeter); // 1.0 == perfect circle
+    const corners = simplifyHullByAngle(hull, 20);
+    const cornerCount = corners.length;
+    const angles = computeInteriorAngles(corners);
+
+    let name = null;
+    let score = 0;
+
+    if (circularity > 0.80 && cornerCount >= 6) {
+      name = 'Circle';
+      score = Math.min(1, circularity);
+    } else if (cornerCount === 3) {
+      const degenerate = angles.some(a => a < 12 || a > 156);
+      name = 'Triangle';
+      score = degenerate ? 0.55 : 0.92;
+    } else if (cornerCount === 4) {
+      const avgDeviation = angles.reduce((s, a) => s + Math.abs(a - 90), 0) / angles.length;
+      name = 'Square';
+      score = Math.max(0.35, 1 - avgDeviation / 45);
+    }
+
+    // Only consult $P when geometry is inconclusive (e.g. noisy 5-6 corner hulls).
+    if ((!name || score < 0.55) && recognizer) {
+      const pResult = recognizer.Recognize(points);
+      if (pResult.Name !== 'No match.' && pResult.Score > 0.4 && pResult.Score > score) {
+        name = pResult.Name;
+        score = pResult.Score;
+      }
+    }
+
+    return (name && score > 0.4) ? { name, score } : null;
+  }
+
+  // ---------------- Spatio-temporal DBSCAN over strokes ----------------
+
+  function bboxDistance(a, b) {
+    const dx = Math.max(a.minX - b.maxX, b.minX - a.maxX, 0);
+    const dy = Math.max(a.minY - b.maxY, b.minY - a.maxY, 0);
+    return Math.sqrt(dx * dx + dy * dy);
+  }
+
+  function withinReach(a, b, eps, maxTimeGapMs) {
+    if (bboxDistance(a.bbox, b.bbox) > eps) return false;
+    const timeGap = Math.max(a.startTime, b.startTime) - Math.min(a.endTime, b.endTime);
+    return timeGap <= maxTimeGapMs;
+  }
+
+  // Groups strokes that likely form one shape, transitively, using real
+  // spatial proximity + a temporal gate (so two shapes drawn in the same
+  // spot minutes apart never get merged).
+  function clusterStrokes(strokes, eps, minPts, maxTimeGapMs) {
+    const n = strokes.length;
+    const labels = new Array(n).fill(0);
+    let clusterId = 0;
+
+    function regionQuery(idx) {
+      const out = [];
+      for (let j = 0; j < n; j++) {
+        if (j !== idx && withinReach(strokes[idx], strokes[j], eps, maxTimeGapMs)) out.push(j);
+      }
+      return out;
+    }
+
+    for (let i = 0; i < n; i++) {
+      if (labels[i] !== 0) continue;
+      clusterId++;
+      labels[i] = clusterId;
+      const seeds = regionQuery(i);
+      for (let k = 0; k < seeds.length; k++) {
+        const j = seeds[k];
+        if (labels[j] !== 0) continue;
+        labels[j] = clusterId;
+        const jNeighbors = regionQuery(j);
+        if (jNeighbors.length + 1 >= minPts) {
+          for (const nn of jNeighbors) if (!seeds.includes(nn)) seeds.push(nn);
+        }
+      }
+    }
+
+    const map = {};
+    for (let i = 0; i < n; i++) (map[labels[i]] = map[labels[i]] || []).push(strokes[i]);
+    return Object.values(map);
+  }
+
+  global.ShapeClassifier = {
+    convexHull, polygonArea, polygonPerimeter, simplifyHullByAngle,
+    computeInteriorAngles, createPrimitiveRecognizer, classifyShape,
+    clusterStrokes, bboxDistance
+  };
+
+})(typeof self !== 'undefined' ? self : this);
+```
+
+---
+
+## `js/recognizer.worker.js` (new file)
+
+```js
+// js/recognizer.worker.js
+// Off-main-thread stroke clustering + classification, so the render loop
+// never drops a frame regardless of how messy the sketch gets.
+
+importScripts('../lib/pdollar.js', './shape-classifier.js');
+
+const recognizer = ShapeClassifier.createPrimitiveRecognizer();
+
+const DEBOUNCE_MS      = 700;   // idle time before we evaluate what's pending
+const DBSCAN_EPS_PX    = 130;   // max gap (px) between stroke bboxes to be "same shape"
+const DBSCAN_MIN_PTS   = 1;     // a single stroke can already be a full shape
+const MAX_TIME_GAP_MS  = 4000;  // never merge strokes drawn >4s apart
+
+let strokeBuffer = [];
+let debounceTimer = null;
+
+function resetDebounce() {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(processBuffer, DEBOUNCE_MS);
+}
+
+function processBuffer() {
+  if (strokeBuffer.length === 0) return;
+
+  const clusters = ShapeClassifier.clusterStrokes(
+    strokeBuffer, DBSCAN_EPS_PX, DBSCAN_MIN_PTS, MAX_TIME_GAP_MS
+  );
+
+  const results = [];
+  for (const cluster of clusters) {
+    const cloud = [];
+    let sid = 1;
+    for (const stroke of cluster) {
+      for (const p of stroke.points) cloud.push(new Point(p.x, p.y, sid));
+      sid++;
+    }
+    const classification = ShapeClassifier.classifyShape(cloud, recognizer);
+    if (classification) {
+      results.push({ name: classification.name, score: classification.score });
+    }
+  }
+
+  strokeBuffer = [];
+  if (results.length > 0) {
+    self.postMessage({ type: 'recognition-result', results });
+  }
+}
+
+self.onmessage = function (e) {
+  const msg = e.data;
+  if (msg.type === 'add-stroke') {
+    strokeBuffer.push(msg.stroke);
+    resetDebounce();
+  } else if (msg.type === 'flush-now') {
+    clearTimeout(debounceTimer);
+    processBuffer();
+  } else if (msg.type === 'reset') {
+    clearTimeout(debounceTimer);
+    strokeBuffer = [];
+  }
+};
+```
+
+> **Note:** classic (non-module) Workers can't be constructed from `file://` in Chrome/Firefox due to CORS restrictions on `importScripts`. Serve the app with your existing `node server.js` (or any static server) to get the full off-thread pipeline. The code below automatically detects this and degrades gracefully.
+
+---
+
+## `js/main.js` — replacement code
+
+### 1. Delete entirely
+Remove these blocks from the top of `main.js` (they move into `shape-classifier.js` / the worker):
+
+- `const pdollar = new PDollarRecognizer(); pdollar.DeleteUserGestures();`
+- the `trianglePts` / `squarePts` / `circlePts` + `pdollar.AddGesture(...)` blocks
+- `pdollarStrokeID`, `currentCluster`, `clusterBounds`, `activeStrokeBounds`, `clusterTimeout`
+- the whole `evaluateCluster()` function
+
+**Keep unchanged**: `shapeCounts`, `updateShapeHUD()`, `flashHUDItem()`.
+
+### 2. Add the recognition engine bootstrap (put this where the old pdollar block was)
+
+```js
+// --- Recognition Engine (Worker-backed, with main-thread fallback) ---
+
+function createRecognitionEngine(onResults) {
+  const state = { impl: null };
+
+  function buildFallbackEngine() {
+    const recognizer = ShapeClassifier.createPrimitiveRecognizer();
+    let buffer = [];
+    let timer = null;
+    const DEBOUNCE_MS = 700;
+    const EPS = 130;
+    const MAX_TIME_GAP_MS = 4000;
+
+    function process() {
+      if (buffer.length === 0) return;
+      const run = () => {
+        const clusters = ShapeClassifier.clusterStrokes(buffer, EPS, 1, MAX_TIME_GAP_MS);
+        const results = [];
+        for (const cluster of clusters) {
+          const cloud = [];
+          let sid = 1;
+          for (const stroke of cluster) {
+            for (const p of stroke.points) cloud.push(new Point(p.x, p.y, sid));
+            sid++;
+          }
+          const classification = ShapeClassifier.classifyShape(cloud, recognizer);
+          if (classification) results.push(classification);
+        }
+        buffer = [];
+        if (results.length > 0) onResults(results);
+      };
+      // Never compete with the render loop: run during browser idle time.
+      if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 500 });
+      else setTimeout(run, 0);
+    }
+
+    return {
+      addStroke(stroke) {
+        buffer.push(stroke);
+        clearTimeout(timer);
+        timer = setTimeout(process, DEBOUNCE_MS);
+      },
+      flushNow() { clearTimeout(timer); process(); },
+      reset() { clearTimeout(timer); buffer = []; }
+    };
+  }
+
+  try {
+    const worker = new Worker('js/recognizer.worker.js');
+    worker.onmessage = (e) => {
+      if (e.data.type === 'recognition-result') onResults(e.data.results);
+    };
+    worker.onerror = (err) => {
+      console.warn('Recognition worker crashed — switching to main-thread fallback.', err);
+      state.impl = buildFallbackEngine();
+    };
+    state.impl = {
+      addStroke: (s) => worker.postMessage({ type: 'add-stroke', stroke: s }),
+      flushNow: () => worker.postMessage({ type: 'flush-now' }),
+      reset: () => worker.postMessage({ type: 'reset' })
+    };
+  } catch (err) {
+    console.warn(
+      'Web Workers unavailable (running via file://?). Using main-thread fallback. ' +
+      'Run "node server.js" to enable full off-thread recognition.', err
+    );
+    state.impl = buildFallbackEngine();
+  }
+
+  return {
+    addStroke: (s) => state.impl.addStroke(s),
+    flushNow: () => state.impl.flushNow(),
+    reset: () => state.impl.reset()
+  };
+}
+
+const recognitionEngine = createRecognitionEngine((results) => {
+  for (const result of results) {
+    if (shapeCounts[result.name] === undefined) continue;
+    shapeCounts[result.name]++;
+    localStorage.setItem('art-trainer-shape-counts', JSON.stringify(shapeCounts));
+    updateShapeHUD();
+    flashHUDItem(result.name);
+  }
+});
+
+// --- Per-stroke capture helpers (screen-space, timestamped) ---
+let activeRecognitionStroke = null;
+let recognitionStrokeId = 0;
+
+function startRecognitionStroke(x, y) {
+  if (is3DMode) return;
+  recognitionStrokeId++;
+  activeRecognitionStroke = {
+    id: recognitionStrokeId,
+    startTime: performance.now(),
+    endTime: performance.now(),
+    points: [{ x, y }],
+    bbox: { minX: x, minY: y, maxX: x, maxY: y }
+  };
+}
+
+function appendRecognitionPoint(x, y) {
+  if (!activeRecognitionStroke) return;
+  activeRecognitionStroke.points.push({ x, y });
+  const b = activeRecognitionStroke.bbox;
+  b.minX = Math.min(b.minX, x);
+  b.minY = Math.min(b.minY, y);
+  b.maxX = Math.max(b.maxX, x);
+  b.maxY = Math.max(b.maxY, y);
+}
+
+function endRecognitionStroke() {
+  if (!activeRecognitionStroke) return;
+  activeRecognitionStroke.endTime = performance.now();
+  if (activeRecognitionStroke.points.length >= 2) {
+    recognitionEngine.addStroke(activeRecognitionStroke);
+  }
+  activeRecognitionStroke = null;
+}
+```
+
+### 3. Update the event listeners
+
+**`mousedown`** — remove the old "Evaluate previous cluster if outside bounds" block and the `pdollarStrokeID`/`currentCluster` pushes; replace with:
+
+```js
+canvas.addEventListener('mousedown', (e) => {
+  if (e.button === 1) {
+    isPanning = true;
+    e.preventDefault();
+  } else if (e.button === 0 && !isDrawing) {
+    isDrawing = true;
+    hasUnsavedChanges = true;
+
+    const brushSize = parseInt(brushSizeInput.value, 10);
+    const color = getComputedStyle(document.body).getPropertyValue('--text-color').trim();
+
+    currentStroke = {
+      width: brushSize,
+      color: color,
+      points: [{
+        x: (e.clientX - cameraX) / scale,
+        y: (e.clientY - cameraY) / scale
+      }]
+    };
+    strokes.push(currentStroke);
+
+    startRecognitionStroke(e.clientX, e.clientY);
+  }
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+  markDirty();
+});
+```
+
+**`mousemove`** — replace the `currentCluster.push(...)` block with:
+
+```js
+window.addEventListener('mousemove', (e) => {
+  if (isPanning) {
+    cameraX += e.clientX - lastMouseX;
+    cameraY += e.clientY - lastMouseY;
+  } else if (isDrawing && currentStroke) {
+    currentStroke.points.push({
+      x: (e.clientX - cameraX) / scale,
+      y: (e.clientY - cameraY) / scale
+    });
+    appendRecognitionPoint(e.clientX, e.clientY);
+  }
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+  markDirty();
+});
+```
+
+**`mouseup`** — replace the cluster-bounds-merging + `clusterTimeout` block with a simple `endRecognitionStroke()` call:
+
+```js
+window.addEventListener('mouseup', (e) => {
+  if (e.button === 1) {
+    isPanning = false;
+  } else if (e.button === 0) {
+    if (isDrawing && !is3DMode) {
+      endRecognitionStroke();
+    }
+    isDrawing = false;
+    currentStroke = null;
+  }
+  markDirty();
+});
+```
+
+**`Tab` (2D/3D toggle)** — replace `if (is3DMode && currentCluster.length > 0) evaluateCluster();` with:
+
+```js
+if (e.code === 'Tab') {
+  e.preventDefault();
+  is3DMode = !is3DMode;
+
+  if (is3DMode) {
+    recognitionEngine.flushNow(); // evaluate whatever's pending before leaving 2D
+  }
+  // ...rest of the Tab handler unchanged...
+}
+```
+
+**Spacebar drawing** — this previously bypassed recognition entirely (a latent bug). Now wire it into the same capture helpers:
+
+```js
+} else if (e.code === 'Space' && !isSpacePressed) {
+  e.preventDefault();
+  isSpacePressed = true;
+  if (!isPanning && !isDrawing) {
+    isDrawing = true;
+    hasUnsavedChanges = true;
+    const brushSize = parseInt(brushSizeInput.value, 10);
+    const color = getComputedStyle(document.body).getPropertyValue('--text-color').trim();
+
+    currentStroke = {
+      width: brushSize,
+      color: color,
+      points: [{
+        x: (lastMouseX - cameraX) / scale,
+        y: (lastMouseY - cameraY) / scale
+      }]
+    };
+    strokes.push(currentStroke);
+    startRecognitionStroke(lastMouseX, lastMouseY); // NEW
+    markDirty();
+  }
+}
+```
+
+```js
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    isSpacePressed = false;
+    if (isDrawing) {
+      endRecognitionStroke(); // NEW
+      isDrawing = false;
+      currentStroke = null;
+      markDirty();
+    }
+  }
+});
+```
+
+**Clear button** — replace `if (currentCluster.length > 0) evaluateCluster();` with a hard reset (discard pending recognition state instead of scoring half-erased shapes):
+
+```js
+document.getElementById('clear-btn')?.addEventListener('click', () => {
+  recognitionEngine.reset();
+  if (strokes.length > 0) {
+    strokes = [];
+    hasUnsavedChanges = true;
+    markDirty();
+    window.saveSession();
+  }
+});
+```
+
+---
+
+## Tuning knobs & testing notes
+
+| Constant | Location | Effect |
+|---|---|---|
+| `DBSCAN_EPS_PX` (130) | worker + fallback | Max screen-pixel gap between stroke bounding boxes to be considered "the same shape." Lower it if adjacent shapes get merged; raise it if multi-stroke shapes (e.g. a square drawn as 4 separate lines with gaps) get split. |
+| `MAX_TIME_GAP_MS` (4000) | worker + fallback | Prevents strokes drawn far apart in time from merging even if spatially close. |
+| `DEBOUNCE_MS` (700) | worker + fallback | How long to wait after the last stroke before scoring the cluster. |
+| `circularity > 0.80` | `classifyShape` | Lower toward `0.7` if legitimately round shapes (fast/sloppy circles) aren't triggering; the trade-off is squarish shapes with rounded corners starting to false-positive as circles. |
+| `angleThresholdDeg = 20` | `simplifyHullByAngle` | How sharp a turn must be to count as a "corner." Raise it if noisy strokes are producing phantom 5th/6th corners on triangles/squares. |
+
+Because clustering and classification are pure functions in `shape-classifier.js`, you can unit-test them directly in Node/console without any DOM or Worker involved — feed synthetic point arrays through `ShapeClassifier.classifyShape()` and assert on `.name`/`.score`, which was not really possible with the old inline logic tangled into the canvas event handlers.

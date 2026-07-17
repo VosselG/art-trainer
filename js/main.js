@@ -8,6 +8,7 @@ let cameraY = 0;
 let scale = 1;
 let isPanning = false;
 let isDrawing = false;
+let is3DMode = false;
 let lastMouseX = window.innerWidth / 2;
 let lastMouseY = window.innerHeight / 2;
 
@@ -26,12 +27,159 @@ if (savedStrokes) {
 let isDirty = true;
 function markDirty() { isDirty = true; }
 
+// --- Recognition Engine (Worker-backed, with main-thread fallback) ---
+
+function createRecognitionEngine(onResults) {
+  const state = { impl: null };
+
+  function buildFallbackEngine() {
+    const recognizer = ShapeClassifier.createPrimitiveRecognizer();
+    let buffer = [];
+    let timer = null;
+    const DEBOUNCE_MS = 700;
+    const EPS = 130;
+    const MAX_TIME_GAP_MS = 4000;
+
+    function process() {
+      if (buffer.length === 0) return;
+      const run = () => {
+        const clusters = ShapeClassifier.clusterStrokes(buffer, EPS, 1, MAX_TIME_GAP_MS);
+        const results = [];
+        for (const cluster of clusters) {
+          const cloud = [];
+          let sid = 1;
+          for (const stroke of cluster) {
+            for (const p of stroke.points) cloud.push(new Point(p.x, p.y, sid));
+            sid++;
+          }
+          const classification = ShapeClassifier.classifyShape(cloud, recognizer);
+          if (classification) results.push(classification);
+        }
+        buffer = [];
+        if (results.length > 0) onResults(results);
+      };
+      // Never compete with the render loop: run during browser idle time.
+      if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 500 });
+      else setTimeout(run, 0);
+    }
+
+    return {
+      addStroke(stroke) {
+        buffer.push(stroke);
+        clearTimeout(timer);
+        timer = setTimeout(process, DEBOUNCE_MS);
+      },
+      flushNow() { clearTimeout(timer); process(); },
+      reset() { clearTimeout(timer); buffer = []; }
+    };
+  }
+
+  try {
+    const worker = new Worker('js/recognizer.worker.js');
+    worker.onmessage = (e) => {
+      if (e.data.type === 'recognition-result') onResults(e.data.results);
+    };
+    worker.onerror = (err) => {
+      console.warn('Recognition worker crashed \u2014 switching to main-thread fallback.', err);
+      state.impl = buildFallbackEngine();
+    };
+    state.impl = {
+      addStroke: (s) => worker.postMessage({ type: 'add-stroke', stroke: s }),
+      flushNow: () => worker.postMessage({ type: 'flush-now' }),
+      reset: () => worker.postMessage({ type: 'reset' })
+    };
+  } catch (err) {
+    console.warn(
+      'Web Workers unavailable (running via file://?). Using main-thread fallback. ' +
+      'Run "node server.js" to enable full off-thread recognition.', err
+    );
+    state.impl = buildFallbackEngine();
+  }
+
+  return {
+    addStroke: (s) => state.impl.addStroke(s),
+    flushNow: () => state.impl.flushNow(),
+    reset: () => state.impl.reset()
+  };
+}
+
+const recognitionEngine = createRecognitionEngine((results) => {
+  for (const result of results) {
+    if (shapeCounts[result.name] === undefined) continue;
+    shapeCounts[result.name]++;
+    localStorage.setItem('art-trainer-shape-counts', JSON.stringify(shapeCounts));
+    updateShapeHUD();
+    flashHUDItem(result.name);
+  }
+});
+
+// --- Shape HUD Logic ---
+let shapeCounts = JSON.parse(localStorage.getItem('art-trainer-shape-counts')) || {
+  Triangle: 0,
+  Square: 0,
+  Circle: 0
+};
+
+function updateShapeHUD() {
+  const tEl = document.getElementById('count-triangle');
+  const sEl = document.getElementById('count-square');
+  const cEl = document.getElementById('count-circle');
+  if (tEl) tEl.innerText = shapeCounts.Triangle;
+  if (sEl) sEl.innerText = shapeCounts.Square;
+  if (cEl) cEl.innerText = shapeCounts.Circle;
+}
+
+function flashHUDItem(shapeName) {
+  const el = document.getElementById(`count-${shapeName.toLowerCase()}`);
+  if (el && el.parentElement) {
+    el.parentElement.classList.remove('hud-flash');
+    void el.parentElement.offsetWidth; // force reflow
+    el.parentElement.classList.add('hud-flash');
+  }
+}
+
+window.addEventListener('DOMContentLoaded', updateShapeHUD);
+updateShapeHUD();
+
+// --- Per-stroke capture helpers (screen-space, timestamped) ---
+let activeRecognitionStroke = null;
+let recognitionStrokeId = 0;
+
+function startRecognitionStroke(x, y) {
+  if (is3DMode) return;
+  recognitionStrokeId++;
+  activeRecognitionStroke = {
+    id: recognitionStrokeId,
+    startTime: performance.now(),
+    endTime: performance.now(),
+    points: [{ x, y }],
+    bbox: { minX: x, minY: y, maxX: x, maxY: y }
+  };
+}
+
+function appendRecognitionPoint(x, y) {
+  if (!activeRecognitionStroke) return;
+  activeRecognitionStroke.points.push({ x, y });
+  const b = activeRecognitionStroke.bbox;
+  b.minX = Math.min(b.minX, x);
+  b.minY = Math.min(b.minY, y);
+  b.maxX = Math.max(b.maxX, x);
+  b.maxY = Math.max(b.maxY, y);
+}
+
+function endRecognitionStroke() {
+  if (!activeRecognitionStroke) return;
+  activeRecognitionStroke.endTime = performance.now();
+  if (activeRecognitionStroke.points.length >= 2) {
+    recognitionEngine.addStroke(activeRecognitionStroke);
+  }
+  activeRecognitionStroke = null;
+}
+
 // Session auto-save
 const sessionId = 'session_' + Date.now();
 let hasUnsavedChanges = false;
 const SAVE_INTERVAL_MS = 2 * 60 * 1000;
-
-let is3DMode = false;
 
 // Reference Drawer elements
 const drawer = document.getElementById('reference-drawer');
@@ -100,6 +248,7 @@ canvas.addEventListener('mousedown', (e) => {
   } else if (e.button === 0 && !isDrawing) { 
     isDrawing = true;
     hasUnsavedChanges = true;
+    
     const brushSize = parseInt(brushSizeInput.value, 10);
     const color = getComputedStyle(document.body).getPropertyValue('--text-color').trim();
     
@@ -112,6 +261,8 @@ canvas.addEventListener('mousedown', (e) => {
       }]
     };
     strokes.push(currentStroke);
+    
+    startRecognitionStroke(e.clientX, e.clientY);
   }
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
@@ -127,6 +278,7 @@ window.addEventListener('mousemove', (e) => {
       x: (e.clientX - cameraX) / scale,
       y: (e.clientY - cameraY) / scale
     });
+    appendRecognitionPoint(e.clientX, e.clientY);
   }
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
@@ -137,6 +289,9 @@ window.addEventListener('mouseup', (e) => {
   if (e.button === 1) {
     isPanning = false;
   } else if (e.button === 0) {
+    if (isDrawing && !is3DMode) {
+      endRecognitionStroke();
+    }
     isDrawing = false;
     currentStroke = null;
   }
@@ -148,6 +303,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Tab') {
     e.preventDefault();
     is3DMode = !is3DMode;
+    
+    if (is3DMode) {
+      recognitionEngine.flushNow();
+    }
     
     if (is3DMode) {
       document.body.classList.add('mode-3d');
@@ -177,6 +336,7 @@ window.addEventListener('keydown', (e) => {
         }]
       };
       strokes.push(currentStroke);
+      startRecognitionStroke(lastMouseX, lastMouseY);
       markDirty();
     }
   }
@@ -187,6 +347,7 @@ window.addEventListener('keyup', (e) => {
     e.preventDefault();
     isSpacePressed = false;
     if (isDrawing) {
+      endRecognitionStroke();
       isDrawing = false;
       currentStroke = null;
       markDirty();
@@ -388,6 +549,7 @@ document.getElementById('download-btn')?.addEventListener('click', (e) => {
 
 // --- Clear Canvas Logic ---
 document.getElementById('clear-btn')?.addEventListener('click', () => {
+  recognitionEngine.reset();
   if (strokes.length > 0) {
     strokes = [];
     hasUnsavedChanges = true;

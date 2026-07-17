@@ -187,17 +187,28 @@ function buildParameterUI(name) {
       slider.min = key === 'detail' ? 0 : 3;
       slider.max = 64;
       slider.step = 1;
+      slider.dataset.isSegment = 'true';
     } else {
       slider.min = 0.01;
       slider.max = key === 'length' || key === 'height' ? 5 : 2;
-      slider.step = 0.01;
+      slider.step = 0.01; // Always allow fine steps natively
+      slider.dataset.isSegment = 'false';
     }
     
     slider.value = value;
     
     slider.addEventListener('input', (e) => {
-      const num = parseFloat(e.target.value);
-      valDisplay.innerText = num;
+      let num = parseFloat(e.target.value);
+      
+      // Custom snapping logic: snap to 0.1 unless Ctrl is held
+      if (slider.dataset.isSegment === 'false' && !e.ctrlKey) {
+        num = Math.round(num * 10) / 10;
+        if (num < slider.min) num = parseFloat(slider.min);
+        e.target.value = num; // Snap the physical thumb
+      }
+      
+      // Format display cleanly
+      valDisplay.innerText = num.toFixed((slider.dataset.isSegment === 'false' && e.ctrlKey) ? 2 : 1).replace(/\.0$/, '');
       def.params[key] = num;
       
       // Update geometry instantly
