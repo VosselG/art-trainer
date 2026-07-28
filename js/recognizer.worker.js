@@ -7,7 +7,7 @@ importScripts('../lib/pdollar.js', './shape-classifier.js');
 const recognizer = ShapeClassifier.createPrimitiveRecognizer();
 
 const DEBOUNCE_MS      = 700;   // idle time before we evaluate what's pending
-const DBSCAN_EPS_PX    = 130;   // max gap (px) between stroke bboxes to be "same shape"
+const MAX_EPS          = 130;   // upper bound on the merge radius (world units)
 const DBSCAN_MIN_PTS   = 1;     // a single stroke can already be a full shape
 const MAX_TIME_GAP_MS  = 4000;  // never merge strokes drawn >4s apart
 
@@ -22,23 +22,14 @@ function resetDebounce() {
 function processBuffer() {
   if (strokeBuffer.length === 0) return;
 
-  const clusters = ShapeClassifier.clusterStrokes(
-    strokeBuffer, DBSCAN_EPS_PX, DBSCAN_MIN_PTS, MAX_TIME_GAP_MS
-  );
-
-  const results = [];
-  for (const cluster of clusters) {
-    const cloud = [];
-    let sid = 1;
-    for (const stroke of cluster) {
-      for (const p of stroke.points) cloud.push(new Point(p.x, p.y, sid));
-      sid++;
-    }
-    const classification = ShapeClassifier.classifyShape(cloud, recognizer);
-    if (classification) {
-      results.push({ name: classification.name, score: classification.score });
-    }
-  }
+  // Adaptive eps + per-stroke ensemble lives in the shared classifier so the
+  // worker and the main-thread fallback stay behaviourally identical.
+  const results = ShapeClassifier.classifyClusters(strokeBuffer, {
+    recognizer,
+    maxEps: MAX_EPS,
+    minPts: DBSCAN_MIN_PTS,
+    maxTimeGapMs: MAX_TIME_GAP_MS
+  });
 
   strokeBuffer = [];
   if (results.length > 0) {

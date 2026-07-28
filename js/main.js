@@ -37,24 +37,18 @@ function createRecognitionEngine(onResults) {
     let buffer = [];
     let timer = null;
     const DEBOUNCE_MS = 700;
-    const EPS = 130;
+    const MAX_EPS = 130;
     const MAX_TIME_GAP_MS = 4000;
 
     function process() {
       if (buffer.length === 0) return;
       const run = () => {
-        const clusters = ShapeClassifier.clusterStrokes(buffer, EPS, 1, MAX_TIME_GAP_MS);
-        const results = [];
-        for (const cluster of clusters) {
-          const cloud = [];
-          let sid = 1;
-          for (const stroke of cluster) {
-            for (const p of stroke.points) cloud.push(new Point(p.x, p.y, sid));
-            sid++;
-          }
-          const classification = ShapeClassifier.classifyShape(cloud, recognizer);
-          if (classification) results.push(classification);
-        }
+        const results = ShapeClassifier.classifyClusters(buffer, {
+          recognizer,
+          maxEps: MAX_EPS,
+          minPts: 1,
+          maxTimeGapMs: MAX_TIME_GAP_MS
+        });
         buffer = [];
         if (results.length > 0) onResults(results);
       };
@@ -141,13 +135,21 @@ function flashHUDItem(shapeName) {
 window.addEventListener('DOMContentLoaded', updateShapeHUD);
 updateShapeHUD();
 
-// --- Per-stroke capture helpers (screen-space, timestamped) ---
+// --- Per-stroke capture helpers (WORLD-space, timestamped) ---
+// Points are stored in world coordinates (the same space as `strokes`), NOT
+// screen pixels. Screen space made the clustering radius depend on the zoom
+// level: zoomed out, separate shapes merged; zoomed in, one shape split.
+function toWorld(clientX, clientY) {
+  return { x: (clientX - cameraX) / scale, y: (clientY - cameraY) / scale };
+}
+
 let activeRecognitionStroke = null;
 let recognitionStrokeId = 0;
 
-function startRecognitionStroke(x, y) {
+function startRecognitionStroke(clientX, clientY) {
   if (is3DMode) return;
   recognitionStrokeId++;
+  const { x, y } = toWorld(clientX, clientY);
   activeRecognitionStroke = {
     id: recognitionStrokeId,
     startTime: performance.now(),
@@ -157,8 +159,9 @@ function startRecognitionStroke(x, y) {
   };
 }
 
-function appendRecognitionPoint(x, y) {
+function appendRecognitionPoint(clientX, clientY) {
   if (!activeRecognitionStroke) return;
+  const { x, y } = toWorld(clientX, clientY);
   activeRecognitionStroke.points.push({ x, y });
   const b = activeRecognitionStroke.bbox;
   b.minX = Math.min(b.minX, x);

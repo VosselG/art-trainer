@@ -189,3 +189,77 @@ Being honest about limits — these remain open after items 1–6 and would need
 The recognizer's geometry pipeline is sound; what's missing is a **rejection stage**. Right now every cluster of ink is forced into one of three buckets. Adding the two cheap gates (closure + ink coverage) plus the fill-ratio discriminator takes precision from 54% to 100% on my corpus while keeping recall at ~99%, in about 60 lines of one pure, already-testable file.
 
 I'd sequence it as: **items 1, 2, 5 first** (biggest win, ~15 lines, very low risk), then 3, 4, 6, then revisit the ellipse question, then the clustering items.
+
+---
+
+# IMPLEMENTATION RESULTS (follow-up)
+
+All recommended fixes are implemented in `js/shape-classifier.js`, with the
+worker (`js/recognizer.worker.js`) and main-thread fallback (`js/main.js`)
+rewired to the shared `ShapeClassifier.classifyClusters()` entry point.
+
+## Measured outcome, identical 1,400-sample corpus
+
+| Metric | Before | After |
+|---|---|---|
+| Precision | 54.3% | **100.0%** |
+| Recall | 100.0% | **100.0%** |
+| False HUD counts | 505 | **0** |
+| HUD inflation | 1.84x | **1.00x** |
+| Realistic sketch w/ zero primitives | 1 false count | **0** |
+
+Every previously-failing false positive is now rejected: straight line, letter
+L, letter S, squiggle, half-arc, pentagon, hexagon, 5-point star, crossing
+lines - all **0%**.
+
+## What was implemented
+
+1. **Closure gate** - first-to-last point distance over bbox diagonal, applied
+   only to single-stroke input.
+2. **Ink-coverage gate** - ink path length vs hull perimeter must be ~[0.78, 1.45].
+3. **Min-area-rect fill ratio** as the primary, rotation-invariant discriminator
+   (rect ~1.0, ellipse ~pi/4, triangle ~0.5). Replaces `circularity`.
+4. **Ellipse-fit residual** - rejects lumpy closed scribbles that land in the
+   circle's fill band.
+5. **Outline structure** - RDP + collinear merging gives a stable side count;
+   a separate straightness measure decides round vs polygonal. Replaces
+   `majorSides`; 5+ sided shapes are now explicitly rejected.
+6. **$P template pollution fixed** - `PointClouds.length = 0` instead of
+   `DeleteUserGestures()`, so only Triangle/Square/Circle are loaded.
+7. **Size floor** - `MIN_AREA` / `MIN_DIAGONAL` reject sub-40px noise.
+8. **World-space capture** - recognition strokes are converted via `toWorld()`,
+   so clustering no longer depends on zoom level (verified 0.25x - 4x).
+9. **Adaptive eps** - merge radius derived from stroke size, fixing the
+   "row of 5 squares chains into one line" bug.
+10. **Per-stroke ensemble** - recovers nested constructions (circle inside a
+    square) and shapes drawn next to hatching.
+
+## Regression status (see `tests/`)
+
+- Rotation 0-45 degrees, all shapes: **100%**
+- Aspect ratio 1:1 - 8:1, rects AND ellipses: **97-100%** (ellipses at 2:1+
+  previously scored **0%**)
+- Multi-stroke shapes, overshoot, corner gaps: **100%**
+- Size 40px - 640px: **98-100%**
+- Clustering scenarios (`tests/stress-cluster2.js`): **13/13 pass**
+- Perf: `classifyShape` ~2.1ms on a 2,049-point stroke (was 0.74ms; still far
+  inside budget and off the main thread)
+
+## Known remaining limits
+
+- **Circle with a >20% gap: ~67%.** The closure gate is deliberately strict;
+  `MAX_CLOSURE` is the knob if you want more tolerance for open circles.
+- **Very wobbly circles (8px tremor): 85%.**
+- **Shapes under ~40px are rejected outright** by the size floor, by design -
+  at that scale pen noise genuinely exceeds the signal.
+- **Random closed blobs still register as Circle ~11% of the time.** A blob
+  that happens to be convex and near-elliptical is legitimately hard to
+  distinguish from a sloppy circle; tightening further starts costing real
+  circle recall.
+- **Ellipses count as `Circle`.** This was flagged as an open question and
+  implemented as "yes" - appropriate for a perspective-drawing trainer, but
+  easy to split into its own HUD category later.
+
+All thresholds live in one `TUNING` object at the top of the classifier, and
+`classifyShape(points, recognizer, true)` returns the full metric set plus a
+rejection `reason` for debugging.
