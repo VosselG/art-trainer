@@ -45,11 +45,26 @@ window.addEventListener('resize', () => {
 });
 
 // Render Loop
+let threeAnimId = null;
 function animateThree() {
-  requestAnimationFrame(animateThree);
+  threeAnimId = requestAnimationFrame(animateThree);
   controls.update();
   renderer.render(scene, camera);
 }
+
+window.pauseThreeRender = function() {
+  if (threeAnimId !== null) {
+    cancelAnimationFrame(threeAnimId);
+    threeAnimId = null;
+  }
+};
+
+window.resumeThreeRender = function() {
+  if (threeAnimId === null) {
+    animateThree();
+  }
+};
+
 animateThree();
 
 // 3. Shape Definitions & Parameters

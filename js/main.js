@@ -101,7 +101,11 @@ const recognitionEngine = createRecognitionEngine((results) => {
   for (const result of results) {
     if (shapeCounts[result.name] === undefined) continue;
     shapeCounts[result.name]++;
-    localStorage.setItem('art-trainer-shape-counts', JSON.stringify(shapeCounts));
+    try {
+      localStorage.setItem('art-trainer-shape-counts', JSON.stringify(shapeCounts));
+    } catch (e) {
+      console.warn("LocalStorage quota exceeded for shape counts.", e);
+    }
     updateShapeHUD();
     flashHUDItem(result.name);
   }
@@ -206,8 +210,20 @@ function resize() {
 window.addEventListener('resize', resize);
 resize();
 
+function updateCursorSize() {
+  const cursor = document.getElementById('custom-cursor');
+  if (cursor) {
+    const brushSize = parseInt(brushSizeInput.value, 10);
+    const radius = (brushSize / 2) * scale;
+    const outerSize = Math.max(12, radius + 6) * 2;
+    cursor.style.width = `${outerSize}px`;
+    cursor.style.height = `${outerSize}px`;
+  }
+}
+
 brushSizeInput.addEventListener('input', (e) => {
   sizeDisplay.textContent = `${e.target.value}px`;
+  updateCursorSize();
   markDirty();
 });
 
@@ -240,6 +256,7 @@ canvas.addEventListener('wheel', (e) => {
   cameraY = e.clientY - (e.clientY - cameraY) * (newScale / scale);
   scale = newScale;
   
+  updateCursorSize();
   markDirty();
 }, { passive: false });
 
@@ -276,16 +293,25 @@ window.addEventListener('mousemove', (e) => {
   if (isPanning) {
     cameraX += e.clientX - lastMouseX;
     cameraY += e.clientY - lastMouseY;
+    markDirty();
   } else if (isDrawing && currentStroke) {
     currentStroke.points.push({
       x: (e.clientX - cameraX) / scale,
       y: (e.clientY - cameraY) / scale
     });
     appendRecognitionPoint(e.clientX, e.clientY);
+    markDirty();
   }
+  
+  if (!is3DMode) {
+    const cursor = document.getElementById('custom-cursor');
+    if (cursor) {
+      cursor.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate3d(-50%, -50%, 0)`;
+    }
+  }
+
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
-  markDirty();
 });
 
 window.addEventListener('mouseup', (e) => {
@@ -314,11 +340,13 @@ window.addEventListener('keydown', (e) => {
     if (is3DMode) {
       document.body.classList.add('mode-3d');
       canvas.classList.add('pointer-events-none');
+      if (window.resumeThreeRender) window.resumeThreeRender();
     } else {
       document.body.classList.remove('mode-3d');
       canvas.classList.remove('pointer-events-none');
       drawer.classList.remove('drawer-open');
       drawerToggleBtn?.classList.remove('shifted');
+      if (window.pauseThreeRender) window.pauseThreeRender();
     }
     markDirty();
   } else if (e.code === 'Space' && !isSpacePressed) {
@@ -391,50 +419,7 @@ function render() {
     }
     ctx.restore();
     
-    // Draw dynamic cursor footprint (drawn outside of scale so we use screen coords)
-    if (!isPanning && !isDrawing) {
-      const brushSize = parseInt(brushSizeInput.value, 10);
-      const radius = (brushSize / 2) * scale;
-      
-      const crosshairOuter = Math.max(12, radius + 6);
-      const crosshairInner = radius + 2;
-      
-      ctx.beginPath();
-      
-      // Draw reticle crosshairs
-      ctx.moveTo(lastMouseX - crosshairOuter, lastMouseY);
-      ctx.lineTo(lastMouseX - crosshairInner, lastMouseY);
-      
-      ctx.moveTo(lastMouseX + crosshairInner, lastMouseY);
-      ctx.lineTo(lastMouseX + crosshairOuter, lastMouseY);
-      
-      ctx.moveTo(lastMouseX, lastMouseY - crosshairOuter);
-      ctx.lineTo(lastMouseX, lastMouseY - crosshairInner);
-      
-      ctx.moveTo(lastMouseX, lastMouseY + crosshairInner);
-      ctx.lineTo(lastMouseX, lastMouseY + crosshairOuter);
-      
-      // Draw actual brush circle
-      if (radius >= 0.5) {
-        ctx.moveTo(lastMouseX + radius, lastMouseY);
-        ctx.arc(lastMouseX, lastMouseY, radius, 0, Math.PI * 2);
-      }
-      
-      // Draw a highly visible white stroke with a black shadow/outline
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.lineWidth = 1;
-      
-      // Add a subtle drop shadow to make it visible against light 3D models
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
-      ctx.shadowBlur = 4;
-      
-      ctx.stroke();
-      
-      // Reset shadow for the rest of the drawing
-      ctx.shadowColor = 'transparent';
-      ctx.shadowBlur = 0;
-    }
-    
+    // Custom cursor rendering has been moved to DOM/CSS in mousemove handler.
     isDirty = isDrawing;
   }
   requestAnimationFrame(render);
@@ -443,13 +428,20 @@ function render() {
 requestAnimationFrame(render);
 
 // --- Auto-Save Logic (Local Storage) ---
+let isStorageFull = false;
+
 window.saveSession = function() {
-  if (!hasUnsavedChanges) return;
+  if (!hasUnsavedChanges || isStorageFull) return;
   try {
     localStorage.setItem('art-trainer-strokes', JSON.stringify(strokes));
     console.log('Session auto-saved locally.');
     hasUnsavedChanges = false;
   } catch (err) {
+    if (err.name === 'QuotaExceededError') {
+      isStorageFull = true;
+      const warning = document.getElementById('storage-warning');
+      if (warning) warning.style.display = 'block';
+    }
     console.error('Failed to auto-save session locally:', err);
   }
 };
@@ -684,4 +676,9 @@ for (const name of Object.keys(shapeDefinitions)) {
   }
   
   addModelToDrawer(null, true, targetGallery, name);
+}
+
+// Pause Three.js render loop initially since we start in 2D mode
+if (!is3DMode && window.pauseThreeRender) {
+  window.pauseThreeRender();
 }

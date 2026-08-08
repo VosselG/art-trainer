@@ -13,6 +13,7 @@ const MAX_TIME_GAP_MS  = 4000;  // never merge strokes drawn >4s apart
 
 let strokeBuffer = [];
 let debounceTimer = null;
+const MAX_BUFFER_SIZE = 50;
 
 function resetDebounce() {
   clearTimeout(debounceTimer);
@@ -41,7 +42,13 @@ self.onmessage = function (e) {
   const msg = e.data;
   if (msg.type === 'add-stroke') {
     strokeBuffer.push(msg.stroke);
-    resetDebounce();
+    if (strokeBuffer.length >= MAX_BUFFER_SIZE) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+      processBuffer();
+    } else {
+      resetDebounce();
+    }
   } else if (msg.type === 'flush-now') {
     clearTimeout(debounceTimer);
     processBuffer();

@@ -14,6 +14,10 @@
   <!-- Three.js Container -->
   <div id="three-container"></div>
   <canvas id="infinite-canvas"></canvas>
+  <div id="custom-cursor" class="custom-cursor hide-in-3d">
+    <div class="cursor-crosshair-h"></div>
+    <div class="cursor-crosshair-v"></div>
+  </div>
 
   <button id="download-btn" class="top-left-save ui-element hide-in-3d" aria-label="Save as PNG">
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -73,6 +77,10 @@
     <div id="parameters-content" class="parameters-content">
       <div style="padding: 16px; opacity: 0.5; font-size: 13px; text-align: center;">Select a shape to edit its parameters</div>
     </div>
+  </div>
+
+  <div id="storage-warning" class="storage-warning" style="display: none;">
+    Local storage full. Session will not auto-save. Use the Download button to export your work.
   </div>
 
   <div id="shape-hud" class="shape-hud ui-element">
