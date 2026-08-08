@@ -14,6 +14,7 @@ const MAX_TIME_GAP_MS  = 4000;  // never merge strokes drawn >4s apart
 let strokeBuffer = [];
 let debounceTimer = null;
 const MAX_BUFFER_SIZE = 50;
+let lastConsumedId = -1;
 
 function resetDebounce() {
   clearTimeout(debounceTimer);
@@ -23,9 +24,14 @@ function resetDebounce() {
 function processBuffer() {
   if (strokeBuffer.length === 0) return;
 
+  const pendingStrokes = strokeBuffer.filter(s => s.id > lastConsumedId);
+  strokeBuffer = [];
+  
+  if (pendingStrokes.length === 0) return;
+
   // Adaptive eps + per-stroke ensemble lives in the shared classifier so the
   // worker and the main-thread fallback stay behaviourally identical.
-  const results = ShapeClassifier.classifyClusters(strokeBuffer, {
+  const results = ShapeClassifier.classifyClusters(pendingStrokes, {
     recognizer,
     maxEps: MAX_EPS,
     minPts: DBSCAN_MIN_PTS,
@@ -41,7 +47,20 @@ function processBuffer() {
 self.onmessage = function (e) {
   const msg = e.data;
   if (msg.type === 'add-stroke') {
-    strokeBuffer.push(msg.stroke);
+    const stroke = msg.stroke;
+    
+    // --- FAST PATH: Immediate Single-Stroke Evaluation ---
+    const cloud = stroke.points.map(p => new Point(p.x, p.y, stroke.id));
+    const singleResult = ShapeClassifier.classifyShape(cloud, recognizer);
+    
+    if (singleResult && singleResult.name) {
+      lastConsumedId = Math.max(lastConsumedId, stroke.id);
+      self.postMessage({ type: 'recognition-result', results: [{ name: singleResult.name, score: singleResult.score }] });
+      return;
+    }
+
+    // --- SLOW PATH ---
+    strokeBuffer.push(stroke);
     if (strokeBuffer.length >= MAX_BUFFER_SIZE) {
       clearTimeout(debounceTimer);
       debounceTimer = null;
@@ -55,5 +74,6 @@ self.onmessage = function (e) {
   } else if (msg.type === 'reset') {
     clearTimeout(debounceTimer);
     strokeBuffer = [];
+    lastConsumedId = -1;
   }
 };

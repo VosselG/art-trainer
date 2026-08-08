@@ -39,17 +39,23 @@ function createRecognitionEngine(onResults) {
     const DEBOUNCE_MS = 700;
     const MAX_EPS = 130;
     const MAX_TIME_GAP_MS = 4000;
+    let lastConsumedId = -1;
 
     function process() {
       if (buffer.length === 0) return;
+      
+      const pending = buffer.filter(s => s.id > lastConsumedId);
+      buffer = [];
+      
+      if (pending.length === 0) return;
+
       const run = () => {
-        const results = ShapeClassifier.classifyClusters(buffer, {
+        const results = ShapeClassifier.classifyClusters(pending, {
           recognizer,
           maxEps: MAX_EPS,
           minPts: 1,
           maxTimeGapMs: MAX_TIME_GAP_MS
         });
-        buffer = [];
         if (results.length > 0) onResults(results);
       };
       // Never compete with the render loop: run during browser idle time.
@@ -59,12 +65,23 @@ function createRecognitionEngine(onResults) {
 
     return {
       addStroke(stroke) {
+        // --- FAST PATH ---
+        const cloud = stroke.points.map(p => new Point(p.x, p.y, stroke.id));
+        const singleResult = ShapeClassifier.classifyShape(cloud, recognizer);
+        
+        if (singleResult && singleResult.name) {
+            lastConsumedId = Math.max(lastConsumedId, stroke.id);
+            onResults([{ name: singleResult.name, score: singleResult.score }]);
+            return; // Skip buffer and debounce
+        }
+
+        // --- SLOW PATH ---
         buffer.push(stroke);
         clearTimeout(timer);
         timer = setTimeout(process, DEBOUNCE_MS);
       },
       flushNow() { clearTimeout(timer); process(); },
-      reset() { clearTimeout(timer); buffer = []; }
+      reset() { clearTimeout(timer); buffer = []; lastConsumedId = -1; }
     };
   }
 
