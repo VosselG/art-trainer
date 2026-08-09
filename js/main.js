@@ -39,22 +39,30 @@ function createRecognitionEngine(onResults) {
     const DEBOUNCE_MS = 700;
     const MAX_EPS = 130;
     const MAX_TIME_GAP_MS = 4000;
-    let lastConsumedId = -1;
+    // Ids of strokes already counted by the FAST PATH. Kept as a set so a
+    // fast-pathed stroke is skipped by the batch flush WITHOUT evicting
+    // unrelated in-progress strokes that happen to have lower ids.
+    const consumedIds = new Set();
 
     function process() {
       if (buffer.length === 0) return;
       
-      const pending = buffer.filter(s => s.id > lastConsumedId);
+      const pending = buffer.filter(s => !consumedIds.has(s.id));
       buffer = [];
       
       if (pending.length === 0) return;
+
+      // Match the worker: use the most zoomed-in stroke so the world-space
+      // size floor tracks on-screen size at any zoom level.
+      const scale = pending.reduce((m, s) => Math.max(m, s.scale || 1), 1);
 
       const run = () => {
         const results = ShapeClassifier.classifyClusters(pending, {
           recognizer,
           maxEps: MAX_EPS,
           minPts: 1,
-          maxTimeGapMs: MAX_TIME_GAP_MS
+          maxTimeGapMs: MAX_TIME_GAP_MS,
+          scale
         });
         if (results.length > 0) onResults(results);
       };
@@ -67,10 +75,10 @@ function createRecognitionEngine(onResults) {
       addStroke(stroke) {
         // --- FAST PATH ---
         const cloud = stroke.points.map(p => new Point(p.x, p.y, stroke.id));
-        const singleResult = ShapeClassifier.classifyShape(cloud, recognizer);
+        const singleResult = ShapeClassifier.classifyShape(cloud, recognizer, false, { scale: stroke.scale || 1 });
         
         if (singleResult && singleResult.name) {
-            lastConsumedId = Math.max(lastConsumedId, stroke.id);
+            consumedIds.add(stroke.id);
             onResults([{ name: singleResult.name, score: singleResult.score }]);
             return; // Skip buffer and debounce
         }
@@ -81,7 +89,7 @@ function createRecognitionEngine(onResults) {
         timer = setTimeout(process, DEBOUNCE_MS);
       },
       flushNow() { clearTimeout(timer); process(); },
-      reset() { clearTimeout(timer); buffer = []; lastConsumedId = -1; }
+      reset() { clearTimeout(timer); buffer = []; consumedIds.clear(); }
     };
   }
 
@@ -175,6 +183,7 @@ function startRecognitionStroke(clientX, clientY) {
     id: recognitionStrokeId,
     startTime: performance.now(),
     endTime: performance.now(),
+    scale: scale,
     points: [{ x, y }],
     bbox: { minX: x, minY: y, maxX: x, maxY: y }
   };
@@ -367,6 +376,7 @@ window.addEventListener('keydown', (e) => {
     }
     markDirty();
   } else if (e.code === 'Space' && !isSpacePressed) {
+    if (is3DMode) return; // don't paint invisible strokes onto the 2D layer while in 3D
     e.preventDefault(); // prevent scrolling
     isSpacePressed = true;
     if (!isPanning && !isDrawing) {

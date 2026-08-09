@@ -14,7 +14,10 @@ const MAX_TIME_GAP_MS  = 4000;  // never merge strokes drawn >4s apart
 let strokeBuffer = [];
 let debounceTimer = null;
 const MAX_BUFFER_SIZE = 50;
-let lastConsumedId = -1;
+// Ids of strokes already counted by the FAST PATH. Tracked as a set so a
+// fast-pathed stroke is skipped by a later batch flush WITHOUT evicting
+// unrelated in-progress strokes that happen to have lower ids.
+const consumedIds = new Set();
 
 function resetDebounce() {
   clearTimeout(debounceTimer);
@@ -24,10 +27,15 @@ function resetDebounce() {
 function processBuffer() {
   if (strokeBuffer.length === 0) return;
 
-  const pendingStrokes = strokeBuffer.filter(s => s.id > lastConsumedId);
+  const pendingStrokes = strokeBuffer.filter(s => !consumedIds.has(s.id));
   strokeBuffer = [];
   
   if (pendingStrokes.length === 0) return;
+
+  // Every stroke in a flush was drawn at roughly the user's current zoom;
+  // use the most zoomed-in one so the world-space size floor in
+  // classifyShape tracks on-screen size instead of rejecting deep-zoom shapes.
+  const scale = pendingStrokes.reduce((m, s) => Math.max(m, s.scale || 1), 1);
 
   // Adaptive eps + per-stroke ensemble lives in the shared classifier so the
   // worker and the main-thread fallback stay behaviourally identical.
@@ -35,7 +43,8 @@ function processBuffer() {
     recognizer,
     maxEps: MAX_EPS,
     minPts: DBSCAN_MIN_PTS,
-    maxTimeGapMs: MAX_TIME_GAP_MS
+    maxTimeGapMs: MAX_TIME_GAP_MS,
+    scale
   });
 
   strokeBuffer = [];
@@ -51,10 +60,10 @@ self.onmessage = function (e) {
     
     // --- FAST PATH: Immediate Single-Stroke Evaluation ---
     const cloud = stroke.points.map(p => new Point(p.x, p.y, stroke.id));
-    const singleResult = ShapeClassifier.classifyShape(cloud, recognizer);
+    const singleResult = ShapeClassifier.classifyShape(cloud, recognizer, false, { scale: stroke.scale || 1 });
     
     if (singleResult && singleResult.name) {
-      lastConsumedId = Math.max(lastConsumedId, stroke.id);
+      consumedIds.add(stroke.id);
       self.postMessage({ type: 'recognition-result', results: [{ name: singleResult.name, score: singleResult.score }] });
       return;
     }
@@ -74,6 +83,6 @@ self.onmessage = function (e) {
   } else if (msg.type === 'reset') {
     clearTimeout(debounceTimer);
     strokeBuffer = [];
-    lastConsumedId = -1;
+    consumedIds.clear();
   }
 };

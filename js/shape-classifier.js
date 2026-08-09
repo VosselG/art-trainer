@@ -391,8 +391,15 @@
   };
 
   // points: array of pdollar Point({X,Y,ID}) merged from every stroke in a cluster.
-  function classifyShape(points, recognizer, debug) {
+  // opts.scale: zoom factor the points were captured at (world = screen / scale).
+  // The absolute size floor is in world units, so scale it down when zoomed in
+  // to keep "reject accidental small marks" tracking on-screen size.
+  function classifyShape(points, recognizer, debug, opts) {
+    const o = opts || {};
+    const zoom = o.scale != null && o.scale > 0 ? o.scale : 1;
     const T = TUNING;
+    const minArea = T.MIN_AREA / (zoom * zoom);
+    const minDiagonal = T.MIN_DIAGONAL / zoom;
     const reject = (reason, extra) =>
       debug ? Object.assign({ name: null, reason }, extra || {}) : null;
 
@@ -412,7 +419,7 @@
       if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
     }
     const diagonal = Math.hypot(maxX - minX, maxY - minY);
-    if (area < T.MIN_AREA || diagonal < T.MIN_DIAGONAL) return reject('too-small', { area, diagonal });
+    if (area < minArea || diagonal < minDiagonal) return reject('too-small', { area, diagonal });
 
     const strokePoints = splitByStrokeId(points);
 
@@ -550,7 +557,7 @@
   // single stroke that is itself a complete shape. This is what recovers
   // nested constructions (a circle drawn inside a square) and shapes sitting
   // next to hatching/shading, which the whole-cluster-only path merged away.
-  function classifyClusterEnsemble(cluster, recognizer) {
+  function classifyClusterEnsemble(cluster, recognizer, opts) {
     const toCloud = (strokes) => {
       const cloud = [];
       let sid = 1;
@@ -561,13 +568,13 @@
       return cloud;
     };
 
-    const whole = classifyShape(toCloud(cluster), recognizer);
+    const whole = classifyShape(toCloud(cluster), recognizer, false, opts);
 
     // Each stroke that independently forms a valid closed shape.
     const solo = [];
     if (cluster.length > 1) {
       for (const stroke of cluster) {
-        const r = classifyShape(toCloud([stroke]), recognizer);
+        const r = classifyShape(toCloud([stroke]), recognizer, false, opts);
         if (r && r.name) solo.push(r);
       }
     }
@@ -591,7 +598,7 @@
 
     const results = [];
     for (const cluster of clusters) {
-      for (const r of classifyClusterEnsemble(cluster, o.recognizer)) {
+      for (const r of classifyClusterEnsemble(cluster, o.recognizer, o)) {
         results.push({ name: r.name, score: r.score });
       }
     }
