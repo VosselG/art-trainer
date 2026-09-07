@@ -1,23 +1,28 @@
 // js/recognizer.worker.js
-// Off-main-thread stroke clustering + classification, so the render loop
-// never drops a frame regardless of how messy the sketch gets.
+// Off-main-thread stroke clustering + classification.
 
 importScripts('../lib/pdollar.js', './shape-classifier.js');
 
 const recognizer = ShapeClassifier.createPrimitiveRecognizer();
 
-const DEBOUNCE_MS      = 700;   // idle time before we evaluate what's pending
-const MAX_EPS          = 130;   // upper bound on the merge radius (world units)
-const DBSCAN_MIN_PTS   = 1;     // a single stroke can already be a full shape
-const MAX_TIME_GAP_MS  = 4000;  // never merge strokes drawn >4s apart
+const DEBOUNCE_MS = 700;
+const MAX_EPS = 130;
+const DBSCAN_MIN_PTS = 1;
+const MAX_TIME_GAP_MS = 4000;
+const MAX_BUFFER_SIZE = 50;
 
 let strokeBuffer = [];
 let debounceTimer = null;
-const MAX_BUFFER_SIZE = 50;
-// Ids of strokes already counted by the FAST PATH. Tracked as a set so a
-// fast-pathed stroke is skipped by a later batch flush WITHOUT evicting
-// unrelated in-progress strokes that happen to have lower ids.
-const consumedIds = new Set();
+
+function cloudFromFlat(stroke) {
+  const coords = stroke && stroke.coords;
+  if (!coords || typeof coords.length !== 'number') return [];
+  const cloud = new Array(Math.floor(coords.length / 2));
+  for (let i = 0, p = 0; i + 1 < coords.length; i += 2, p++) {
+    cloud[p] = new Point(coords[i], coords[i + 1], stroke.id);
+  }
+  return cloud;
+}
 
 function resetDebounce() {
   clearTimeout(debounceTimer);
@@ -27,18 +32,11 @@ function resetDebounce() {
 function processBuffer() {
   if (strokeBuffer.length === 0) return;
 
-  const pendingStrokes = strokeBuffer.filter(s => !consumedIds.has(s.id));
+  const pendingStrokes = strokeBuffer;
   strokeBuffer = [];
-  
-  if (pendingStrokes.length === 0) return;
+  debounceTimer = null;
 
-  // Every stroke in a flush was drawn at roughly the user's current zoom;
-  // use the most zoomed-in one so the world-space size floor in
-  // classifyShape tracks on-screen size instead of rejecting deep-zoom shapes.
   const scale = pendingStrokes.reduce((m, s) => Math.max(m, s.scale || 1), 1);
-
-  // Adaptive eps + per-stroke ensemble lives in the shared classifier so the
-  // worker and the main-thread fallback stay behaviourally identical.
   const results = ShapeClassifier.classifyClusters(pendingStrokes, {
     recognizer,
     maxEps: MAX_EPS,
@@ -47,7 +45,6 @@ function processBuffer() {
     scale
   });
 
-  strokeBuffer = [];
   if (results.length > 0) {
     self.postMessage({ type: 'recognition-result', results });
   }
@@ -57,18 +54,22 @@ self.onmessage = function (e) {
   const msg = e.data;
   if (msg.type === 'add-stroke') {
     const stroke = msg.stroke;
-    
-    // --- FAST PATH: Immediate Single-Stroke Evaluation ---
-    const cloud = stroke.points.map(p => new Point(p.x, p.y, stroke.id));
-    const singleResult = ShapeClassifier.classifyShape(cloud, recognizer, false, { scale: stroke.scale || 1 });
-    
+
+    // FAST PATH: successful strokes return immediately and are never inserted
+    // into the slow buffer, so no lifetime "consumed id" bookkeeping is needed.
+    const cloud = cloudFromFlat(stroke);
+    const singleResult = ShapeClassifier.classifyShape(
+      cloud,
+      recognizer,
+      false,
+      { scale: stroke.scale || 1 }
+    );
+
     if (singleResult && singleResult.name) {
-      consumedIds.add(stroke.id);
       self.postMessage({ type: 'recognition-result', results: [{ name: singleResult.name, score: singleResult.score }] });
       return;
     }
 
-    // --- SLOW PATH ---
     strokeBuffer.push(stroke);
     if (strokeBuffer.length >= MAX_BUFFER_SIZE) {
       clearTimeout(debounceTimer);
@@ -79,10 +80,11 @@ self.onmessage = function (e) {
     }
   } else if (msg.type === 'flush-now') {
     clearTimeout(debounceTimer);
+    debounceTimer = null;
     processBuffer();
   } else if (msg.type === 'reset') {
     clearTimeout(debounceTimer);
+    debounceTimer = null;
     strokeBuffer = [];
-    consumedIds.clear();
   }
 };

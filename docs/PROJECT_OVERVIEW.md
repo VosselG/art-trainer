@@ -1,233 +1,399 @@
 # Art Trainer — Project Overview
 
-Generated 2026-08-09 from a full file-by-file pass of the repository.
+Updated 2026-09-07 after the Phase 3 resource-optimization pass.
 
 ## 1. Project Summary
 
-**Art Trainer** is an offline-first, browser-only drawing trainer for practicing art fundamentals (straight lines, hatching, 2D shapes, perspective boxes, and organic 3D forms — see `docs/fundamentals.txt` for the drill list). The user draws freehand on an infinite, pannable/zoomable Canvas 2D surface while a background recognizer watches the strokes and keeps a running HUD count of Triangle / Square / Circle primitives. Tab toggles a Three.js 3D view with parametric shape references (cube, sphere, torus, planes, lines…) that can be regenerated live via sliders, plus `.glb`/`.gltf` model uploads.
+**Art Trainer** is an offline-first, browser-only drawing trainer for practicing art fundamentals on an infinite pannable/zoomable Canvas 2D surface. A geometric recognizer watches finished strokes and keeps lifetime HUD counts for Triangle / Square / Circle primitives.
 
-**Tech stack:** 100% vanilla JavaScript — no build step, no package manager, no runtime dependencies beyond four vendored libraries in `lib/`. Three.js (r1xx-era, minified) powers the 3D view; the `$P` point-cloud recognizer (`lib/pdollar.js`) provides the template recognizer consumed by a custom geometric classifier; persistence is `localStorage`; PNG export uses HTML5 download attributes.
+The current application is intentionally **2D-only**. The previous Three.js/WebGL reference viewer, procedural 3D shapes, model upload UI, and Tab mode toggle were removed so the drawing foundation can be optimized first.
+
+**Runtime stack:** vanilla JavaScript, Canvas 2D, `localStorage`, a Web Worker when permitted, and the vendored `$P` point data/recognizer library used by the geometric classification code. There is no build step or package manager.
 
 **Entry points:**
-- `index.html` — the app; double-clickable via `file://` (the whole app is designed around that constraint, see `.agents/AGENTS.md`). Worker-based recognition degrades to a main-thread fallback over `file://`.
-- `server.js` — optional Node static server (`node server.js`, port 3000). Only needed for the off-main-thread recognition worker (and an unused-in-app `/save` PNG endpoint). The app must never *require* it.
-
-**Run it:** open `index.html` directly, or `node server.js` → `http://localhost:3000`. Tests: `node tests/stress-accuracy.js`, `node tests/stress-cluster2.js`, etc. (Node only, no npm install).
+- `index.html` — main app; designed to work when opened directly with `file://`.
+- `server.js` — optional local static server. The app does not require it.
 
 ## 2. Directory Map
 
-```
+```text
 art-trainer/
 ├── .agents/
-│   └── AGENTS.md              # Hard architectural constraints (offline-first, file:// rules)
+│   └── AGENTS.md
 ├── css/
-│   └── style.css              # Dark-theme UI styling (panels, drawer, HUD, cursor)
+│   └── style.css
 ├── js/
-│   ├── cubeData.js            # Orphaned: base64-encoded GLB of a red cube (never loaded)
-│   ├── main.js                # App glue: canvas input, strokes, UI, recognition engine bootstrap
-│   ├── parametric.js          # Three.js scene + parametric shape definitions + thumbnails + GLTF loading
-│   ├── recognizer.worker.js   # Web Worker entry: buffered stroke clustering + classification
-│   └── shape-classifier.js    # Pure, shared geometry/DBSCAN classification engine (worker + fallback)
-├── lib/                       # Vendored third-party (MIT) — do not edit
-│   ├── three.min.js           # Three.js core (minified, 603 KB)
-│   ├── OrbitControls.js       # Three.js orbit camera controls
-│   ├── GLTFLoader.js          # Three.js glTF 2.0 loader
-│   └── pdollar.js             # $P Point-Cloud Recognizer (Point, PDollarRecognizer classes)
-├── tests/                     # Node stress-test suites against the real classifier (no DOM)
-│   ├── harness.js             # vm sandbox bootstrapping + seeded stroke synthesis
-│   ├── stress-accuracy.js     # Recall sweeps (rotation, size, tremor, closure, aspect…)
-│   ├── stress-cluster.js      # Early DBSCAN scenario diagnostics (flat-EPS path)
-│   ├── stress-cluster2.js     # End-to-end classifyClusters regression gate (PASS/FAIL, exit code)
-│   ├── stress-session.js      # Realistic sketch sessions + precision corpus + perf timings
-│   ├── stress-hud.js          # HUD-level truth: counts must be Triangle/Square/Circle
-│   ├── diagnose.js            # Internal metric dump for false positives / edge cases
-│   ├── probe-fixes.js         # Candidate discriminator feature tables (ink ratio, fill…)
-│   ├── probe-gate.js          # Prototype v2 classifier (closure + ink gates)
-│   └── probe-v3.js            # Prototype v3 classifier (final design that shipped)
+│   ├── main.js
+│   ├── recognizer.worker.js
+│   ├── shape-classifier.js
+│   ├── spatial-index.js
+│   ├── stroke-optimizer.js
+│   ├── stroke-store.js
+│   ├── stroke-persistence.js
+│   └── viewport-math.js
+├── lib/
+│   └── pdollar.js
+├── tests/
+│   ├── harness.js
+│   ├── stress-accuracy.js
+│   ├── stress-cluster.js
+│   ├── stress-cluster2.js
+│   ├── stress-session.js
+│   ├── stress-hud.js
+│   ├── diagnose.js
+│   ├── probe-fixes.js
+│   ├── probe-gate.js
+│   ├── probe-v3.js
+│   ├── stroke-optimization.js
+│   ├── stroke-storage-v2.js
+│   ├── stroke-persistence-v3.js
+│   ├── recognition-flat-payload.js
+│   ├── recognition-main-worker-boundary.js
+│   ├── phase3-performance.js
+│   ├── spatial-index.js
+│   ├── viewport-math.js
+│   ├── camera-preview.js
+│   ├── phase2-performance.js
+│   └── main-runtime-smoke.js
 ├── docs/
-│   ├── fundamentals.txt       # The art drill curriculum the app is built to support
-│   ├── shape_detection_overhaul.txt  # Design doc: DBSCAN + geometric ensemble architecture
-│   └── shape_recognition_stress_test.md  # Findings + implementation results (54%→100% precision)
+│   ├── IMPLEMENTATION_PLAN_2D_RESOURCE_OPTIMIZATION.md
+│   ├── ART_TRAINER_PHASE_2_IMPLEMENTATION_PLAN.md
+│   ├── PHASE_2_IMPLEMENTATION_REPORT.md
+│   ├── ART_TRAINER_PHASE_3_IMPLEMENTATION_PLAN_REVISED.md
+│   ├── PHASE_3_IMPLEMENTATION_REPORT.md
+│   ├── fundamentals.txt
+│   ├── shape_detection_overhaul.txt
+│   └── shape_recognition_stress_test.md
 ├── single_file_repo/
-│   └── art-trainer_20260807_174335.txt  # Flattened repo snapshot archive (stale, informational)
-├── .gitignore                # node_modules/, .DS_Store, drawings/
-├── index.html                # Single-page app shell + script load order
-└── server.js                 # Optional static server (+ /save endpoint)
+│   └── README.md
+├── index.html
+└── server.js
 ```
 
-## 3. File-by-File Reference
+## 3. Core Runtime
 
-### Root
+### `index.html`
 
-#### `index.html`
-- **Purpose:** The only HTML page. Defines the UI skeleton (2D canvas, 3D container, toolbar, reference drawer, parameter panel, HUD, storage warning) and — critically — the **global-script load order** that wires the whole app.
-- **Key exports:** DOM ids consumed by `main.js` (`#infinite-canvas`, `#brush-size`, `#reference-drawer`, `#gallery-1d/2d/3d`, `#shape-hud`, `#count-triangle/square/circle`, `#download-btn`, `#clear-btn`, `#drawer-toggle-btn`, `#add-ref-btn`, `#reference-upload`, `#parameters-content`, `#storage-warning`, `#size-display`).
-- **Dependencies:** `css/style.css`, Google Fonts Inter; loads in order: `lib/three.min.js` → `lib/OrbitControls.js` → `lib/GLTFLoader.js` → `lib/pdollar.js` → `js/shape-classifier.js` → `js/parametric.js` → `js/main.js`. Also loads Google-hosted `model-viewer` 3.3.0 in `<head>` — a **legacy leftover** (nothing uses `<model-viewer>` elements anymore).
-- **Notable patterns:** All classic scripts, deliberately *not* ES modules — required for `file://` execution (AGENTS.md constraint). Mode switching is class-driven: `body.mode-3d` toggles `.hide-in-3d` / `.show-in-3d` visibility.
-- **Used by:** `js/main.js` (DOM lookups), `js/parametric.js` (`#three-container`, `#parameters-content`, `#parameters-panel`).
+Defines the single Canvas 2D drawing surface and the remaining 2D UI:
+- Save PNG button
+- Clear button
+- brush-size slider
+- custom crosshair cursor
+- storage warning
+- Triangle / Square / Circle lifetime HUD
 
-#### `server.js`
-- **Purpose:** Optional Node static file server for localhost dev/worker support. Serves any file from the repo root with a MIME map, and exposes `POST /save` that writes a base64 PNG to `drawings/<sessionId>.png`.
-- **Key exports:** HTTP server on port 3000 (no module exports).
-- **Dependencies:** Node built-ins only (`http`, `fs`, `path`).
-- **Notable patterns:** Naive directory-traversal guard (strips `..`); creates `drawings/` on boot. The `/save` endpoint exists but **no front-end code calls it** — the app saves via localStorage.
-- **Used by:** Nothing in-app; developer tool only. Referenced in `main.js`/worker console warnings as the way to enable the Worker.
+Classic-script load order:
 
-#### `.gitignore`
-- **Purpose:** Excludes `node_modules/`, `.DS_Store`, and server-generated `drawings/`.
-- **Used by:** git only.
+```text
+lib/pdollar.js
+→ js/shape-classifier.js
+→ js/stroke-optimizer.js
+→ js/stroke-store.js
+→ js/stroke-persistence.js
+→ js/spatial-index.js
+→ js/viewport-math.js
+→ js/main.js
+```
 
-#### `.agents/AGENTS.md`
-- **Purpose:** Project instruction file encoding the user's hard requirements: the app must run flawlessly by double-clicking `index.html` over `file://`. Therefore: **no ES modules**, **no fetch/XHR-based saving**, **no reliance on `window.showDirectoryPicker`**; persist via `localStorage`/`IndexedDB`; export via invisible-`<a>` download attribute.
-- **Notable patterns:** Every architectural decision in `js/` traces back to this file (classic scripts, worker-with-fallback, localStorage autosave, download-based PNG export). `main.js:539` still offers `showDirectoryPicker` as a best-effort *enhancement* when served over HTTP, guarded so `file://` falls back to standard downloads.
+There are no Three.js, OrbitControls, GLTFLoader, `model-viewer`, or parametric-viewer dependencies.
 
-### `css/`
+### `css/style.css`
 
-#### `css/style.css`
-- **Purpose:** All styling: CSS variables for the dark theme (`--bg-color`, `--text-color`, `--accent`), glass-panel buttons, the right-side reference drawer (slide transform), left parameter panel, vertical brush-size slider, custom crosshair cursor, HUD counters, and the `hud-flash` green animation for recognized shapes.
-- **Key exports:** CSS custom properties consumed by `main.js` (`--text-color` for stroke color, `--bg-color` for PNG export background).
-- **Notable patterns:** `.ui-element` transition + `body.mode-3d` rules implement the 2D↔3D UI crossfade entirely in CSS. `.primitive-grid` gives the drawer galleries a 2-column grid.
-- **Used by:** `index.html`.
+Contains only the surviving 2D UI styles. The old 3D mode selectors, reference drawer, parameter panel, thumbnail grid, model controls, and WebGL-container styles were removed.
 
-### `js/`
+### `js/main.js`
 
-#### `js/main.js`
-- **Purpose:** App glue and the largest file. Owns canvas input (mouse + spacebar drawing, middle-button pan, wheel zoom, brush-size wheel control), the dirty-flag render loop, localStorage session autosave (`art-trainer-strokes`), PNG export, clear-canvas, the reference drawer/gallery, and the recognition engine bootstrap with HUD counting (`art-trainer-shape-counts`).
-- **Key exports:** Globals `window.saveSession`; `createRecognitionEngine(onResults)` (worker-backed with in-process fallback); `toWorld()` (screen→world transform for recognition strokes); helpers `startRecognitionStroke`/`appendRecognitionPoint`/`endRecognitionStroke`; `updateShapeHUD`/`flashHUDItem`; `addModelToDrawer`; `loadBase64AsBlobUrl` (defined but **never called** — dead code).
-- **Dependencies:** `ShapeClassifier` (from `shape-classifier.js`), `Point`/`PDollarRecognizer` (from `pdollar.js`), `shapeDefinitions`/`loadParametricShape`/`generateThumbnail`/`loadCustomModel` (globals from `parametric.js`), DOM from `index.html`. Worker: `js/recognizer.worker.js`.
-- **Notable patterns:** Recognition engine wraps two interchangeable implementations behind one API — Web Worker (preferred) or `requestIdleCallback`-scheduled fallback when `file://` blocks Workers; worker `onerror` swaps in the fallback at runtime. Recognition strokes are stored in **world coordinates** (`(client - camera)/scale`) so clustering is zoom-independent. Fast path: each finished stroke is tried alone first; slow path buffers and debounces 700 ms.
-- **Used by:** Nothing imports it; it is the application entry script.
+Owns:
+- mouse/Space drawing
+- middle-button panning
+- cursor-centered wheel zoom
+- brush sizing
+- event-driven Canvas 2D rendering
+- stroke capture
+- recognition-engine bootstrap
+- lifetime shape HUD persistence
+- drawing autosave
+- PNG export
+- clear-canvas behavior
 
-#### `js/parametric.js`
-- **Purpose:** The Three.js layer: scene, studio lighting (ambient + key/fill/rim), `OrbitControls`, the `shapeDefinitions` registry of 16 parametric shapes (Box/Sphere/Cylinder/Cone/Torus/Pyramid/Capsule/Icosahedron/Hexagonal Prism/Triangular Prism, Square/Circle/Triangle/Hexagon Planes, Straight/Circle Line), live parameter sliders that regenerate geometry, `generateThumbnail()` for drawer tiles, and custom `.glb/.gltf` loading with size normalization.
-- **Key exports (globals consumed by `main.js`):** `shapeDefinitions`, `loadParametricShape(name)`, `generateThumbnail(name)`, `loadCustomModel(url)`, `window.pauseThreeRender`, `window.resumeThreeRender`.
-- **Dependencies:** `THREE` + `THREE.OrbitControls` + `THREE.GLTFLoader` (from `lib/`), `#three-container`, `#parameters-content`, `#parameters-panel`.
-- **Notable patterns:** Render loop is manually start/stopped via `pauseThreeRender`/`resumeThreeRender` so 2D mode costs zero GPU frames. Thumbnails are rendered with a throwaway 128×128 WebGL renderer (`preserveDrawingBuffer`). Parameter sliders snap to 0.1 unless Ctrl is held (fine 0.01 steps).
-- **Used by:** `js/main.js` (drawer init iterates `shapeDefinitions`; "Use" buttons call `loadParametricShape`/`loadCustomModel`; Tab key calls pause/resume).
+#### Rendering architecture
 
-#### `js/shape-classifier.js`
-- **Purpose:** The recognition brain — a dependency-free, pure-geometry ensemble classifier that runs identically in a Web Worker and on the main thread. Ships as an IIFE attaching `global.ShapeClassifier`.
-- **Key exports:** `ShapeClassifier` with: geometry primitives (`convexHull`, `polygonArea`, `polygonPerimeter`, `minAreaRect`, `resampleClosed`, `smoothClosed`, `simplifyRDP`, `simplifyHullByAngle`, `computeInteriorAngles`, `mergeCollinear`, `ellipseResidual`, `countCorners`, `inkPathLength`, `splitByStrokeId`), `createPrimitiveRecognizer()` ($P recognizer seeded with only Triangle/Square/Circle), `classifyShape(points, recognizer, debug)`, spatio-temporal DBSCAN (`clusterStrokes`, `bboxDistance`, `withinReach`, `adaptiveEps`), per-cluster ensemble (`classifyClusterEnsemble`, `classifyClusters`), and the `TUNING` thresholds table.
-- **Dependencies:** `lib/pdollar.js` must load first (`Point`, `PDollarRecognizer` classes).
-- **Notable patterns:** **Gated pipeline** in `classifyShape`: closure gate (single-stroke only) → ink-coverage gate (`inkLength/perimeter` in `[0.78, 1.45]` — rejects X, L, crescent) → size floor → rotation-invariant **min-area-rect fill ratio** as the primary discriminator (rect ≈ 1.0, ellipse ≈ π/4 ≈ 0.785, triangle ≈ 0.5), confirmed by outline structure (RDP + collinear-merged side count), ellipse-fit RMS (rejects lumpy blobs), and turn-window corner counting (5+ corners → explicit reject). `debug=true` returns full metrics + rejection `reason`. `classifyClusters` uses adaptive eps (`0.35 × mean stroke diagonal`) + a 4 s temporal gate, then an ensemble that tries the whole cluster *and* each solo stroke (recovers circle-in-square nesting).
-- **Used by:** `js/recognizer.worker.js`, `js/main.js` (fallback engine), every suite in `tests/`.
+`strokes[]` remains the authoritative vector model, but historical strokes are now compact flat coordinate arrays:
 
-#### `js/recognizer.worker.js`
-- **Purpose:** Dedicated Web Worker keeping classification off the render thread. Buffers strokes, debounces 700 ms, and reports results via `postMessage`.
-- **Key exports:** Worker message protocol: `{type:'add-stroke', stroke}`, `{type:'flush-now'}`, `{type:'reset'}`; replies `{type:'recognition-result', results:[{name,score}…]}`. Constants: `DEBOUNCE_MS=700`, `MAX_EPS=130`, `DBSCAN_MIN_PTS=1`, `MAX_TIME_GAP_MS=4000`, `MAX_BUFFER_SIZE=50`.
-- **Dependencies:** `importScripts('../lib/pdollar.js', './shape-classifier.js')`.
-- **Notable patterns:** Fast-path/slow-path split: a single stroke that classifies on its own is reported immediately and marked consumed (tracked in a `consumedIds` set); otherwise it enters the debounced cluster buffer — identical logic to the main-thread fallback in `main.js`, kept in sync by sharing `shape-classifier.js`.
-- **Used by:** `js/main.js` (`new Worker('js/recognizer.worker.js')`).
+```text
+coords: [x0, y0, x1, y1, ...]
+```
 
-#### `js/cubeData.js`
-- **Purpose:** Holds `defaultCubeData`, a single hardcoded base64 `data:model/gltf-binary` string of a small red cube (glTF 2.0).
-- **Notable patterns:** **Orphaned.** Not referenced by `index.html`, `main.js`, or `parametric.js` — a leftover from an earlier model-viewer-based iteration. Safe to delete.
-- **Used by:** Nothing.
+The permanent drawing history no longer keeps one `{x,y}` JavaScript object per point. Each completed stroke also stores conservative visual bounds (`minX/minY/maxX/maxY`) for culling.
 
-### `lib/` (vendored, MIT-licensed — acknowledged, not analyzed in depth)
+Normal drawing is still incremental: with a stable camera, every accepted point paints only the newest segment onto the existing Canvas bitmap. There is no perpetual Canvas render loop while idle.
 
-- **`lib/three.min.js`** — Three.js core r1xx era, minified (603 KB, single license header). Provides global `THREE`. Used by `parametric.js` (scene/renderer/geometries/materials) and the two addons below. Loaded first in `index.html`.
-- **`lib/OrbitControls.js`** — Three.js orbit camera controls addon; `THREE.OrbitControls`. Used by `parametric.js` (damped orbit around the reference shape).
-- **`lib/GLTFLoader.js`** — Three.js glTF 2.0 loader (`THREE.GLTFLoader`). Used by `parametric.js` for custom `.glb/.gltf` uploads.
-- **`lib/pdollar.js`** — The `$P` Point-Cloud Recognizer (Vatavu & Anthony, JavaScript port). Exports global `Point(x,y,id)`, `PointCloud`, `PDollarRecognizer` (with the 16 built-in template gestures). Used by `shape-classifier.js` (`createPrimitiveRecognizer` **clears** `PointClouds` outright — `DeleteUserGestures()` only truncates back to the 16 built-ins, which were beating the three primitives) and by `tests/harness.js` via a vm sandbox.
+Exact vector redraws now use a runtime world-space spatial grid (`js/spatial-index.js`). The renderer queries the current world viewport, deduplicates candidate stroke IDs, preserves original paint order, and reconstructs only strokes whose visual bounds intersect the viewport. Large strokes have an oversized-stroke fallback, and dense/zoomed-out views can fall back to linear ordered rendering when indexing would cost more.
 
-### `docs/`
+Pan and wheel zoom use two camera states:
 
-#### `docs/fundamentals.txt`
-- **Purpose:** The actual curriculum — a 70-item "ultimate grind list" of drawing fundamentals exercises (golden rules, straight lines, hatching, curves/spirals, 2D shapes, perspective boxes, organic forms, intersections/topography). This is the domain content the trainer exists to support.
-- **Used by:** The human user; no code dependency.
+```text
+live camera       = latest user input
+committed camera  = camera used by the last exact vector frame
+```
 
-#### `docs/shape_detection_overhaul.txt`
-- **Purpose:** Design document for the recognition rewrite: why the old sequential cluster heuristic + raw $P matching failed, the target architecture (DBSCAN over strokes + convex-hull geometry before $P + worker offload), full code sketches, and a tuning-knob table.
-- **Notable patterns:** The shipped `shape-classifier.js` is a *later, evolved* version of the code in this doc (added rejection gates, fill-ratio discrimination, ensemble clustering); treat the doc as historical design intent, not a mirror of current code.
-- **Used by:** Developers onboarding into the recognizer.
+During camera interaction, the already-rendered Canvas bitmap receives a temporary compositor transform for immediate feedback. Exact cull-based vector commits are now adaptive: recent exact-render cost, camera displacement/exposed viewport area, wheel idle time, and zoom-ratio drift decide when another exact vector frame is worthwhile. Expensive scenes therefore hold the cheap compositor preview longer instead of rebuilding at a fixed ~30 Hz cadence. The transform is removed as soon as an exact frame commits, and all RAF/timer work stops when interaction settles.
 
-#### `docs/shape_recognition_stress_test.md`
-- **Purpose:** Findings report + implementation results for the recognizer. Documents the measured defect (precision 54.3%, recall 100% on a 1,400-sample corpus — the HUD counted 505 false shapes) and the shipped fixes (closure gate, ink gate, fill-ratio discriminator, ellipse RMS, outline structure, $P template fix, size floor, world-space capture, adaptive eps, per-stroke ensemble): post-fix precision 100%, recall 100%, 0 false counts.
-- **Key content:** Root causes, "IMPLEMENTATION RESULTS" section, regression status, and honest known limits (open circles >20% gap, wobbly circles, sub-40px rejection, ellipses counted as Circle by design).
-- **Used by:** Developers; directly cited by `tests/` suites (identical corpus generator).
+A stable transparent input surface sits above the transformable Canvas so hit testing never moves with the preview bitmap.
 
-### `tests/` (Node stress suites — pure, no DOM)
+#### Point-density optimization
 
-#### `tests/harness.js`
-- **Purpose:** Shared bootstrap + synthesis toolkit for every suite. Loads the **real** `lib/pdollar.js` and `js/shape-classifier.js` into a `vm` sandbox (so tests exercise the shipped code verbatim), and exports deterministic stroke generation.
-- **Key exports:** `SC` (sandboxed `ShapeClassifier`), `Point`, seeded RNG `setSeed`/`rnd`/`g` (mulberry32 + summed-uniform gaussian), `samplePath(verts,{step,jitter,tremor})` (human-ish stroke synthesis), shape vertex builders `circleVerts`/`rectVerts`/`triVerts` (with gap/overshoot/rotation options), `rotate`, `toCloud`, `classify`, `mkStroke` (points + timestamps + bbox).
-- **Used by:** Every other file in `tests/`.
+Incoming mouse positions are spatially filtered in `js/stroke-optimizer.js`. Very close event samples are ignored rather than permanently stored merely because the browser emitted another mouse event.
 
-#### `tests/stress-accuracy.js`
-- **Purpose:** Recall/accuracy sweeps against `classifyShape`: baseline clean shapes, tremor 0.5–5 px, wobble 2–8 px, size 20–640 px, aspect 1:1–8:1 (rects and ellipses), rotation 0–45°, imperfect closure (gaps, overshoots), multi-stroke construction, vertex noise, plus the false-positive battery (line, squiggle, L, S, arc, pentagon, hexagon, star, blob, X).
-- **Output:** Per-scenario percentage tables. Run with `node tests/stress-accuracy.js`.
+At stroke finish:
+1. the real release endpoint is preserved;
+2. recognition receives the pre-simplification geometry as a flat coordinate payload (long payloads use a transferable `Float64Array` when a Worker is available);
+3. the persistent flat polyline is conservatively simplified with iterative Ramer–Douglas–Peucker (RDP);
+4. exact visual bounds are recomputed;
+5. the completed stroke ID is inserted into the spatial grid;
+6. a dirty-triggered autosave is scheduled.
 
-#### `tests/stress-cluster.js`
-- **Purpose:** Early diagnostic scenarios for the raw `clusterStrokes` + `classifyShape` path with the old flat `EPS=130` — separation distances, transitive chaining (row of 5 squares), multi-stroke squares, temporal gate, nested shapes, shading noise, and the debounce race (slow drawer flushing single sides). Demonstrates the bugs the later fixes addressed.
-- **Output:** Human-readable "expect / got" lines. Historical; superseded by `stress-cluster2.js`.
+Recognition therefore sees the same effective geometry as before without building one main-thread `{x,y}` object per sample, while long-term drawing storage stays compact.
 
-#### `tests/stress-cluster2.js`
-- **Purpose:** The **regression gate**: exercises the shipped end-to-end `classifyClusters` (adaptive eps + per-stroke ensemble). 13 scenarios (separation, nested/mixed ensembles, multi-stroke integrity, noise rejection) with real PASS/FAIL assertions; `process.exit(0|1)` — intended as a CI/commit check (`node tests/stress-cluster2.js`).
-- **Output:** PASS/FAIL lines + `N/M passed` + exit code.
+### `js/stroke-optimizer.js`
 
-#### `tests/stress-session.js`
-- **Purpose:** Session-level truth: a realistic "sketch a house + person" stroke sequence containing **zero** intended primitives (must count 0), 3 deliberate primitives (must count 3), the 1,400-sample mixed precision corpus with a confusion table, and perf microbenchmarks (`classifyShape` ~2 ms on a 2,049-point stroke; `clusterStrokes` with 60 strokes).
-- **Output:** Counts, confusion matrix, precision %, perf timings.
+Pure utility module exposed as the classic global `StrokeOptimizer` and as CommonJS for Node tests. It provides both legacy point-object helpers and allocation-light flat-coordinate helpers for:
+- point distance calculation;
+- minimum-distance sample acceptance;
+- iterative RDP polyline simplification.
 
-#### `tests/stress-hud.js`
-- **Purpose:** HUD-level correctness: replays 1,400 samples through the real classifier and counts true/false/missed **as the HUD would** (only `Triangle`/`Square`/`Circle` names count), reporting precision/recall/HUD-inflation; also measures the "$P hijack" rate on elongated ellipses (2:1–3.5:1).
-- **Output:** Precision/recall/inflation lines. (The hijack block documents the *pre-fix* behavior — current `createPrimitiveRecognizer` clears templates, so it should read 0.)
+### `js/stroke-store.js`
 
-#### `tests/diagnose.js`
-- **Purpose:** Metric dump tool: prints hull/corner/major-side/circularity/area/perimeter/ink-ratio internals + final classification for specific inputs — false positives, ellipse aspect sweep, rect aspect sweep, small shapes, and concavity-blindness cases (L-block, crescent, arrow).
-- **Output:** JSON feature rows. Useful for threshold tuning.
+Owns stroke validation/normalization and bounds helpers. It understands:
+- legacy top-level arrays containing `points: [{x,y}, ...]`;
+- version-2 compact stroke records containing `coords: [x,y,...]` and `bounds`.
 
-#### `tests/probe-fixes.js`
-- **Purpose:** Research probe: computes candidate discriminator features (ink-ratio, closure, fill ratio, radial CV) on real shapes vs junk to verify they separate — the evidence base for the shipped gates.
-- **Output:** Feature table.
+### `js/stroke-persistence.js`
 
-#### `tests/probe-gate.js`
-- **Purpose:** Prototype v2 classifier (`classifyV2`): adds closure + ink-ratio gates and n-gon rejection on top of circularity; validates against the identical 1,400-sample corpus (baseline: precision 54.3%).
-- **Output:** Corpus comparison + spot checks + hard-case percentages.
+Owns version-3 append-oriented browser persistence. The canonical `art-trainer-strokes` key becomes a small manifest after a successful migration, while immutable completed strokes live in fixed-size chunk keys. The manifest is written last as the commit point, so a partial append cannot make uncommitted tail records visible. Legacy/v2 data remains read-only until the first legitimate completed-history save, and migration never overwrites the only valid legacy copy until all v3 chunks are written and validated.
 
-#### `tests/probe-v3.js`
-- **Purpose:** Prototype v3 classifier (`classifyV3`) — the design that shipped: closure vs diagonal, ink gate, min-area-rect fill ratio, ellipse-fit RMS, RDP side extraction with collinear merge, windowed sharp-corner counting. Includes the full corpus comparison, hard-case sweeps (ellipses 2:1/3:1, sloppy circles, open circles), junk rejection, and a debug-internals table.
-- **Output:** Corpus + hard-case percentages + internal metrics.
+### `js/spatial-index.js`
 
-### `single_file_repo/`
+Runtime-only uniform world-space spatial grid. Grid cells store stroke indices only; they never duplicate stroke geometry. It includes:
+- append-only insertion;
+- negative-coordinate support;
+- oversized-stroke protection;
+- growable `Uint32Array` epoch query marks plus reusable candidate/visible arrays;
+- original-order restoration;
+- dense-view fallback;
+- global drawing bounds.
 
-#### `single_file_repo/art-trainer_20260807_174335.txt`
-- **Purpose:** A flattened, timestamped archive of the repository (concatenated source with a structure listing) — informational snapshot, not executed or referenced by the app.
-- **Notable patterns:** May lag the working tree; don't treat as authoritative.
+The index is never persisted and can be rebuilt from `strokes[]` at any time.
 
-## 4. Relationships & Data Flow
+### `js/viewport-math.js`
 
-**Script load order is the dependency graph** (`index.html` lines 92–98): `THREE` → addons → `$P` → `ShapeClassifier` → `parametric.js` globals → `main.js`. Everything shares one global namespace; nothing uses modules.
+Pure camera math used by the runtime and tests:
+- world viewport bounds;
+- committed-to-live preview matrix;
+- cursor-anchored zoom math.
 
-**Drawing → recognition data flow:**
-1. `main.js` mouse/spacebar handlers append world-space points to both the render stroke (`strokes[]`) and a parallel timestamped recognition stroke (id, `startTime`/`endTime`, growing `bbox`).
-2. On stroke end, `recognitionEngine.addStroke()` posts to `js/recognizer.worker.js` (or the fallback engine). Fast path: single-stroke `classifyShape` immediately → result posted back.
-3. Slow path: buffered strokes, debounced 700 ms, run through `classifyClusters` — adaptive-eps spatio-temporal DBSCAN groups strokes, then the per-cluster ensemble (whole cluster + each solo stroke) runs the gated `classifyShape` pipeline.
-4. Results (`name`, `score`) return to `main.js`'s callback: names outside `Triangle/Square/Circle` are ignored, counts increment in `shapeCounts`, persisted to `localStorage` (`art-trainer-shape-counts`), and the HUD DOM updates with a green flash.
+### `js/shape-classifier.js`
 
-**3D view flow:** `parametric.js` owns the Three.js scene and exposes globals; `main.js` populates the drawer galleries by iterating `shapeDefinitions`, and "Use" buttons call `loadParametricShape`/`loadCustomModel`. Tab toggles `body.mode-3d` + pauses/resumes the render loop. Brush color and PNG export background read CSS variables from `style.css`.
+Pure geometric primitive classifier shared by worker and fallback runtimes. It uses closure, convex hull, minimum-area rectangle fill, edge structure, ellipse-fit metrics, and rejection gates to classify Triangle / Square / Circle.
 
-**Persistence:** strokes → `localStorage['art-trainer-strokes']` (every 2 min + on unload + after clear); shape counts → `localStorage['art-trainer-shape-counts']`. PNG export renders an offscreen canvas and triggers an `<a download>`.
+### `js/recognizer.worker.js`
 
-**Test flow:** `tests/harness.js` boots the *real* `pdollar.js` + `shape-classifier.js` in a `vm` sandbox, so every suite tests shipped code with deterministic seeded strokes — no DOM, no Worker. `stress-cluster2.js` is the pass/fail regression gate; the others are reporting tools.
+Worker-side flat-coordinate buffering, fast path, 700 ms multi-stroke debounce, clustering, and classification. Successful fast-path strokes return before entering the slow buffer, so the old lifetime-growing `consumedIds` Set is gone. If the browser blocks workers under `file://`, `main.js` uses an equivalent flat-payload main-thread fallback scheduled during idle time.
 
-**Architecture pattern:** Offline-first single-page app with (a) a parametric 3D reference engine, and (b) a pure, testable recognition pipeline shared between two runtimes (Worker + main thread). The recognizer is deliberately "geometry before $P": convex-hull fill-ratio discrimination with rejection gates, $P demoted to a seeded template recognizer used only inside the geometric pipeline.
+### `lib/pdollar.js`
 
-## 5. Onboarding Notes
+Current remaining vendored library. The modern classifier is primarily geometric; `$P` remains because the classifier/runtime still uses its `Point` and recognizer structures.
 
-**Where to start reading:**
-1. `.agents/AGENTS.md` — the 3 hard constraints everything obeys (no ES modules, no fetch-saving, no showDirectoryPicker dependence).
-2. `docs/shape_recognition_stress_test.md` → "IMPLEMENTATION RESULTS" — why the recognizer looks the way it does.
-3. `js/shape-classifier.js` — the core; all thresholds are in one `TUNING` object; `classifyShape(points, recognizer, true)` returns debug metrics + rejection reason.
-4. `docs/fundamentals.txt` — the user's actual training goals.
+## 4. Persistence
 
-**Conventions & gotchas:**
-- **Script order in `index.html` is sacred** — classic scripts, global namespace, implicit cross-file dependencies (`shapeDefinitions`, `ShapeClassifier`, `THREE`). Reordering breaks everything.
-- **Never add ES modules / imports** to the app scripts (file:// CORS). Keep `lib/` vendored files untouched.
-- Worker behavior differs by serving mode: `file://` silently uses the `requestIdleCallback` fallback; `node server.js` enables the Worker. Test both.
-- **Dead code to know about:** `js/cubeData.js` (orphan), `main.js` `loadBase64AsBlobUrl` (unused), `index.html` model-viewer CDN tag (legacy), `server.js` `/save` endpoint (no front-end caller). The Google Fonts link also requires network (graceful fallback).
-- **Intentional classifier limits:** shapes < ~40 px are rejected; ellipses count as `Circle` (by design); >20%-open circles ~67% recall; the `MAX_CLOSURE` knob trades circle tolerance vs false positives.
-- **localStorage keys:** `art-trainer-strokes`, `art-trainer-shape-counts` (a `storage-warning` banner appears on quota exhaustion).
-- **Testing:** plain Node, no framework. Regression gate: `node tests/stress-cluster2.js` (exit code). Recall sweeps: `node tests/stress-accuracy.js`. Feature debugging: `node tests/diagnose.js`.
-- **Docs drift:** `docs/shape_detection_overhaul.txt` and `single_file_repo/` predate the final recognizer — historical reference only.
+The lifetime counter key remains exactly:
+
+```text
+art-trainer-shape-counts
+```
+
+It is never merged into drawing storage and Clear Canvas does not remove it.
+
+The canonical drawing key also remains:
+
+```text
+art-trainer-strokes
+```
+
+After a successful Phase 3 migration it contains a compact version-3 manifest, conceptually:
+
+```json
+{
+  "version": 3,
+  "format": "chunked",
+  "strokeCount": 12345,
+  "chunkCount": 49,
+  "chunkSize": 256,
+  "tailCount": 57
+}
+```
+
+Completed stroke records live in internal keys such as:
+
+```text
+art-trainer-strokes:v3:chunk:0
+art-trainer-strokes:v3:chunk:1
+...
+```
+
+Historical chunks become immutable once full. A normal append rewrites only the current tail/new chunks and then commits the tiny manifest last. The loader obeys the manifest's committed `strokeCount`, so extra tail records left by an interrupted save are ignored.
+
+Legacy v1 and compact v2 drawings still load. Opening them does not rewrite storage. On the first real completed-history save, v3 chunks are written and read-back validated before the legacy root is replaced by the v3 manifest. Quota failure leaves the old root untouched.
+
+Autosave no longer uses a permanent two-minute polling interval. A completed stroke schedules:
+- a short idle/debounce save; and
+- a two-minute maximum dirty-age save for continuous sessions.
+
+Only completed strokes are sealed into storage. `beforeunload` remains a best-effort synchronous flush. Clear removes all drawing chunks and writes an empty v3 manifest even after a quota warning, while leaving shape counts alone.
+
+## 5. Drawing Data Flow
+
+```text
+Mouse / Space input
+        ↓
+screen → world coordinate
+        ↓
+flat-coordinate distance gate
+   ┌────┴────┐
+ rejected   accepted
+              ↓
+      append x,y numbers
+              ↓
+      update visual bounds
+              ↓
+       draw newest segment
+```
+
+At stroke finish:
+
+```text
+force release endpoint
+        ↓
+flat pre-RDP recognition payload
+        ↓
+Worker / fallback recognition
+        ↓
+flat-coordinate RDP simplification
+        ↓
+recompute visual bounds
+        ↓
+insert stroke ID into spatial grid
+        ↓
+future save/redraw/PNG use compact vector
+```
+
+## 6. Camera / Rendering Data Flow
+
+Stable camera:
+
+```text
+new accepted point → paint only newest segment
+```
+
+Pan/zoom:
+
+```text
+camera input burst
+      ↓
+update live camera
+      ↓
+temporary CSS matrix on last exact bitmap
+      ↓
+bounded exact commit
+      ↓
+world viewport bounds
+      ↓
+spatial-grid query
+      ↓
+exact bbox filter + original-order render
+      ↓
+clear preview transform
+      ↓
+idle (no render RAF / no camera timer)
+```
+
+Startup, resize, and clear still perform one exact vector frame. Beginning a new stroke forces any pending camera preview into an exact committed state before incremental drawing starts.
+
+## 7. Recognition Data Flow
+
+Each finished sampled stroke gets an id, timing, capture scale, bbox, and one flat copy of the pre-RDP coordinates. Longer Worker payloads use a transferable `Float64Array`; tiny payloads stay as ordinary arrays to avoid transfer setup overhead.
+
+Fast path:
+- classify the finished stroke immediately;
+- if recognized, increment its lifetime HUD count.
+
+Slow path:
+- unrecognized strokes enter the 700 ms buffer;
+- nearby strokes are clustered;
+- whole clusters and individual strokes are evaluated;
+- recognized primitives update the HUD.
+
+Shape counts persist immediately to `art-trainer-shape-counts`.
+
+## 8. PNG Export
+
+PNG export still renders from vector `strokes[]`, not from the visible cached viewport bitmap. Therefore export remains independent of:
+- current pan position;
+- current zoom;
+- screen resolution;
+- which parts of the drawing are visible.
+
+The existing 10,000 × 10,000 output safety limit remains.
+
+## 9. Tests
+
+Primary recognizer regression gate:
+
+```text
+node tests/stress-cluster2.js
+```
+
+Additional recognition suites:
+
+```text
+node tests/stress-hud.js
+node tests/stress-session.js
+node tests/stress-accuracy.js
+```
+
+Point/render-data optimization coverage:
+
+```text
+node tests/stroke-optimization.js
+node tests/main-runtime-smoke.js
+```
+
+The first suite verifies dense-event reduction, straight-line compression, sharp-corner retention, and Circle / Square / Triangle recognition after spatial filtering at multiple zoom scales.
+
+## 10. Removed 3D Subsystem
+
+The following runtime files were intentionally deleted:
+
+```text
+js/parametric.js
+js/cubeData.js
+lib/three.min.js
+lib/OrbitControls.js
+lib/GLTFLoader.js
+```
+
+The corresponding DOM, CSS, thumbnail generation, custom `.glb/.gltf` model loading, WebGL renderer, and Tab toggle were also removed.
+
+This does **not** mean the art curriculum can no longer teach cubes, cylinders, perspective boxes, or 3D form concepts; those are still subjects the user can draw on the 2D canvas. It only means there is currently no interactive WebGL reference mode.
+
+## 11. Current Scaling Boundary
+
+The dominant remaining rendering cost is now legitimate work: when a very zoomed-out viewport contains a huge number of visible strokes, an exact vector frame still has to reconstruct those visible paths. Phase 3 deliberately does not add a second full-screen raster cache, unbounded tile cache, or persistent `Path2D` cache because those would trade substantial RAM for CPU without a proven need.
+
+The main Canvas keeps native device-pixel density by default. Phase 3 requests an opaque 2D context, coalesces resize events, and avoids redundant backing-store reallocations, but it does not aggressively cap DPR because that would reduce resting-frame sharpness.
+
+Live `backdrop-filter` blur is temporarily disabled while drawing or panning/camera-previewing and restored at rest.
+
+## 12. Archived Snapshot
+
+The old flattened `single_file_repo/art-trainer_20260807_174335.txt` snapshot contained the removed 3D implementation and was deleted to prevent it from being mistaken for current source. `single_file_repo/README.md` records that decision.

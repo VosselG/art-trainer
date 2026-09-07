@@ -7,19 +7,17 @@
   <title>Infinite Canvas</title>
   <link rel="stylesheet" href="css/style.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <script type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/3.3.0/model-viewer.min.js"></script>
 </head>
 
 <body>
-  <!-- Three.js Container -->
-  <div id="three-container"></div>
   <canvas id="infinite-canvas"></canvas>
-  <div id="custom-cursor" class="custom-cursor hide-in-3d">
+  <div id="canvas-input-surface" aria-hidden="true"></div>
+  <div id="custom-cursor" class="custom-cursor">
     <div class="cursor-crosshair-h"></div>
     <div class="cursor-crosshair-v"></div>
   </div>
 
-  <button id="download-btn" class="top-left-save ui-element hide-in-3d" aria-label="Save as PNG">
+  <button id="download-btn" class="top-left-save ui-element" aria-label="Save as PNG">
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
       <polyline points="7 10 12 15 17 10"></polyline>
@@ -27,55 +25,19 @@
     </svg>
   </button>
 
-  <button id="clear-btn" class="top-left-clear ui-element hide-in-3d" aria-label="Clear Canvas">
+  <button id="clear-btn" class="top-left-clear ui-element" aria-label="Clear Canvas">
     <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <polyline points="3 6 5 6 21 6"></polyline>
       <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
     </svg>
   </button>
 
-  <button id="drawer-toggle-btn" class="top-right-drawer-btn ui-element show-in-3d" aria-label="Toggle References">
-    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-      <line x1="15" y1="3" x2="15" y2="21"></line>
-    </svg>
-  </button>
-
-  <div id="reference-drawer" class="reference-drawer">
-    <div class="drawer-header">
-      <h3>3D REFERENCES</h3>
-      <input type="file" id="reference-upload" accept=".glb,.gltf" style="display: none;" multiple>
-      <button id="add-ref-btn" class="add-ref-btn">Load Model</button>
-    </div>
-    
-    <div class="drawer-section-title">1D Shapes</div>
-    <div id="gallery-1d" class="reference-gallery primitive-grid"></div>
-    
-    <div class="drawer-section-title">2D Shapes</div>
-    <div id="gallery-2d" class="reference-gallery primitive-grid"></div>
-    
-    <div class="drawer-section-title">3D Shapes</div>
-    <div id="gallery-3d" class="reference-gallery primitive-grid"></div>
-    
-    <div class="drawer-section-title">Custom Models</div>
-    <div id="reference-gallery" class="reference-gallery"></div>
-  </div>
-
-  <div class="toolbar ui-element hide-in-3d">
+  <div class="toolbar ui-element">
     <div class="tool-group">
       <div class="slider-wrapper">
         <input type="range" id="brush-size" min="1" max="100" value="5">
       </div>
       <div class="size-display" id="size-display">5px</div>
-    </div>
-  </div>
-
-  <div id="parameters-panel" class="parameters-panel ui-element show-in-3d">
-    <div class="drawer-header">
-      <h3>SHAPE PARAMETERS</h3>
-    </div>
-    <div id="parameters-content" class="parameters-content">
-      <div style="padding: 16px; opacity: 0.5; font-size: 13px; text-align: center;">Select a shape to edit its parameters</div>
     </div>
   </div>
 
@@ -89,12 +51,13 @@
     <div class="hud-item"><span id="count-circle">0</span> <span class="hud-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/></svg></span></div>
   </div>
 
-  <script src="lib/three.min.js"></script>
-  <script src="lib/OrbitControls.js"></script>
-  <script src="lib/GLTFLoader.js"></script>
   <script src="lib/pdollar.js"></script>
   <script src="js/shape-classifier.js"></script>
-  <script src="js/parametric.js"></script>
+  <script src="js/stroke-optimizer.js"></script>
+  <script src="js/stroke-store.js"></script>
+  <script src="js/stroke-persistence.js"></script>
+  <script src="js/spatial-index.js"></script>
+  <script src="js/viewport-math.js"></script>
   <script src="js/main.js"></script>
 </body>
 

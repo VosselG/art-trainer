@@ -1,0 +1,177 @@
+(function (root, factory) {
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.StrokeOptimizer = api;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  function distanceSquared(a, b) {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    return dx * dx + dy * dy;
+  }
+
+  function flatDistanceSquared(coords, pointIndexA, xB, yB) {
+    const offset = pointIndexA * 2;
+    const dx = xB - coords[offset];
+    const dy = yB - coords[offset + 1];
+    return dx * dx + dy * dy;
+  }
+
+  function pointThresholdWorld(scale, minCssPixels, maxWorldDistance) {
+    const safeScale = Number.isFinite(scale) && Math.abs(scale) > 1e-9 ? Math.abs(scale) : 1;
+    const cssThreshold = Math.max(0, Number(minCssPixels) || 0) / safeScale;
+    const worldCap = Number.isFinite(maxWorldDistance) && maxWorldDistance > 0
+      ? maxWorldDistance
+      : Infinity;
+    return Math.min(cssThreshold, worldCap);
+  }
+
+  function shouldAcceptPoint(lastPoint, nextPoint, scale, minCssPixels, maxWorldDistance) {
+    if (!lastPoint) return true;
+    const worldThreshold = pointThresholdWorld(scale, minCssPixels, maxWorldDistance);
+    return distanceSquared(lastPoint, nextPoint) >= worldThreshold * worldThreshold;
+  }
+
+  function shouldAcceptFlatPoint(coords, x, y, scale, minCssPixels, maxWorldDistance) {
+    if (!Array.isArray(coords) || coords.length < 2) return true;
+    const worldThreshold = pointThresholdWorld(scale, minCssPixels, maxWorldDistance);
+    const dx = x - coords[coords.length - 2];
+    const dy = y - coords[coords.length - 1];
+    return dx * dx + dy * dy >= worldThreshold * worldThreshold;
+  }
+
+  function pointToSegmentDistanceSquared(point, start, end) {
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const lengthSquared = dx * dx + dy * dy;
+
+    if (lengthSquared <= 1e-20) return distanceSquared(point, start);
+
+    let t = ((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+
+    const closestX = start.x + t * dx;
+    const closestY = start.y + t * dy;
+    const ox = point.x - closestX;
+    const oy = point.y - closestY;
+    return ox * ox + oy * oy;
+  }
+
+  function flatPointToSegmentDistanceSquared(coords, pointIndex, startIndex, endIndex) {
+    const p = pointIndex * 2;
+    const s = startIndex * 2;
+    const e = endIndex * 2;
+    const startX = coords[s];
+    const startY = coords[s + 1];
+    const dx = coords[e] - startX;
+    const dy = coords[e + 1] - startY;
+    const lengthSquared = dx * dx + dy * dy;
+
+    if (lengthSquared <= 1e-20) {
+      const ox = coords[p] - startX;
+      const oy = coords[p + 1] - startY;
+      return ox * ox + oy * oy;
+    }
+
+    let t = ((coords[p] - startX) * dx + (coords[p + 1] - startY) * dy) / lengthSquared;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+
+    const ox = coords[p] - (startX + t * dx);
+    const oy = coords[p + 1] - (startY + t * dy);
+    return ox * ox + oy * oy;
+  }
+
+  // Iterative Ramer-Douglas-Peucker simplification. Using an explicit stack
+  // avoids recursion-depth failures on very large strokes.
+  function simplifyRDP(points, tolerance) {
+    if (!Array.isArray(points) || points.length <= 2) {
+      return Array.isArray(points) ? points.slice() : [];
+    }
+
+    const tol = Math.max(0, Number(tolerance) || 0);
+    if (tol === 0) return points.slice();
+
+    const toleranceSquared = tol * tol;
+    const keep = new Uint8Array(points.length);
+    keep[0] = 1;
+    keep[points.length - 1] = 1;
+
+    const stack = [[0, points.length - 1]];
+    while (stack.length > 0) {
+      const [startIndex, endIndex] = stack.pop();
+      const start = points[startIndex];
+      const end = points[endIndex];
+      let farthestIndex = -1;
+      let farthestDistanceSquared = toleranceSquared;
+
+      for (let i = startIndex + 1; i < endIndex; i++) {
+        const d2 = pointToSegmentDistanceSquared(points[i], start, end);
+        if (d2 > farthestDistanceSquared) {
+          farthestDistanceSquared = d2;
+          farthestIndex = i;
+        }
+      }
+
+      if (farthestIndex !== -1) {
+        keep[farthestIndex] = 1;
+        stack.push([startIndex, farthestIndex], [farthestIndex, endIndex]);
+      }
+    }
+
+    const simplified = [];
+    for (let i = 0; i < points.length; i++) {
+      if (keep[i]) simplified.push(points[i]);
+    }
+    return simplified;
+  }
+
+  function simplifyRDPFlat(coords, tolerance) {
+    if (!Array.isArray(coords) || coords.length % 2 !== 0) return [];
+    const pointCount = coords.length / 2;
+    if (pointCount <= 2) return coords.slice();
+
+    const tol = Math.max(0, Number(tolerance) || 0);
+    if (tol === 0) return coords.slice();
+
+    const toleranceSquared = tol * tol;
+    const keep = new Uint8Array(pointCount);
+    keep[0] = 1;
+    keep[pointCount - 1] = 1;
+    const stack = [[0, pointCount - 1]];
+
+    while (stack.length > 0) {
+      const [startIndex, endIndex] = stack.pop();
+      let farthestIndex = -1;
+      let farthestDistanceSquared = toleranceSquared;
+      for (let i = startIndex + 1; i < endIndex; i++) {
+        const d2 = flatPointToSegmentDistanceSquared(coords, i, startIndex, endIndex);
+        if (d2 > farthestDistanceSquared) {
+          farthestDistanceSquared = d2;
+          farthestIndex = i;
+        }
+      }
+      if (farthestIndex !== -1) {
+        keep[farthestIndex] = 1;
+        stack.push([startIndex, farthestIndex], [farthestIndex, endIndex]);
+      }
+    }
+
+    const out = [];
+    for (let i = 0; i < pointCount; i++) {
+      if (keep[i]) out.push(coords[i * 2], coords[i * 2 + 1]);
+    }
+    return out;
+  }
+
+  return {
+    distanceSquared,
+    flatDistanceSquared,
+    shouldAcceptPoint,
+    shouldAcceptFlatPoint,
+    simplifyRDP,
+    simplifyRDPFlat
+  };
+});

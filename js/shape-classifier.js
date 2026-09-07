@@ -562,7 +562,16 @@
       const cloud = [];
       let sid = 1;
       for (const stroke of strokes) {
-        for (const p of stroke.points) cloud.push(new Point(p.x, p.y, sid));
+        // Phase 3 recognition messages keep geometry flat so the main thread
+        // does not allocate one {x,y} object per sample. Legacy/tests that
+        // still provide .points remain supported.
+        if (stroke && stroke.coords && typeof stroke.coords.length === 'number') {
+          for (let i = 0; i + 1 < stroke.coords.length; i += 2) {
+            cloud.push(new Point(stroke.coords[i], stroke.coords[i + 1], sid));
+          }
+        } else if (stroke && Array.isArray(stroke.points)) {
+          for (const p of stroke.points) cloud.push(new Point(p.x, p.y, sid));
+        }
         sid++;
       }
       return cloud;

@@ -1,3 +1,12 @@
+CURRENT-RUNTIME NOTE (2026-09-07)
+---------------------------------
+The application is now intentionally 2D-only. The former Three.js reference mode,
+`is3DMode` state, and Tab mode toggle have been removed. This document remains a
+historical recognizer design record; where old snippets mention the 3D mode, the
+current source in `js/main.js` is authoritative. Current stroke capture is also
+world-space and shares the sampled display point stream rather than maintaining a
+second live recognition point array.
+
 # Overhauling the Shape Recognizer: Spatio-Temporal DBSCAN + Geometric Ensemble Classification
 
 ## Why the current system breaks down
@@ -485,7 +494,6 @@ let activeRecognitionStroke = null;
 let recognitionStrokeId = 0;
 
 function startRecognitionStroke(x, y) {
-  if (is3DMode) return;
   recognitionStrokeId++;
   activeRecognitionStroke = {
     id: recognitionStrokeId,
@@ -577,7 +585,7 @@ window.addEventListener('mouseup', (e) => {
   if (e.button === 1) {
     isPanning = false;
   } else if (e.button === 0) {
-    if (isDrawing && !is3DMode) {
+    if (isDrawing) {
       endRecognitionStroke();
     }
     isDrawing = false;
@@ -587,19 +595,7 @@ window.addEventListener('mouseup', (e) => {
 });
 ```
 
-**`Tab` (2D/3D toggle)** — replace `if (is3DMode && currentCluster.length > 0) evaluateCluster();` with:
-
-```js
-if (e.code === 'Tab') {
-  e.preventDefault();
-  is3DMode = !is3DMode;
-
-  if (is3DMode) {
-    recognitionEngine.flushNow(); // evaluate whatever's pending before leaving 2D
-  }
-  // ...rest of the Tab handler unchanged...
-}
-```
+**`Tab`** — historical note only. The current 2D-only application does not intercept Tab and has no mode toggle.
 
 **Spacebar drawing** — this previously bypassed recognition entirely (a latent bug). Now wire it into the same capture helpers:
 
