@@ -313,3 +313,15 @@ body.is-panning .shape-hud,
   -webkit-backdrop-filter: none;
   background-color: rgba(20, 20, 20, 0.88);
 }
+
+.practice-hud-start {
+  margin-top: 3px;
+  padding-top: 7px;
+  border-top: 1px solid var(--panel-border);
+}
+
+#count-strokes,
+#count-distance {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

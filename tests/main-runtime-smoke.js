@@ -62,6 +62,8 @@ function hudCount() {
 const triangle = hudCount();
 const square = hudCount();
 const circle = hudCount();
+const strokeCountHud = hudCount();
+const strokeDistanceHud = hudCount();
 
 const elements = {
   'infinite-canvas': canvas,
@@ -74,7 +76,9 @@ const elements = {
   'storage-warning': storageWarning,
   'count-triangle': triangle,
   'count-square': square,
-  'count-circle': circle
+  'count-circle': circle,
+  'count-strokes': strokeCountHud,
+  'count-distance': strokeDistanceHud
 };
 
 const legacyStrokeJSON = JSON.stringify([
@@ -197,6 +201,7 @@ for (const file of [
   'js/stroke-persistence.js',
   'js/spatial-index.js',
   'js/viewport-math.js',
+  'js/practice-stats.js',
   'js/main.js'
 ]) {
   vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), sandbox, { filename: file });
@@ -218,6 +223,9 @@ assert.strictEqual(intervalCalls, 0, 'autosave should not use a permanent pollin
 assert.strictEqual(String(triangle.innerText), '850');
 assert.strictEqual(String(square.innerText), '876');
 assert.strictEqual(String(circle.innerText), '1002');
+assert.strictEqual(String(strokeCountHud.innerText), '0');
+assert.strictEqual(String(strokeDistanceHud.innerText), '0 cm');
+assert.strictEqual(storage.get('art-trainer-practice-stats'), undefined, 'loading telemetry must not create storage eagerly');
 assert.strictEqual(storage.get('art-trainer-shape-counts'), JSON.stringify({ Triangle: 850, Square: 876, Circle: 1002 }));
 assert.deepStrictEqual(vm.runInContext('strokes[0].coords', sandbox), [10, 10, 20, 20], 'legacy v1 drawing should migrate in memory');
 assert.strictEqual(storage.get('art-trainer-strokes'), legacyStrokeJSON, 'load-only migration must not rewrite localStorage');
@@ -233,6 +241,11 @@ for (let i = 1; i <= 500; i++) {
 }
 sandbox.dispatchWindow('mouseup', { button: 0, clientX: 125, clientY: 100 });
 assert(!body.classList.contains('is-drawing'), 'drawing interaction class should clear at stroke end');
+assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), 1, 'one real drawing gesture should count once');
+const firstDistance = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox);
+assert(Math.abs(firstDistance - 25) < 1e-9, `accepted client-space path should total 25 CSS px, got ${firstDistance}`);
+assert.strictEqual(String(strokeCountHud.innerText), '1');
+assert.strictEqual(String(strokeDistanceHud.innerText), '0.66 cm');
 
 const storedCoordCount = vm.runInContext('strokes[1].coords.length', sandbox);
 assert.strictEqual(storedCoordCount, 4, 'straight stroke should RDP-compress to two flat-coordinate endpoints');
@@ -255,6 +268,58 @@ assert(Array.isArray(savedChunk.strokes[1].coords));
 assert(!('points' in savedChunk.strokes[0]));
 assert(!('points' in savedChunk.strokes[1]));
 assert.strictEqual(storage.get('art-trainer-shape-counts'), JSON.stringify({ Triangle: 850, Square: 876, Circle: 1002 }));
+const savedPracticeAfterFirstStroke = JSON.parse(storage.get('art-trainer-practice-stats'));
+assert.strictEqual(savedPracticeAfterFirstStroke.strokeCount, 1);
+assert(Math.abs(savedPracticeAfterFirstStroke.strokeDistanceCssPx - 25) < 1e-9);
+
+// The same multi-segment client-space gesture must contribute exactly the
+// same practice distance at very different canvas zoom levels.
+const expectedZoomPathDistance = 100 + Math.hypot(100, 50);
+for (const testScale of [0.25, 0.5, 1, 2, 4]) {
+  const before = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox);
+  vm.runInContext(`cameraX = 0; cameraY = 0; committedCameraX = 0; committedCameraY = 0; scale = ${testScale}; committedScale = ${testScale}; canvasViewIsValid = true;`, sandbox);
+  inputSurface.dispatch('mousedown', { button: 0, clientX: 100, clientY: 100 });
+  sandbox.dispatchWindow('mousemove', { clientX: 200, clientY: 100 });
+  sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 150 });
+  sandbox.dispatchWindow('mouseup', { button: 0, clientX: 300, clientY: 150 });
+  const contribution = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox) - before;
+  assert(Math.abs(contribution - expectedZoomPathDistance) < 1e-9, `distance must be zoom-invariant at scale ${testScale}, got ${contribution}`);
+}
+
+// Telemetry is measured before RDP simplification: tiny accepted bends may be
+// removed from stored geometry without erasing the motor path already recorded.
+vm.runInContext('cameraX = 0; cameraY = 0; committedCameraX = 0; committedCameraY = 0; scale = 1; committedScale = 1; canvasViewIsValid = true;', sandbox);
+const beforeWiggleDistance = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox);
+vm.runInContext(`
+  beginStroke(600, 300);
+  appendStrokePoint(toWorld(610, 300.1), true, 610, 300.1);
+  appendStrokePoint(toWorld(620, 299.9), true, 620, 299.9);
+  finishStroke(630, 300);
+`, sandbox);
+const wiggleStrokeCoords = vm.runInContext('strokes[strokes.length - 1].coords.slice()', sandbox);
+const wiggleContribution = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox) - beforeWiggleDistance;
+assert.strictEqual(wiggleStrokeCoords.length, 4, 'tiny bends should simplify to endpoint geometry');
+assert(wiggleContribution > 30, 'pre-simplification accepted path should remain slightly longer than the simplified chord');
+
+// Panning while a drawing gesture is technically open must never count the pan travel.
+const beforePanDuringStroke = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox);
+inputSurface.dispatch('mousedown', { button: 0, clientX: 700, clientY: 300 });
+sandbox.dispatchWindow('mousemove', { clientX: 710, clientY: 300 });
+inputSurface.dispatch('mousedown', { button: 1, clientX: 710, clientY: 300 });
+sandbox.dispatchWindow('mousemove', { clientX: 810, clientY: 300 });
+sandbox.dispatchWindow('mouseup', { button: 1, clientX: 810, clientY: 300 });
+sandbox.dispatchWindow('mousemove', { clientX: 820, clientY: 300 });
+sandbox.dispatchWindow('mouseup', { button: 0, clientX: 820, clientY: 300 });
+const panDuringStrokeContribution = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox) - beforePanDuringStroke;
+assert(Math.abs(panDuringStrokeContribution - 20) < 1e-9, `pan movement must be excluded from drawing distance, got ${panDuringStrokeContribution}`);
+
+// Space-key drawing routes through the same lifetime tracker.
+const countBeforeSpace = vm.runInContext('practiceStats.getStrokeCount()', sandbox);
+sandbox.dispatchWindow('mousemove', { clientX: 900, clientY: 400 });
+sandbox.dispatchWindow('keydown', { code: 'Space' });
+sandbox.dispatchWindow('mousemove', { clientX: 915, clientY: 400 });
+sandbox.dispatchWindow('keyup', { code: 'Space' });
+assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), countBeforeSpace + 1, 'Space drawing should count as one stroke');
 
 // Exact runtime redraw must route through viewport culling rather than replay
 // thousands of distant strokes. One ctx.stroke() call equals one reconstructed path.
@@ -345,7 +410,16 @@ vm.runInContext(`
 `, sandbox);
 assert(vm.runInContext('__fallbackResults.some(r => r.name === "Circle")', sandbox), 'fallback should classify flat-coordinate payloads');
 
-// Clear removes spatial/history state and all v3 chunks without touching counters.
+// A bare click creates no accepted path and must not count as practice.
+const countBeforeZeroClick = vm.runInContext('practiceStats.getStrokeCount()', sandbox);
+const distanceBeforeZeroClick = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox);
+inputSurface.dispatch('mousedown', { button: 0, clientX: 500, clientY: 500 });
+sandbox.dispatchWindow('mouseup', { button: 0, clientX: 500, clientY: 500 });
+assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), countBeforeZeroClick);
+assert.strictEqual(vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox), distanceBeforeZeroClick);
+
+// Clear removes spatial/history state and all v3 chunks without touching any lifetime counters.
+const practiceBeforeClear = vm.runInContext('practiceStats.snapshot()', sandbox);
 clearBtn.dispatch('click', {});
 flushRaf();
 const cleared = JSON.parse(storage.get('art-trainer-strokes'));
@@ -354,6 +428,7 @@ assert.strictEqual(cleared.strokeCount, 0);
 assert.strictEqual(cleared.chunkCount, 0);
 assert.strictEqual(storage.get('art-trainer-strokes:v3:chunk:0'), undefined);
 assert.strictEqual(storage.get('art-trainer-shape-counts'), JSON.stringify({ Triangle: 850, Square: 876, Circle: 1002 }));
+assert.deepStrictEqual(vm.runInContext('practiceStats.snapshot()', sandbox), practiceBeforeClear, 'Clear Canvas must preserve lifetime stroke count and distance');
 assert.strictEqual(activeRafCount(), 0, 'clear redraw must return to idle');
 
 console.log('Main runtime smoke passed: counts preserved, v3 chunk storage, camera preview/commit, idle rendering, safe clear.');

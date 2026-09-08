@@ -57,6 +57,24 @@ for (const name of ['Triangle', 'Square', 'Circle']) {
   if (!Number.isFinite(shapeCounts[name])) shapeCounts[name] = 0;
 }
 
+// Practice telemetry is deliberately independent from drawable history and
+// from the existing lifetime shape-count key. Clear Canvas never touches it.
+const practiceStats = PracticeStats.create(localStorage, {
+  debounceMs: 1500,
+  onError: (error) => console.warn(
+    'Practice telemetry could not be persisted. Drawing will continue and telemetry remains in memory for this session.',
+    error
+  )
+});
+const practiceLoadResult = practiceStats.load();
+if (!practiceLoadResult.ok) {
+  console.warn(
+    'Practice telemetry could not be loaded safely. Existing practice-stat storage was left untouched; ' +
+    'new telemetry will remain in memory for this page session.',
+    practiceLoadResult.error
+  );
+}
+
 // Spatial point filtering is deliberately conservative. The world-space caps
 // preserve fine detail even if a stroke is drawn while zoomed far out and is
 // inspected later at a much higher zoom level.
@@ -250,6 +268,39 @@ function updateShapeHUD() {
   if (cEl) cEl.innerText = shapeCounts.Circle;
 }
 
+const CSS_PX_PER_METER = 96 / 0.0254;
+
+function formatLifetimeStrokeCount(value) {
+  const safe = Number.isInteger(value) && value >= 0 ? value : 0;
+  return safe.toLocaleString();
+}
+
+function trimFixed(value, decimals) {
+  const rounded = Number(value.toFixed(decimals));
+  return Number.isFinite(rounded) ? String(rounded) : '0';
+}
+
+function formatStrokeDistance(cssPx) {
+  const safePx = Number.isFinite(cssPx) && cssPx > 0 ? cssPx : 0;
+  const meters = safePx / CSS_PX_PER_METER;
+  if (meters < 1) {
+    const centimeters = meters * 100;
+    return `${trimFixed(centimeters, centimeters < 10 ? 2 : 1)} cm`;
+  }
+  if (meters < 1000) {
+    return `${trimFixed(meters, meters < 100 ? 2 : 1)} m`;
+  }
+  const kilometers = meters / 1000;
+  return `${trimFixed(kilometers, kilometers < 100 ? 2 : 1)} km`;
+}
+
+function updatePracticeHUD() {
+  const strokeEl = document.getElementById('count-strokes');
+  const distanceEl = document.getElementById('count-distance');
+  if (strokeEl) strokeEl.innerText = formatLifetimeStrokeCount(practiceStats.getStrokeCount());
+  if (distanceEl) distanceEl.innerText = formatStrokeDistance(practiceStats.getStrokeDistanceCssPx());
+}
+
 function flashHUDItem(shapeName) {
   const el = document.getElementById(`count-${shapeName.toLowerCase()}`);
   if (el && el.parentElement) {
@@ -259,8 +310,9 @@ function flashHUDItem(shapeName) {
   }
 }
 
-window.addEventListener('DOMContentLoaded', updateShapeHUD);
+window.addEventListener('DOMContentLoaded', () => { updateShapeHUD(); updatePracticeHUD(); });
 updateShapeHUD();
+updatePracticeHUD();
 
 // --- Coordinate + stroke capture helpers ---
 
@@ -279,6 +331,7 @@ function viewportWorldBounds(cameraStateX, cameraStateY, cameraScale, paddingCss
 }
 
 let activeRecognitionMeta = null;
+let activePracticeStroke = null;
 let recognitionStrokeId = 0;
 
 function createRecognitionMeta(x, y) {
@@ -311,6 +364,52 @@ function recognitionMetaSnapshot() {
     scale: activeRecognitionMeta.scale,
     bbox: { ...activeRecognitionMeta.bbox }
   };
+}
+
+function beginPracticeStroke(clientX, clientY) {
+  activePracticeStroke = {
+    previousClientX: Number.isFinite(clientX) ? clientX : null,
+    previousClientY: Number.isFinite(clientY) ? clientY : null,
+    pathDistanceCssPx: 0
+  };
+}
+
+function acceptedClientPoint(point, clientX, clientY) {
+  if (Number.isFinite(clientX) && Number.isFinite(clientY)) return { x: clientX, y: clientY };
+  // Future-safe fallback for internal callers that only supply world coords.
+  return { x: point.x * scale + cameraX, y: point.y * scale + cameraY };
+}
+
+function recordAcceptedPracticePoint(point, clientX, clientY, force = false) {
+  if (!activePracticeStroke) return;
+  const client = acceptedClientPoint(point, clientX, clientY);
+  if (!Number.isFinite(client.x) || !Number.isFinite(client.y)) return;
+
+  const previousX = activePracticeStroke.previousClientX;
+  const previousY = activePracticeStroke.previousClientY;
+  if (!Number.isFinite(previousX) || !Number.isFinite(previousY)) {
+    activePracticeStroke.previousClientX = client.x;
+    activePracticeStroke.previousClientY = client.y;
+    return;
+  }
+
+  const segment = Math.hypot(client.x - previousX, client.y - previousY);
+  if (!Number.isFinite(segment) || segment <= 0) return;
+
+  // The drawing sampler has a world-space safety cap for fine detail at very
+  // low zoom. Telemetry adds one fixed CSS-space gate so that cap cannot make
+  // lifetime distance noisier merely because the camera is zoomed out.
+  if (!force && segment < SAMPLE_MIN_DISTANCE_CSS_PX) return;
+
+  activePracticeStroke.pathDistanceCssPx += segment;
+  activePracticeStroke.previousClientX = client.x;
+  activePracticeStroke.previousClientY = client.y;
+}
+
+function syncPracticeInputPosition(clientX, clientY) {
+  if (!activePracticeStroke || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return;
+  activePracticeStroke.previousClientX = clientX;
+  activePracticeStroke.previousClientY = clientY;
 }
 
 function simplifyCurrentStroke(captureScale) {
@@ -658,9 +757,10 @@ function beginStroke(clientX, clientY) {
   strokes.push(currentStroke);
   currentStrokeIndex = strokes.length - 1;
   activeRecognitionMeta = createRecognitionMeta(firstPoint.x, firstPoint.y);
+  beginPracticeStroke(clientX, clientY);
 }
 
-function appendStrokePoint(point, force = false) {
+function appendStrokePoint(point, force = false, clientX = null, clientY = null) {
   if (!isDrawing || !currentStroke) return false;
 
   const coords = currentStroke.coords;
@@ -680,6 +780,7 @@ function appendStrokePoint(point, force = false) {
   )) return false;
 
   coords.push(point.x, point.y);
+  recordAcceptedPracticePoint(point, clientX, clientY, force);
   const radius = currentStroke.width / 2;
   currentStroke.minX = Math.min(currentStroke.minX, point.x - radius);
   currentStroke.minY = Math.min(currentStroke.minY, point.y - radius);
@@ -695,7 +796,7 @@ function finishStroke(clientX, clientY) {
   if (!isDrawing || !currentStroke) return;
 
   // Preserve the true release endpoint even when closer than the live sample threshold.
-  if (Number.isFinite(clientX) && Number.isFinite(clientY)) appendStrokePoint(toWorld(clientX, clientY), true);
+  if (Number.isFinite(clientX) && Number.isFinite(clientY)) appendStrokePoint(toWorld(clientX, clientY), true, clientX, clientY);
 
   const captureScale = activeRecognitionMeta ? activeRecognitionMeta.scale : scale;
   if (activeRecognitionMeta) activeRecognitionMeta.endTime = performance.now();
@@ -716,9 +817,17 @@ function finishStroke(clientX, clientY) {
     ]);
   }
 
+  // Record one coherent lifetime practice event only for a real, non-zero
+  // drawing gesture. Recognition success/failure has no effect on telemetry.
+  const completedPracticeDistance = activePracticeStroke ? activePracticeStroke.pathDistanceCssPx : 0;
+  if (Number.isFinite(completedPracticeDistance) && completedPracticeDistance > 0) {
+    if (practiceStats.recordStroke({ distanceCssPx: completedPracticeDistance })) updatePracticeHUD();
+  }
+
   currentStroke = null;
   currentStrokeIndex = -1;
   activeRecognitionMeta = null;
+  activePracticeStroke = null;
   isDrawing = false;
   document.body.classList.remove('is-drawing');
   scheduleAutosaveAfterCompletedStroke();
@@ -788,6 +897,7 @@ inputSurface.addEventListener('mousedown', (e) => {
 
 window.addEventListener('mousemove', (e) => {
   if (isPanning) {
+    if (isDrawing) syncPracticeInputPosition(e.clientX, e.clientY);
     cameraX += e.clientX - lastMouseX;
     cameraY += e.clientY - lastMouseY;
     updateCursorSize();
@@ -798,7 +908,7 @@ window.addEventListener('mousemove', (e) => {
       schedulePanExactCommit();
     }
   } else if (isDrawing && currentStroke) {
-    appendStrokePoint(toWorld(e.clientX, e.clientY));
+    appendStrokePoint(toWorld(e.clientX, e.clientY), false, e.clientX, e.clientY);
   }
 
   if (customCursor) {
@@ -905,6 +1015,7 @@ function scheduleAutosaveAfterCompletedStroke() {
 }
 
 window.saveSession = function () {
+  practiceStats.flush();
   if (!hasUnsavedChanges || isStorageFull || persistenceLoadBlocked) return false;
 
   const completedCount = completedStrokeCount();
@@ -943,7 +1054,8 @@ window.saveSession = function () {
   return false;
 };
 
-window.addEventListener('beforeunload', () => window.saveSession());
+window.addEventListener('pagehide', () => { practiceStats.flush(); window.saveSession(); });
+window.addEventListener('beforeunload', () => { practiceStats.flush(); window.saveSession(); });
 
 // --- Download PNG Logic ---
 
@@ -1029,6 +1141,8 @@ document.getElementById('download-btn')?.addEventListener('click', (e) => {
 // --- Clear Canvas Logic ---
 
 document.getElementById('clear-btn')?.addEventListener('click', () => {
+  // Persist lifetime telemetry before deleting disposable canvas history.
+  practiceStats.flush();
   recognitionEngine.reset();
   cancelCameraScheduling();
   clearCameraPreviewStyle();
@@ -1042,6 +1156,7 @@ document.getElementById('clear-btn')?.addEventListener('click', () => {
   currentStroke = null;
   currentStrokeIndex = -1;
   activeRecognitionMeta = null;
+  activePracticeStroke = null;
   isDrawing = false;
   hasUnsavedChanges = false;
   firstDirtyCompletedAt = null;

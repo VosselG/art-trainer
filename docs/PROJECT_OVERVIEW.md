@@ -397,3 +397,16 @@ Live `backdrop-filter` blur is temporarily disabled while drawing or panning/cam
 ## 12. Archived Snapshot
 
 The old flattened `single_file_repo/art-trainer_20260807_174335.txt` snapshot contained the removed 3D implementation and was deleted to prevent it from being mistaken for current source. `single_file_repo/README.md` records that decision.
+
+## Practice Telemetry (Phase 4)
+
+The app now maintains a separate lifetime practice-statistics record in `art-trainer-practice-stats`.
+
+Current factual telemetry:
+
+- completed non-zero drawing strokes
+- cumulative accepted drawing path distance
+
+Distance is measured in input/CSS space before stroke simplification, so canvas zoom does not change the total. The HUD displays the canonical CSS-pixel total as cm/m/km using the CSS reference conversion. Clear Canvas never resets lifetime practice telemetry.
+
+See `PRACTICE_TELEMETRY_ROADMAP.md` for the ordered future tracker list.
