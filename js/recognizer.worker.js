@@ -62,11 +62,17 @@ self.onmessage = function (e) {
       cloud,
       recognizer,
       false,
-      { scale: stroke.scale || 1 }
+      {
+        scale: stroke.scale || 1,
+        sourceScaleSummary: ShapeClassifier.summarizeSourceScales([stroke], stroke.scale || 1)
+      }
     );
 
     if (singleResult && singleResult.name) {
-      self.postMessage({ type: 'recognition-result', results: [{ name: singleResult.name, score: singleResult.score }] });
+      self.postMessage({
+        type: 'recognition-result',
+        results: [{ name: singleResult.name, score: singleResult.score, variation: singleResult.variation || null, relationship: singleResult.relationship || null }]
+      });
       return;
     }
 

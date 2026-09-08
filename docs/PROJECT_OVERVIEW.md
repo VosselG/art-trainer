@@ -1,18 +1,19 @@
 # Art Trainer — Project Overview
 
-Updated 2026-09-07 after the Phase 3 resource-optimization pass.
+Updated 2026-09-08 after Phase 8 (settings/resets, historical statistics, and shape relationships).
 
 ## 1. Project Summary
 
-**Art Trainer** is an offline-first, browser-only drawing trainer for practicing art fundamentals on an infinite pannable/zoomable Canvas 2D surface. A geometric recognizer watches finished strokes and keeps lifetime HUD counts for Triangle / Square / Circle primitives.
+**Art Trainer** is an offline-first browser drawing trainer built around factual practice telemetry rather than lessons, goals, grades, streaks, or achievements. It provides an infinite pannable/zoomable Canvas 2D surface, recognizes geometric primitives, and records the kinds of motor/shape variation the user naturally explores.
 
-The current application is intentionally **2D-only**. The previous Three.js/WebGL reference viewer, procedural 3D shapes, model upload UI, and Tab mode toggle were removed so the drawing foundation can be optimized first.
+The application is 2D-only. There is no Three.js/WebGL reference mode.
 
-**Runtime stack:** vanilla JavaScript, Canvas 2D, `localStorage`, a Web Worker when permitted, and the vendored `$P` point data/recognizer library used by the geometric classification code. There is no build step or package manager.
+**Runtime stack:** vanilla JavaScript, Canvas 2D, `localStorage`, a Web Worker when permitted, and the vendored `$P` library structures used by the classifier. There is no build step or package manager.
 
 **Entry points:**
-- `index.html` — main app; designed to work when opened directly with `file://`.
-- `server.js` — optional local static server. The app does not require it.
+
+- `index.html` — main application; supports direct `file://` use.
+- `server.js` — optional local static server (enables Worker use in environments that block Workers from `file://`).
 
 ## 2. Directory Map
 
@@ -26,6 +27,16 @@ art-trainer/
 │   ├── main.js
 │   ├── recognizer.worker.js
 │   ├── shape-classifier.js
+│   ├── shape-counts.js
+│   ├── practice-stats.js
+│   ├── corner-analysis.js
+│   ├── stroke-direction-analysis.js
+│   ├── stroke-direction-stats.js
+│   ├── shape-variation-stats.js
+│   ├── coverage-analysis.js
+│   ├── history-stats.js
+│   ├── shape-relationship-analysis.js
+│   ├── shape-relationship-stats.js
 │   ├── spatial-index.js
 │   ├── stroke-optimizer.js
 │   ├── stroke-store.js
@@ -34,206 +45,164 @@ art-trainer/
 ├── lib/
 │   └── pdollar.js
 ├── tests/
-│   ├── harness.js
-│   ├── stress-accuracy.js
-│   ├── stress-cluster.js
-│   ├── stress-cluster2.js
-│   ├── stress-session.js
-│   ├── stress-hud.js
-│   ├── diagnose.js
-│   ├── probe-fixes.js
-│   ├── probe-gate.js
-│   ├── probe-v3.js
-│   ├── stroke-optimization.js
-│   ├── stroke-storage-v2.js
-│   ├── stroke-persistence-v3.js
-│   ├── recognition-flat-payload.js
-│   ├── recognition-main-worker-boundary.js
-│   ├── phase3-performance.js
-│   ├── spatial-index.js
-│   ├── viewport-math.js
-│   ├── camera-preview.js
-│   ├── phase2-performance.js
-│   └── main-runtime-smoke.js
 ├── docs/
-│   ├── IMPLEMENTATION_PLAN_2D_RESOURCE_OPTIMIZATION.md
-│   ├── ART_TRAINER_PHASE_2_IMPLEMENTATION_PLAN.md
-│   ├── PHASE_2_IMPLEMENTATION_REPORT.md
-│   ├── ART_TRAINER_PHASE_3_IMPLEMENTATION_PLAN_REVISED.md
-│   ├── PHASE_3_IMPLEMENTATION_REPORT.md
-│   ├── fundamentals.txt
-│   ├── shape_detection_overhaul.txt
-│   └── shape_recognition_stress_test.md
-├── single_file_repo/
-│   └── README.md
 ├── index.html
 └── server.js
 ```
 
-## 3. Core Runtime
+Replacement release ZIPs intentionally exclude both `.git/` and `single_file_repo/`.
 
-### `index.html`
+## 3. Runtime Architecture
 
-Defines the single Canvas 2D drawing surface and the remaining 2D UI:
-- Save PNG button
-- Clear button
-- brush-size slider
-- custom crosshair cursor
-- storage warning
-- Triangle / Square / Circle lifetime HUD
+### Drawing and rendering
 
-Classic-script load order:
-
-```text
-lib/pdollar.js
-→ js/shape-classifier.js
-→ js/stroke-optimizer.js
-→ js/stroke-store.js
-→ js/stroke-persistence.js
-→ js/spatial-index.js
-→ js/viewport-math.js
-→ js/main.js
-```
-
-There are no Three.js, OrbitControls, GLTFLoader, `model-viewer`, or parametric-viewer dependencies.
-
-### `css/style.css`
-
-Contains only the surviving 2D UI styles. The old 3D mode selectors, reference drawer, parameter panel, thumbnail grid, model controls, and WebGL-container styles were removed.
-
-### `js/main.js`
-
-Owns:
-- mouse/Space drawing
-- middle-button panning
-- cursor-centered wheel zoom
-- brush sizing
-- event-driven Canvas 2D rendering
-- stroke capture
-- recognition-engine bootstrap
-- lifetime shape HUD persistence
-- drawing autosave
-- PNG export
-- clear-canvas behavior
-
-#### Rendering architecture
-
-`strokes[]` remains the authoritative vector model, but historical strokes are now compact flat coordinate arrays:
+`strokes[]` is the authoritative vector model. Historical stroke geometry is stored as flat numeric coordinate arrays:
 
 ```text
 coords: [x0, y0, x1, y1, ...]
 ```
 
-The permanent drawing history no longer keeps one `{x,y}` JavaScript object per point. Each completed stroke also stores conservative visual bounds (`minX/minY/maxX/maxY`) for culling.
+Normal drawing paints only the newest accepted segment. Exact redraws query a runtime world-space spatial grid and reconstruct only visible strokes. Pan/zoom interaction temporarily compositor-transforms the current canvas bitmap, then performs adaptive exact commits. There is no perpetual idle render loop.
 
-Normal drawing is still incremental: with a stable camera, every accepted point paints only the newest segment onto the existing Canvas bitmap. There is no perpetual Canvas render loop while idle.
+### Input geometry
 
-Exact vector redraws now use a runtime world-space spatial grid (`js/spatial-index.js`). The renderer queries the current world viewport, deduplicates candidate stroke IDs, preserves original paint order, and reconstructs only strokes whose visual bounds intersect the viewport. Large strokes have an oversized-stroke fallback, and dense/zoomed-out views can fall back to linear ordered rendering when indexing would cost more.
+Incoming points are conservatively distance-filtered. At stroke finish:
 
-Pan and wheel zoom use two camera states:
-
-```text
-live camera       = latest user input
-committed camera  = camera used by the last exact vector frame
-```
-
-During camera interaction, the already-rendered Canvas bitmap receives a temporary compositor transform for immediate feedback. Exact cull-based vector commits are now adaptive: recent exact-render cost, camera displacement/exposed viewport area, wheel idle time, and zoom-ratio drift decide when another exact vector frame is worthwhile. Expensive scenes therefore hold the cheap compositor preview longer instead of rebuilding at a fixed ~30 Hz cadence. The transform is removed as soon as an exact frame commits, and all RAF/timer work stops when interaction settles.
-
-A stable transparent input surface sits above the transformable Canvas so hit testing never moves with the preview bitmap.
-
-#### Point-density optimization
-
-Incoming mouse positions are spatially filtered in `js/stroke-optimizer.js`. Very close event samples are ignored rather than permanently stored merely because the browser emitted another mouse event.
-
-At stroke finish:
-1. the real release endpoint is preserved;
-2. recognition receives the pre-simplification geometry as a flat coordinate payload (long payloads use a transferable `Float64Array` when a Worker is available);
-3. the persistent flat polyline is conservatively simplified with iterative Ramer–Douglas–Peucker (RDP);
+1. the release endpoint is preserved;
+2. recognition receives pre-RDP geometry;
+3. the persistent polyline receives conservative RDP simplification;
 4. exact visual bounds are recomputed;
-5. the completed stroke ID is inserted into the spatial grid;
-6. a dirty-triggered autosave is scheduled.
+5. the stroke enters the spatial grid;
+6. event-driven autosave is scheduled.
 
-Recognition therefore sees the same effective geometry as before without building one main-thread `{x,y}` object per sample, while long-term drawing storage stays compact.
+### Recognition
 
-### `js/stroke-optimizer.js`
+`shape-classifier.js` recognizes:
 
-Pure utility module exposed as the classic global `StrokeOptimizer` and as CommonJS for Node tests. It provides both legacy point-object helpers and allocation-light flat-coordinate helpers for:
-- point distance calculation;
-- minimum-distance sample acceptance;
-- iterative RDP polyline simplification.
+- Triangle
+- Square/rectangle
+- Circle/ellipse
 
-### `js/stroke-store.js`
-
-Owns stroke validation/normalization and bounds helpers. It understands:
-- legacy top-level arrays containing `points: [{x,y}, ...]`;
-- version-2 compact stroke records containing `coords: [x,y,...]` and `bounds`.
-
-### `js/stroke-persistence.js`
-
-Owns version-3 append-oriented browser persistence. The canonical `art-trainer-strokes` key becomes a small manifest after a successful migration, while immutable completed strokes live in fixed-size chunk keys. The manifest is written last as the commit point, so a partial append cannot make uncommitted tail records visible. Legacy/v2 data remains read-only until the first legitimate completed-history save, and migration never overwrites the only valid legacy copy until all v3 chunks are written and validated.
-
-### `js/spatial-index.js`
-
-Runtime-only uniform world-space spatial grid. Grid cells store stroke indices only; they never duplicate stroke geometry. It includes:
-- append-only insertion;
-- negative-coordinate support;
-- oversized-stroke protection;
-- growable `Uint32Array` epoch query marks plus reusable candidate/visible arrays;
-- original-order restoration;
-- dense-view fallback;
-- global drawing bounds.
-
-The index is never persisted and can be rebuilt from `strokes[]` at any time.
-
-### `js/viewport-math.js`
-
-Pure camera math used by the runtime and tests:
-- world viewport bounds;
-- committed-to-live preview matrix;
-- cursor-anchored zoom math.
-
-### `js/shape-classifier.js`
-
-Pure geometric primitive classifier shared by worker and fallback runtimes. It uses closure, convex hull, minimum-area rectangle fill, edge structure, ellipse-fit metrics, and rejection gates to classify Triangle / Square / Circle.
-
-### `js/recognizer.worker.js`
-
-Worker-side flat-coordinate buffering, fast path, 700 ms multi-stroke debounce, clustering, and classification. Successful fast-path strokes return before entering the slow buffer, so the old lifetime-growing `consumedIds` Set is gone. If the browser blocks workers under `file://`, `main.js` uses an equivalent flat-payload main-thread fallback scheduled during idle time.
-
-### `lib/pdollar.js`
-
-Current remaining vendored library. The modern classifier is primarily geometric; `$P` remains because the classifier/runtime still uses its `Point` and recognizer structures.
-
-## 4. Persistence
-
-The lifetime counter key remains exactly:
+Successful results carry telemetry descriptors **after** recognition succeeds:
 
 ```text
-art-trainer-shape-counts
+name
+score
+variation
+relationship
 ```
 
-It is never merged into drawing storage and Clear Canvas does not remove it.
+Neither `variation` nor `relationship` geometry participates in the primitive recognition decision.
 
-The canonical drawing key also remains:
+The Worker and main-thread fallback propagate equivalent result descriptors. Fast-path successful strokes do not enter the 700 ms multi-stroke buffer, preventing double counting.
+
+### HUD and stats drawer
+
+The compact bottom-right HUD shows primitive/practice lifetime totals. Clicking a row opens the attached inspector drawer:
+
+- Stroke → direction view
+- Corner → angle view
+- Triangle/Square/Circle → variation Overview / Distribution / Map
+
+A small HUD utility strip adds:
+
+- **H** — History
+- **R** — Relationships
+- **⚙** — Settings/data resets
+
+The drawer is event-driven. Hidden views do not render continuously, and the page itself remains non-scrolling while the drawer is open.
+
+## 4. Telemetry Modules
+
+### `shape-counts.js`
+
+Wraps the original lifetime primitive count key and provides explicit per-shape/master reset operations without changing the key.
+
+### `practice-stats.js`
+
+Stores lifetime:
+
+- stroke count
+- stroke distance
+- corner count
+- six angle buckets
+
+### `stroke-direction-analysis.js` / `stroke-direction-stats.js`
+
+Extracts meaningful straight-ish directed runs and stores sparse 5° 0–360° count/distance bins.
+
+### `shape-variation-stats.js`
+
+Stores per-primitive:
+
+- size aggregates + sparse log bins
+- symmetry-aware rotation distributions
+- aspect-ratio aggregates + sparse log bins
+- sparse joint size × rotation × proportion cells
+
+### `coverage-analysis.js`
+
+Pure derived coverage calculations. Coverage is never a separately mutable persistent counter.
+
+### `history-stats.js`
+
+Stores sparse **local-day aggregates**, not a raw event log. First run captures current lifetime totals only as a baseline; it does not fabricate prior daily activity.
+
+Daily deltas include:
+
+- strokes / stroke distance
+- corners / angle buckets
+- straight runs / straight distance
+- primitive recognitions
+- relationship totals by pair/relation
+- compact latest cumulative coverage snapshot for that day
+
+Fixed 7D/30D UI ranges synthesize missing zero days only in memory. The `All` chart aggregates long histories to weekly/monthly display buckets while persisted data stays daily.
+
+### `shape-relationship-analysis.js`
+
+Pure convex geometry used after recognition. It validates compact polygons, performs convex clipping/intersection, point-in-convex tests, boundary-distance calculations, and classifies local shape pairs.
+
+Current thresholds:
+
+```text
+containment intersection / smaller area >= 0.90
+overlap     intersection / smaller area >= 0.08
+touch gap   <= 0.035 × smaller diagonal
+nearby gap  <= 0.35  × smaller diagonal
+```
+
+Relationship classification runs in world coordinates and is zoom invariant.
+
+### `shape-relationship-stats.js`
+
+Maintains two different lifetimes:
+
+1. lifetime aggregate relationship telemetry;
+2. a lightweight current-canvas recognized-shape registry.
+
+The registry stores compact convex polygons capped at 24 vertices and rebuilds a dedicated runtime spatial grid on load. New shapes query nearby candidate IDs only; the runtime also maintains an O(1) ID map so candidate resolution does not scan all instances.
+
+Pair categories:
+
+- contains
+- overlaps
+- touches
+- nearby
+
+Containment direction is retained (for example `Square>Circle`). Current-canvas connected components are computed on demand for combination summaries.
+
+## 5. Persistence Keys
+
+### Drawing
+
+Canonical manifest:
 
 ```text
 art-trainer-strokes
 ```
 
-After a successful Phase 3 migration it contains a compact version-3 manifest, conceptually:
-
-```json
-{
-  "version": 3,
-  "format": "chunked",
-  "strokeCount": 12345,
-  "chunkCount": 49,
-  "chunkSize": 256,
-  "tailCount": 57
-}
-```
-
-Completed stroke records live in internal keys such as:
+Chunk keys:
 
 ```text
 art-trainer-strokes:v3:chunk:0
@@ -241,172 +210,139 @@ art-trainer-strokes:v3:chunk:1
 ...
 ```
 
-Historical chunks become immutable once full. A normal append rewrites only the current tail/new chunks and then commits the tiny manifest last. The loader obeys the manifest's committed `strokeCount`, so extra tail records left by an interrupted save are ignored.
-
-Legacy v1 and compact v2 drawings still load. Opening them does not rewrite storage. On the first real completed-history save, v3 chunks are written and read-back validated before the legacy root is replaced by the v3 manifest. Quota failure leaves the old root untouched.
-
-Autosave no longer uses a permanent two-minute polling interval. A completed stroke schedules:
-- a short idle/debounce save; and
-- a two-minute maximum dirty-age save for continuous sessions.
-
-Only completed strokes are sealed into storage. `beforeunload` remains a best-effort synchronous flush. Clear removes all drawing chunks and writes an empty v3 manifest even after a quota warning, while leaving shape counts alone.
-
-## 5. Drawing Data Flow
+### Primitive counts
 
 ```text
-Mouse / Space input
-        ↓
-screen → world coordinate
-        ↓
-flat-coordinate distance gate
-   ┌────┴────┐
- rejected   accepted
-              ↓
-      append x,y numbers
-              ↓
-      update visual bounds
-              ↓
-       draw newest segment
+art-trainer-shape-counts
 ```
 
-At stroke finish:
+### Practice telemetry
 
 ```text
-force release endpoint
-        ↓
-flat pre-RDP recognition payload
-        ↓
-Worker / fallback recognition
-        ↓
-flat-coordinate RDP simplification
-        ↓
-recompute visual bounds
-        ↓
-insert stroke ID into spatial grid
-        ↓
-future save/redraw/PNG use compact vector
+art-trainer-practice-stats
 ```
 
-## 6. Camera / Rendering Data Flow
-
-Stable camera:
+### Shape variation
 
 ```text
-new accepted point → paint only newest segment
+art-trainer-shape-variation-stats
 ```
 
-Pan/zoom:
+### Stroke direction
 
 ```text
-camera input burst
-      ↓
-update live camera
-      ↓
-temporary CSS matrix on last exact bitmap
-      ↓
-bounded exact commit
-      ↓
-world viewport bounds
-      ↓
-spatial-grid query
-      ↓
-exact bbox filter + original-order render
-      ↓
-clear preview transform
-      ↓
-idle (no render RAF / no camera timer)
+art-trainer-stroke-direction-stats
 ```
 
-Startup, resize, and clear still perform one exact vector frame. Beginning a new stroke forces any pending camera preview into an exact committed state before incremental drawing starts.
-
-## 7. Recognition Data Flow
-
-Each finished sampled stroke gets an id, timing, capture scale, bbox, and one flat copy of the pre-RDP coordinates. Longer Worker payloads use a transferable `Float64Array`; tiny payloads stay as ordinary arrays to avoid transfer setup overhead.
-
-Fast path:
-- classify the finished stroke immediately;
-- if recognized, increment its lifetime HUD count.
-
-Slow path:
-- unrecognized strokes enter the 700 ms buffer;
-- nearby strokes are clustered;
-- whole clusters and individual strokes are evaluated;
-- recognized primitives update the HUD.
-
-Shape counts persist immediately to `art-trainer-shape-counts`.
-
-## 8. PNG Export
-
-PNG export still renders from vector `strokes[]`, not from the visible cached viewport bitmap. Therefore export remains independent of:
-- current pan position;
-- current zoom;
-- screen resolution;
-- which parts of the drawing are visible.
-
-The existing 10,000 × 10,000 output safety limit remains.
-
-## 9. Tests
-
-Primary recognizer regression gate:
+### Historical statistics
 
 ```text
-node tests/stress-cluster2.js
+art-trainer-history-stats
 ```
 
-Additional recognition suites:
+### Shape relationships
+
+Lifetime aggregates:
 
 ```text
-node tests/stress-hud.js
-node tests/stress-session.js
-node tests/stress-accuracy.js
+art-trainer-shape-relationship-stats
 ```
 
-Point/render-data optimization coverage:
+Current-canvas registry:
 
 ```text
-node tests/stroke-optimization.js
-node tests/main-runtime-smoke.js
+art-trainer-shape-relationship-canvas
 ```
 
-The first suite verifies dense-event reduction, straight-line compression, sharp-corner retention, and Circle / Square / Triangle recognition after spatial filtering at multiple zoom scales.
+Stores remain isolated so corruption/reset of one telemetry family does not automatically erase unrelated data.
 
-## 10. Removed 3D Subsystem
+## 6. Reset Semantics
 
-The following runtime files were intentionally deleted:
+Settings contains only data controls relevant to existing systems.
+
+Reset domains:
 
 ```text
-js/parametric.js
-js/cubeData.js
-lib/three.min.js
-lib/OrbitControls.js
-lib/GLTFLoader.js
+triangle-count
+square-count
+circle-count
+stroke-count
+stroke-distance
+corners
+direction
+triangle-variation
+square-variation
+circle-variation
+history
+relationships
+all-telemetry
 ```
 
-The corresponding DOM, CSS, thumbnail generation, custom `.glb/.gltf` model loading, WebGL renderer, and Tab toggle were also removed.
+There is **no independent coverage reset** because coverage is calculated from source telemetry.
 
-This does **not** mean the art curriculum can no longer teach cubes, cylinders, perspective boxes, or 3D form concepts; those are still subjects the user can draw on the 2D canvas. It only means there is currently no interactive WebGL reference mode.
+Every destructive reset requires a second deliberate confirmation. Explicit reset is also the intentional recovery path for a corrupted blocked telemetry key.
 
-## 11. Current Scaling Boundary
+A source reset synchronously removes only the matching historical series. History-only reset keeps current lifetime telemetry as a new baseline. Relationship reset clears lifetime relationship aggregates plus the current relationship registry, but leaves drawing strokes visible. Master telemetry reset clears all telemetry/history/relationship state while preserving both in-memory and persisted drawing history.
 
-The dominant remaining rendering cost is now legitimate work: when a very zoomed-out viewport contains a huge number of visible strokes, an exact vector frame still has to reconstruct those visible paths. Phase 3 deliberately does not add a second full-screen raster cache, unbounded tile cache, or persistent `Path2D` cache because those would trade substantial RAM for CPU without a proven need.
+All reset implementations cancel pending debounced writes before writing the reset state, preventing stale timers from restoring pre-reset data.
 
-The main Canvas keeps native device-pixel density by default. Phase 3 requests an opaque 2D context, coalesces resize events, and avoids redundant backing-store reallocations, but it does not aggressively cap DPR because that would reduce resting-frame sharpness.
+## 7. Clear Canvas Semantics
 
-Live `backdrop-filter` blur is temporarily disabled while drawing or panning/camera-previewing and restored at rest.
+`Clear Canvas` is separate from Settings resets.
 
-## 12. Archived Snapshot
+It clears:
 
-The old flattened `single_file_repo/art-trainer_20260807_174335.txt` snapshot contained the removed 3D implementation and was deleted to prevent it from being mistaken for current source. `single_file_repo/README.md` records that decision.
+- drawing strokes / drawing persistence chunks;
+- recognition buffers;
+- drawing spatial index;
+- current-canvas relationship registry.
 
-## Practice Telemetry (Phase 4)
+It preserves:
 
-The app now maintains a separate lifetime practice-statistics record in `art-trainer-practice-stats`.
+- primitive lifetime counts;
+- practice telemetry;
+- direction telemetry;
+- shape variation;
+- lifetime relationship aggregates;
+- historical statistics.
 
-Current factual telemetry:
+## 8. Upgrade Honesty
 
-- completed non-zero drawing strokes
-- cumulative accepted drawing path distance
+Telemetry introduced later is not reconstructed from insufficient old data.
 
-Distance is measured in input/CSS space before stroke simplification, so canvas zoom does not change the total. The HUD displays the canonical CSS-pixel total as cm/m/km using the CSS reference conversion. Clear Canvas never resets lifetime practice telemetry.
+- Phase 4 stroke count/distance began from installation of that tracker.
+- Phase 5 corner history began from installation of the corner tracker.
+- Phase 6 shape variation began from installation of variation telemetry.
+- Phase 7 direction/coverage derives only from recorded source telemetry.
+- Phase 8 history captures earlier lifetime totals as a baseline but generates no fake prior days.
+- Phase 8 relationships do not backfill shapes already present before relationship geometry existed.
 
-See `PRACTICE_TELEMETRY_ROADMAP.md` for the ordered future tracker list.
+## 9. Performance / Resource Rules
+
+- No idle Canvas render loop.
+- No history/relationship polling loop.
+- No raw lifetime event history.
+- No raw lifetime relationship event list.
+- Long drawing storage is chunked and append-oriented.
+- Stroke visibility uses a spatial index.
+- Relationship candidate discovery uses its own current-canvas spatial index.
+- Hidden drawer views do not continuously render.
+- History charts cap visible DOM density through display-only time aggregation.
+- Backdrop blur is disabled during active drawing/camera motion and restored at rest.
+
+## 10. Testing
+
+Node tests cover:
+
+- recognition accuracy / clustering / Worker-fallback boundaries;
+- stroke optimization and persistence migration;
+- camera preview and viewport math;
+- direction/corner/variation/coverage telemetry;
+- reset independence and corruption recovery;
+- history baseline, local-day aggregation and reset domains;
+- relationship geometry, persistence, reload behavior and connected groups;
+- relationship metadata propagation through recognition;
+- Phase 8 HUD/drawer/settings integration;
+- performance sanity for large drawing/telemetry scenarios.
+
+The final release process extracts the packaged ZIP and reruns the full suite from the extracted copy.

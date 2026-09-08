@@ -8,15 +8,34 @@ const root = path.join(__dirname, '..');
 function eventTarget(extra = {}) {
   const listeners = new Map();
   const classes = new Set();
-  return Object.assign({
-    style: {},
+  const attributes = new Map();
+  const target = Object.assign({
+    style: { setProperty(name, value) { this[name] = value; } },
     classList: {
       add(...names) { for (const n of names) classes.add(n); },
       remove(...names) { for (const n of names) classes.delete(n); },
-      toggle(name) { if (classes.has(name)) classes.delete(name); else classes.add(name); },
+      toggle(name, force) { if (force === true) classes.add(name); else if (force === false) classes.delete(name); else if (classes.has(name)) classes.delete(name); else classes.add(name); },
       contains(name) { return classes.has(name); }
     },
     parentElement: null,
+    children: [],
+    appendChild(child) { this.children.push(child); child.parentElement = this; return child; },
+    removeChild(child) { const i = this.children.indexOf(child); if (i >= 0) this.children.splice(i, 1); },
+    setAttribute(name, value) { attributes.set(name, String(value)); this[name] = String(value); },
+    getAttribute(name) { return attributes.has(name) ? attributes.get(name) : null; },
+    querySelectorAll(selector) {
+      const out = [];
+      const className = typeof selector === 'string' && selector.startsWith('.') ? selector.slice(1) : null;
+      const visit = node => {
+        for (const child of node.children || []) {
+          const named = String(child.className || '').split(/\s+/).includes(className);
+          if (className && (named || child.classList?.contains(className))) out.push(child);
+          visit(child);
+        }
+      };
+      if (className) visit(this);
+      return out;
+    },
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
@@ -30,6 +49,7 @@ function eventTarget(extra = {}) {
       return true;
     }
   }, extra);
+  return target;
 }
 
 let strokeCalls = 0;
@@ -64,6 +84,21 @@ const square = hudCount();
 const circle = hudCount();
 const strokeCountHud = hudCount();
 const strokeDistanceHud = hudCount();
+const cornerCountHud = hudCount();
+const shapeRowTriangle = eventTarget();
+const shapeRowSquare = eventTarget();
+const shapeRowCircle = eventTarget();
+const practiceRowStrokes = eventTarget();
+const practiceRowCorners = eventTarget();
+const statsDrawer = eventTarget({ hidden: true });
+const statsClose = eventTarget();
+const statsEyebrow = eventTarget({ textContent: '' });
+const statsTitle = eventTarget({ textContent: '' });
+const statsSubnav = eventTarget({ hidden: true });
+const statsContent = eventTarget({ className: 'stats-drawer-content' });
+const utilityHistory = eventTarget();
+const utilityRelationships = eventTarget();
+const utilitySettings = eventTarget();
 
 const elements = {
   'infinite-canvas': canvas,
@@ -78,7 +113,22 @@ const elements = {
   'count-square': square,
   'count-circle': circle,
   'count-strokes': strokeCountHud,
-  'count-distance': strokeDistanceHud
+  'count-distance': strokeDistanceHud,
+  'count-corners': cornerCountHud,
+  'shape-row-triangle': shapeRowTriangle,
+  'shape-row-square': shapeRowSquare,
+  'shape-row-circle': shapeRowCircle,
+  'practice-row-strokes': practiceRowStrokes,
+  'practice-row-corners': practiceRowCorners,
+  'stats-drawer': statsDrawer,
+  'stats-close': statsClose,
+  'stats-eyebrow': statsEyebrow,
+  'stats-title': statsTitle,
+  'stats-subnav': statsSubnav,
+  'stats-content': statsContent,
+  'utility-history': utilityHistory,
+  'utility-relationships': utilityRelationships,
+  'utility-settings': utilitySettings
 };
 
 const legacyStrokeJSON = JSON.stringify([
@@ -154,7 +204,13 @@ const sandbox = {
     querySelector: selector => selector === '.tool-group' ? toolGroup : null,
     createElement(tag) {
       if (tag === 'canvas') return eventTarget({ width: 0, height: 0, getContext: () => ctx, toDataURL: () => 'data:', toBlob: fn => fn({}) });
-      return eventTarget({ click() {} });
+      return eventTarget({ click() {}, textContent: '', tabIndex: -1 });
+    },
+    createElementNS() {
+      const el = eventTarget({ textContent: '', tabIndex: -1 });
+      el.setAttribute = function(name, value) { this[name] = String(value); };
+      el.querySelectorAll = () => [];
+      return el;
     }
   },
   getComputedStyle: () => ({
@@ -201,7 +257,16 @@ for (const file of [
   'js/stroke-persistence.js',
   'js/spatial-index.js',
   'js/viewport-math.js',
+  'js/corner-analysis.js',
+  'js/stroke-direction-analysis.js',
+  'js/shape-counts.js',
   'js/practice-stats.js',
+  'js/stroke-direction-stats.js',
+  'js/shape-variation-stats.js',
+  'js/coverage-analysis.js',
+  'js/history-stats.js',
+  'js/shape-relationship-analysis.js',
+  'js/shape-relationship-stats.js',
   'js/main.js'
 ]) {
   vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), sandbox, { filename: file });
@@ -213,6 +278,20 @@ function flushRaf() {
   for (const item of queue) if (!item.cancelled) item.fn(now);
 }
 function activeRafCount() { return rafQueue.filter(x => !x.cancelled).length; }
+function findByClass(root, className) {
+  if (!root) return null;
+  const own = String(root.className || '').split(/\s+/).includes(className) || root.classList?.contains(className);
+  if (own) return root;
+  for (const child of root.children || []) {
+    const found = findByClass(child, className);
+    if (found) return found;
+  }
+  return null;
+}
+function descendantText(root) {
+  if (!root) return '';
+  return [root.textContent || '', ...(root.children || []).map(descendantText)].join(' ');
+}
 
 assert(contextOptions && contextOptions.alpha === false, 'main canvas should request an opaque 2D context');
 assert.strictEqual(activeRafCount(), 1, 'startup should schedule exactly one full redraw');
@@ -225,7 +304,9 @@ assert.strictEqual(String(square.innerText), '876');
 assert.strictEqual(String(circle.innerText), '1002');
 assert.strictEqual(String(strokeCountHud.innerText), '0');
 assert.strictEqual(String(strokeDistanceHud.innerText), '0 cm');
+assert.strictEqual(String(cornerCountHud.innerText), '0');
 assert.strictEqual(storage.get('art-trainer-practice-stats'), undefined, 'loading telemetry must not create storage eagerly');
+assert.strictEqual(storage.get('art-trainer-shape-variation-stats'), undefined, 'loading variation telemetry must not create storage eagerly');
 assert.strictEqual(storage.get('art-trainer-shape-counts'), JSON.stringify({ Triangle: 850, Square: 876, Circle: 1002 }));
 assert.deepStrictEqual(vm.runInContext('strokes[0].coords', sandbox), [10, 10, 20, 20], 'legacy v1 drawing should migrate in memory');
 assert.strictEqual(storage.get('art-trainer-strokes'), legacyStrokeJSON, 'load-only migration must not rewrite localStorage');
@@ -242,10 +323,13 @@ for (let i = 1; i <= 500; i++) {
 sandbox.dispatchWindow('mouseup', { button: 0, clientX: 125, clientY: 100 });
 assert(!body.classList.contains('is-drawing'), 'drawing interaction class should clear at stroke end');
 assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), 1, 'one real drawing gesture should count once');
+assert.strictEqual(vm.runInContext('strokeDirectionStats.snapshot().runCount', sandbox), 1, 'straight gesture should contribute one direction run');
+assert.strictEqual(vm.runInContext('strokeDirectionStats.snapshot().countBins["0"]', sandbox), 1, 'left-to-right gesture should occupy the 0-5 degree bin');
 const firstDistance = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox);
 assert(Math.abs(firstDistance - 25) < 1e-9, `accepted client-space path should total 25 CSS px, got ${firstDistance}`);
 assert.strictEqual(String(strokeCountHud.innerText), '1');
 assert.strictEqual(String(strokeDistanceHud.innerText), '0.66 cm');
+assert.strictEqual(String(cornerCountHud.innerText), '0');
 
 const storedCoordCount = vm.runInContext('strokes[1].coords.length', sandbox);
 assert.strictEqual(storedCoordCount, 4, 'straight stroke should RDP-compress to two flat-coordinate endpoints');
@@ -270,7 +354,31 @@ assert(!('points' in savedChunk.strokes[1]));
 assert.strictEqual(storage.get('art-trainer-shape-counts'), JSON.stringify({ Triangle: 850, Square: 876, Circle: 1002 }));
 const savedPracticeAfterFirstStroke = JSON.parse(storage.get('art-trainer-practice-stats'));
 assert.strictEqual(savedPracticeAfterFirstStroke.strokeCount, 1);
+assert.strictEqual(savedPracticeAfterFirstStroke.cornerCount, 0);
 assert(Math.abs(savedPracticeAfterFirstStroke.strokeDistanceCssPx - 25) < 1e-9);
+const savedDirectionAfterFirstStroke = JSON.parse(storage.get('art-trainer-stroke-direction-stats'));
+assert.strictEqual(savedDirectionAfterFirstStroke.runCount, 1);
+assert.strictEqual(savedDirectionAfterFirstStroke.countBins['0'], 1);
+assert(Math.abs(savedDirectionAfterFirstStroke.straightDistanceCssPx - 25) < 1e-9);
+
+practiceRowStrokes.dispatch('click', {});
+assert.strictEqual(statsDrawer.hidden, false, 'stroke HUD row should open the shared stats drawer');
+assert.strictEqual(String(statsTitle.textContent), 'Stroke directions');
+assert(descendantText(statsContent).includes('Straight runs'), 'stroke drawer should contain straight-run totals');
+assert(descendantText(statsContent).includes('1 / 72 bins'), 'stroke drawer should contain direction coverage');
+assert(findByClass(statsContent, 'direction-rose'), 'stroke drawer should contain the direction map');
+assert(!findByClass(statsContent, 'angle-coverage-bars'), 'stroke drawer must not contain corner-angle bars');
+
+practiceRowCorners.dispatch('click', {});
+assert.strictEqual(statsDrawer.hidden, false, 'corner HUD row should switch the existing drawer instead of opening another inspector');
+assert.strictEqual(String(statsTitle.textContent), 'Corner angles');
+assert(findByClass(statsContent, 'angle-coverage-bars'), 'corner drawer should contain angle bars');
+assert(!findByClass(statsContent, 'direction-rose'), 'corner drawer must not contain the direction map');
+statsClose.dispatch('click', {});
+assert.strictEqual(statsDrawer.hidden, true, 'shared stats drawer should close cleanly');
+practiceRowStrokes.dispatch('click', {});
+sandbox.dispatchWindow('keydown', { key: 'Escape', code: 'Escape', target: {} });
+assert.strictEqual(statsDrawer.hidden, true, 'Escape should close the shared stats drawer');
 
 // The same multi-segment client-space gesture must contribute exactly the
 // same practice distance at very different canvas zoom levels.
@@ -418,6 +526,98 @@ sandbox.dispatchWindow('mouseup', { button: 0, clientX: 500, clientY: 500 });
 assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), countBeforeZeroClick);
 assert.strictEqual(vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox), distanceBeforeZeroClick);
 
+// One-stroke corner telemetry should count meaningful corners and bucket their angles.
+const cornersBeforeL = vm.runInContext('practiceStats.getCornerCount()', sandbox);
+const binsBeforeL = vm.runInContext('practiceStats.getAngleBins()', sandbox);
+vm.runInContext('cameraX = 0; cameraY = 0; committedCameraX = 0; committedCameraY = 0; scale = 1; committedScale = 1; canvasViewIsValid = true;', sandbox);
+inputSurface.dispatch('mousedown', { button: 0, clientX: 100, clientY: 600 });
+sandbox.dispatchWindow('mousemove', { clientX: 100, clientY: 680 });
+sandbox.dispatchWindow('mousemove', { clientX: 180, clientY: 680 });
+sandbox.dispatchWindow('mouseup', { button: 0, clientX: 180, clientY: 680 });
+assert.strictEqual(vm.runInContext('practiceStats.getCornerCount()', sandbox), cornersBeforeL + 1, 'L stroke should count one corner');
+assert.strictEqual(String(cornerCountHud.innerText), String(cornersBeforeL + 1));
+assert.strictEqual(vm.runInContext('practiceStats.getAngleBins()["90-120"]', sandbox), binsBeforeL['90-120'] + 1, 'right angle should land in the 90-120 bucket');
+
+const cornersBeforeZig = vm.runInContext('practiceStats.getCornerCount()', sandbox);
+const binsBeforeZig = vm.runInContext('practiceStats.getAngleBins()', sandbox);
+inputSurface.dispatch('mousedown', { button: 0, clientX: 250, clientY: 600 });
+sandbox.dispatchWindow('mousemove', { clientX: 290, clientY: 560 });
+sandbox.dispatchWindow('mousemove', { clientX: 330, clientY: 600 });
+sandbox.dispatchWindow('mousemove', { clientX: 370, clientY: 560 });
+sandbox.dispatchWindow('mousemove', { clientX: 410, clientY: 600 });
+sandbox.dispatchWindow('mouseup', { button: 0, clientX: 410, clientY: 600 });
+assert.strictEqual(vm.runInContext('practiceStats.getCornerCount()', sandbox), cornersBeforeZig + 3, 'zigzag should contribute multiple corners');
+assert.strictEqual(vm.runInContext('practiceStats.getAngleBins()["90-120"]', sandbox), binsBeforeZig['90-120'] + 3, 'zigzag corners should land in the right-angle bucket');
+
+// Successful recognition should increment primitive count and exactly one variation sample.
+const circleCountBeforeVariation = vm.runInContext("shapeCountsStore.get('Circle')", sandbox);
+vm.runInContext(`
+  globalThis.__variationCircle = [];
+  for (let i = 0; i <= 96; i++) {
+    const t = Math.PI * 2 * i / 96;
+    globalThis.__variationCircle.push(500 + 80 * Math.cos(t), 300 + 80 * Math.sin(t));
+  }
+  recognitionEngine.addStroke({
+    id: 777001,
+    startTime: 0,
+    endTime: 120,
+    scale: 1,
+    scaleMin: 1,
+    scaleMax: 1,
+    bbox: { minX: 420, minY: 220, maxX: 580, maxY: 380 }
+  }, globalThis.__variationCircle);
+`, sandbox);
+assert.strictEqual(vm.runInContext("shapeCountsStore.get('Circle')", sandbox), circleCountBeforeVariation + 1);
+assert.strictEqual(vm.runInContext('shapeVariationStats.getShape("Circle").recognizedSamples', sandbox), 1);
+assert.strictEqual(vm.runInContext('shapeVariationStats.getShape("Circle").size.count', sandbox), 1);
+assert.strictEqual(vm.runInContext('shapeVariationStats.getShape("Circle").rotation.undefined', sandbox), 1, 'round circle rotation should be factually undefined');
+shapeRowCircle.dispatch('click', {});
+assert.strictEqual(statsDrawer.hidden, false, 'shape HUD row should open the shared stats drawer');
+assert.strictEqual(String(statsTitle.textContent), 'Circle');
+assert.strictEqual(statsSubnav.hidden, false, 'shape drawer should expose Overview / Distribution / Map subviews');
+assert.strictEqual(statsSubnav.children.length, 3);
+assert(descendantText(statsContent).includes('Recorded variation samples'), 'shape drawer should default to Overview');
+assert(descendantText(statsContent).includes('1'), 'shape overview should show the recorded sample');
+
+// Open Distribution explicitly; the tall Phase 7 stack is now split into a
+// compact subview while preserving the exact histogram hover tooltips.
+statsSubnav.children[1].dispatch('click', {});
+assert.strictEqual(vm.runInContext('statsDrawerState.shapeView', sandbox), 'distribution');
+const hoverSlot = findByClass(statsContent, 'variation-bar-slot');
+assert(hoverSlot, 'shape Distribution view should render full-height hover slots');
+hoverSlot.dispatch('mouseenter', { clientX: 500, clientY: 300 });
+assert.strictEqual(vm.runInContext('variationBarTooltip.hidden', sandbox), false, 'hovering a bar should show an immediate count tooltip');
+const hoverTooltipText = vm.runInContext('variationBarTooltip.textContent', sandbox);
+assert(/^1 sample · /.test(hoverTooltipText), `tooltip should put sample count first, got: ${hoverTooltipText}`);
+assert(/ px$/.test(hoverTooltipText), `size tooltip should identify the represented size range, got: ${hoverTooltipText}`);
+assert.strictEqual(vm.runInContext('formatRotationDistributionRange(17, 17, 180)', sandbox), '85–90°');
+assert.strictEqual(vm.runInContext('formatProportionDistributionRange(1, 1)', sandbox), '1.09:1–1.19:1');
+hoverSlot.dispatch('mouseleave', { clientX: 500, clientY: 300 });
+assert.strictEqual(vm.runInContext('variationBarTooltip.hidden', sandbox), true, 'leaving a bar should hide the tooltip');
+
+shapeRowSquare.dispatch('click', {});
+assert.strictEqual(String(statsTitle.textContent), 'Square');
+assert.strictEqual(vm.runInContext('statsDrawerState.shapeView', sandbox), 'distribution', 'shape switching should preserve the selected subview');
+statsClose.dispatch('click', {});
+assert.strictEqual(statsDrawer.hidden, true, 'shape drawer should close cleanly');
+
+// Phase 8 utility buttons share the same drawer without introducing separate panels.
+utilityHistory.dispatch('click', {});
+assert.strictEqual(String(statsTitle.textContent), 'History');
+assert.strictEqual(statsSubnav.hidden, false);
+assert.strictEqual(statsSubnav.children.length, 3, 'History should expose Overview / Shapes / Coverage');
+assert(descendantText(statsContent).includes('History recorded since'), 'History should disclose its factual start date');
+utilityRelationships.dispatch('click', {});
+assert.strictEqual(String(statsTitle.textContent), 'Relationships');
+assert.strictEqual(statsSubnav.children.length, 3, 'Relationships should expose Overview / Pairs / Canvas');
+utilitySettings.dispatch('click', {});
+assert.strictEqual(String(statsTitle.textContent), 'Settings');
+assert(descendantText(statsContent).includes('Reset all counters and telemetry'), 'Settings should expose the master telemetry reset');
+assert(descendantText(statsContent).includes('Coverage has no separate reset'), 'Coverage must remain derived instead of independently resettable');
+statsClose.dispatch('click', {});
+vm.runInContext('shapeVariationStats.flush()', sandbox);
+assert.strictEqual(JSON.parse(storage.get('art-trainer-shape-variation-stats')).Circle.recognizedSamples, 1);
+
 // Clear removes spatial/history state and all v3 chunks without touching any lifetime counters.
 const practiceBeforeClear = vm.runInContext('practiceStats.snapshot()', sandbox);
 clearBtn.dispatch('click', {});
@@ -427,8 +627,28 @@ assert.strictEqual(cleared.version, 3);
 assert.strictEqual(cleared.strokeCount, 0);
 assert.strictEqual(cleared.chunkCount, 0);
 assert.strictEqual(storage.get('art-trainer-strokes:v3:chunk:0'), undefined);
-assert.strictEqual(storage.get('art-trainer-shape-counts'), JSON.stringify({ Triangle: 850, Square: 876, Circle: 1002 }));
+assert.strictEqual(storage.get('art-trainer-shape-counts'), JSON.stringify({ Triangle: 850, Square: 876, Circle: circleCountBeforeVariation + 1 }));
+assert.strictEqual(vm.runInContext('shapeVariationStats.getShape("Circle").recognizedSamples', sandbox), 1, 'Clear Canvas must preserve variation telemetry');
 assert.deepStrictEqual(vm.runInContext('practiceStats.snapshot()', sandbox), practiceBeforeClear, 'Clear Canvas must preserve lifetime stroke count and distance');
 assert.strictEqual(activeRafCount(), 0, 'clear redraw must return to idle');
 
-console.log('Main runtime smoke passed: counts preserved, v3 chunk storage, camera preview/commit, idle rendering, safe clear.');
+// Master telemetry reset must not touch the drawing store or the in-memory drawing.
+vm.runInContext(`
+  strokes.push({ width: 5, color: '#fff', coords: [10,10,20,20], minX:7.5,minY:7.5,maxX:22.5,maxY:22.5 });
+  spatialGrid.rebuild(strokes);
+  hasUnsavedChanges = true;
+  window.saveSession();
+`, sandbox);
+const drawingCountBeforeMasterReset = vm.runInContext('strokes.length', sandbox);
+const persistedDrawingCountBeforeMasterReset = JSON.parse(storage.get('art-trainer-strokes')).strokeCount;
+assert.strictEqual(drawingCountBeforeMasterReset, 1);
+assert.strictEqual(persistedDrawingCountBeforeMasterReset, 1);
+const masterResetResult = vm.runInContext("performResetDomain('all-telemetry')", sandbox);
+assert.strictEqual(masterResetResult.ok, true);
+assert.strictEqual(vm.runInContext('strokes.length', sandbox), drawingCountBeforeMasterReset, 'master telemetry reset must preserve in-memory drawing');
+assert.strictEqual(JSON.parse(storage.get('art-trainer-strokes')).strokeCount, persistedDrawingCountBeforeMasterReset, 'master telemetry reset must preserve persisted drawing');
+assert.strictEqual(JSON.stringify(vm.runInContext('shapeCountsStore.snapshot()', sandbox)), JSON.stringify({Triangle:0,Square:0,Circle:0}));
+assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), 0);
+assert.strictEqual(vm.runInContext('shapeRelationshipStats.canvasSnapshot().instances.length', sandbox), 0);
+
+console.log('Main runtime smoke passed: counts preserved, v3 chunk storage, camera preview/commit, Phase 8 drawers/resets, idle rendering, safe clear.');

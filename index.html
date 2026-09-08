@@ -45,12 +45,32 @@
     Local storage full. Session will not auto-save. Use the Download button to export your work.
   </div>
 
-  <div id="shape-hud" class="shape-hud ui-element">
-    <div class="hud-item"><span id="count-triangle">0</span> <span class="hud-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 4L4 20H20L12 4Z"/></svg></span></div>
-    <div class="hud-item"><span id="count-square">0</span> <span class="hud-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16"/></svg></span></div>
-    <div class="hud-item"><span id="count-circle">0</span> <span class="hud-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/></svg></span></div>
-    <div class="hud-item practice-hud-item practice-hud-start"><span id="count-strokes">0</span> <span class="hud-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.5-1L19 8.5 15.5 5 5 15.5 4 20z"/><path d="M13.8 6.7l3.5 3.5"/></svg></span></div>
-    <div class="hud-item practice-hud-item"><span id="count-distance">0 cm</span> <span class="hud-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12C6 7 9 17 12 12C15 7 18 17 21 12"/></svg></span></div>
+  <div id="stats-cluster" class="stats-cluster">
+    <aside id="stats-drawer" class="stats-drawer ui-element" hidden aria-live="polite" aria-label="Practice statistics">
+      <div class="stats-drawer-header">
+        <div>
+          <div id="stats-eyebrow" class="variation-eyebrow">Statistics</div>
+          <div id="stats-title" class="variation-title">Statistics</div>
+        </div>
+        <button id="stats-close" class="variation-close" type="button" aria-label="Close statistics">×</button>
+      </div>
+      <nav id="stats-subnav" class="stats-subnav" hidden aria-label="Shape statistics view"></nav>
+      <div id="stats-content" class="stats-drawer-content"></div>
+    </aside>
+
+    <div id="shape-hud" class="shape-hud ui-element" aria-label="Lifetime practice statistics">
+      <div class="hud-utility-strip" aria-label="Statistics utilities">
+        <button id="utility-relationships" class="hud-utility-button" type="button" aria-label="Show shape relationships" aria-pressed="false" title="Relationships">R</button>
+        <button id="utility-history" class="hud-utility-button" type="button" aria-label="Show historical statistics" aria-pressed="false" title="History">H</button>
+        <button id="utility-settings" class="hud-utility-button" type="button" aria-label="Open telemetry settings" aria-pressed="false" title="Settings">⚙</button>
+      </div>
+      <button id="shape-row-triangle" class="hud-item shape-stat-button" type="button" aria-label="Show Triangle variation statistics" aria-pressed="false"><span id="count-triangle">0</span> <span class="hud-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 4L4 20H20L12 4Z"/></svg></span></button>
+      <button id="shape-row-square" class="hud-item shape-stat-button" type="button" aria-label="Show Square variation statistics" aria-pressed="false"><span id="count-square">0</span> <span class="hud-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16"/></svg></span></button>
+      <button id="shape-row-circle" class="hud-item shape-stat-button" type="button" aria-label="Show Circle variation statistics" aria-pressed="false"><span id="count-circle">0</span> <span class="hud-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/></svg></span></button>
+      <button id="practice-row-strokes" class="hud-item shape-stat-button practice-stat-button practice-hud-item practice-hud-start" type="button" aria-label="Show stroke direction statistics" aria-pressed="false"><span id="count-strokes">0</span> <span class="hud-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.5-1L19 8.5 15.5 5 5 15.5 4 20z"/><path d="M13.8 6.7l3.5 3.5"/></svg></span></button>
+      <div class="hud-item practice-hud-item" aria-label="Lifetime stroke distance"><span id="count-distance">0 cm</span> <span class="hud-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12C6 7 9 17 12 12C15 7 18 17 21 12"/></svg></span></div>
+      <button id="practice-row-corners" class="hud-item shape-stat-button practice-stat-button practice-hud-item" type="button" aria-label="Show corner angle statistics" aria-pressed="false"><span id="count-corners">0</span> <span class="hud-icon" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6v12h12"/></svg></span></button>
+    </div>
   </div>
 
   <script src="lib/pdollar.js"></script>
@@ -60,7 +80,16 @@
   <script src="js/stroke-persistence.js"></script>
   <script src="js/spatial-index.js"></script>
   <script src="js/viewport-math.js"></script>
+  <script src="js/corner-analysis.js"></script>
+  <script src="js/stroke-direction-analysis.js"></script>
+  <script src="js/shape-counts.js"></script>
   <script src="js/practice-stats.js"></script>
+  <script src="js/stroke-direction-stats.js"></script>
+  <script src="js/shape-variation-stats.js"></script>
+  <script src="js/coverage-analysis.js"></script>
+  <script src="js/history-stats.js"></script>
+  <script src="js/shape-relationship-analysis.js"></script>
+  <script src="js/shape-relationship-stats.js"></script>
   <script src="js/main.js"></script>
 </body>
 

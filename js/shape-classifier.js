@@ -96,8 +96,25 @@
 
   // Rotating-calipers minimum-area bounding rectangle. Rotation-invariant, which
   // is what makes the "fill ratio" discriminator below work at any orientation.
+  function normalizeAngleDeg(angleDeg, periodDeg) {
+    const period = Number.isFinite(periodDeg) && periodDeg > 0 ? periodDeg : 360;
+    const angle = Number(angleDeg);
+    if (!Number.isFinite(angle)) return null;
+    let normalized = angle % period;
+    if (normalized < 0) normalized += period;
+    if (Math.abs(normalized - period) < 1e-9 || Math.abs(normalized) < 1e-9) normalized = 0;
+    return normalized;
+  }
+
   function minAreaRect(hull) {
-    let best = { area: Infinity, long: 0, short: 0 };
+    let best = {
+      area: Infinity,
+      long: 0,
+      short: 0,
+      edgeAngleDeg: 0,
+      longAxisAngleDeg: 0,
+      shortAxisAngleDeg: 90
+    };
     for (let i = 0; i < hull.length; i++) {
       const a = hull[i], b = hull[(i + 1) % hull.length];
       const th = Math.atan2(b.y - a.y, b.x - a.x);
@@ -109,7 +126,20 @@
         if (v < y0) y0 = v; if (v > y1) y1 = v;
       }
       const w = x1 - x0, h = y1 - y0, area = w * h;
-      if (area < best.area) best = { area, long: Math.max(w, h), short: Math.min(w, h) };
+      if (area < best.area) {
+        const edgeAngleDeg = th * 180 / Math.PI;
+        const widthIsLong = w >= h;
+        const longAxisAngleDeg = normalizeAngleDeg(edgeAngleDeg + (widthIsLong ? 0 : 90), 180);
+        const shortAxisAngleDeg = normalizeAngleDeg(longAxisAngleDeg + 90, 180);
+        best = {
+          area,
+          long: Math.max(w, h),
+          short: Math.min(w, h),
+          edgeAngleDeg: normalizeAngleDeg(edgeAngleDeg, 180),
+          longAxisAngleDeg,
+          shortAxisAngleDeg
+        };
+      }
     }
     return best;
   }
@@ -369,6 +399,308 @@
     return recognizer;
   }
 
+  // ---------------- Variation measurement helpers ----------------
+
+  const VARIATION_TUNING = {
+    SIZE_SCALE_SPREAD_MAX_RATIO: 1.05,
+    ORIENTATION_ASPECT_THRESHOLD: 1.12,
+    TRIANGLE_EQUAL_SIDE_REL_TOLERANCE: 0.08
+  };
+
+  function median(values) {
+    if (!Array.isArray(values) || values.length === 0) return null;
+    const sorted = values.filter(v => Number.isFinite(v) && v > 0).slice().sort((a, b) => a - b);
+    if (sorted.length === 0) return null;
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+  }
+
+  function summarizeSourceScales(strokes, fallbackScale) {
+    const nominal = [];
+    let min = Infinity, max = -Infinity;
+    if (Array.isArray(strokes)) {
+      for (const stroke of strokes) {
+        if (!stroke) continue;
+        const scale = Number(stroke.scale);
+        if (Number.isFinite(scale) && scale > 0) nominal.push(scale);
+        const localMin = Number(stroke.scaleMin);
+        const localMax = Number(stroke.scaleMax);
+        const lo = Number.isFinite(localMin) && localMin > 0 ? localMin : scale;
+        const hi = Number.isFinite(localMax) && localMax > 0 ? localMax : scale;
+        if (Number.isFinite(lo) && lo > 0) min = Math.min(min, lo);
+        if (Number.isFinite(hi) && hi > 0) max = Math.max(max, hi);
+      }
+    }
+    const fallback = Number.isFinite(fallbackScale) && fallbackScale > 0 ? fallbackScale : 1;
+    if (nominal.length === 0) nominal.push(fallback);
+    if (!Number.isFinite(min)) min = Math.min(...nominal);
+    if (!Number.isFinite(max)) max = Math.max(...nominal);
+    const med = median(nominal) || fallback;
+    const ratio = min > 0 ? max / min : Infinity;
+    return {
+      count: nominal.length,
+      min,
+      max,
+      median: med,
+      ratio,
+      consistent: Number.isFinite(ratio) && ratio <= VARIATION_TUNING.SIZE_SCALE_SPREAD_MAX_RATIO
+    };
+  }
+
+  function normalizeScaleSummary(summary, fallbackScale) {
+    if (summary && typeof summary === 'object') {
+      const min = Number(summary.min), max = Number(summary.max), med = Number(summary.median);
+      if (Number.isFinite(min) && min > 0 && Number.isFinite(max) && max > 0 && Number.isFinite(med) && med > 0) {
+        const ratio = max / min;
+        return {
+          count: Number.isInteger(summary.count) && summary.count > 0 ? summary.count : 1,
+          min,
+          max,
+          median: med,
+          ratio,
+          consistent: ratio <= VARIATION_TUNING.SIZE_SCALE_SPREAD_MAX_RATIO
+        };
+      }
+    }
+    return summarizeSourceScales(null, fallbackScale);
+  }
+
+  function triangleVerticesFromHull(hull, diagonal) {
+    if (!Array.isArray(hull) || hull.length < 3) return null;
+    let candidates = hull.slice();
+    if (hull.length > 3) {
+      const closed = simplifyRDP(hull.concat([hull[0]]), Math.max(1e-9, 0.05 * diagonal));
+      if (closed.length > 1) closed.pop();
+      candidates = mergeCollinear(closed.length >= 3 ? closed : hull, 30);
+      if (candidates.length < 3) candidates = hull.slice();
+    }
+
+    if (candidates.length === 3) return candidates.map(p => ({ x: p.x, y: p.y }));
+
+    // The shape already passed the three-side gate. If tremor leaves extra
+    // hull vertices, the maximum-area triple recovers the dominant corners
+    // without changing recognition itself.
+    let best = null;
+    let bestArea = -Infinity;
+    const n = candidates.length;
+    for (let i = 0; i < n - 2; i++) {
+      for (let j = i + 1; j < n - 1; j++) {
+        for (let k = j + 1; k < n; k++) {
+          const a = candidates[i], b = candidates[j], c = candidates[k];
+          const area2 = Math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+          if (area2 > bestArea) {
+            bestArea = area2;
+            best = [a, b, c];
+          }
+        }
+      }
+    }
+    return best ? best.map(p => ({ x: p.x, y: p.y })) : null;
+  }
+
+  function pointAngleFromBaseMidpoint(apex, baseA, baseB, periodDeg) {
+    const midX = (baseA.x + baseB.x) / 2;
+    const midY = (baseA.y + baseB.y) / 2;
+    return normalizeAngleDeg(Math.atan2(apex.y - midY, apex.x - midX) * 180 / Math.PI, periodDeg);
+  }
+
+  function relativeDifference(a, b) {
+    const mean = (Math.abs(a) + Math.abs(b)) / 2;
+    return mean > 1e-9 ? Math.abs(a - b) / mean : 0;
+  }
+
+  function triangleRotationAndRatio(vertices) {
+    if (!vertices || vertices.length !== 3) {
+      return {
+        rotation: { defined: false, degrees: null, periodDegrees: null, mode: 'triangle-unavailable', geometricUndefined: false },
+        sideRatio: null
+      };
+    }
+
+    const [a, b, c] = vertices;
+    const ab = Math.hypot(b.x - a.x, b.y - a.y);
+    const bc = Math.hypot(c.x - b.x, c.y - b.y);
+    const ca = Math.hypot(a.x - c.x, a.y - c.y);
+    const lengths = [ab, bc, ca];
+    const minSide = Math.min(...lengths);
+    const maxSide = Math.max(...lengths);
+    if (!(minSide > 1e-9) || !Number.isFinite(maxSide)) {
+      return {
+        rotation: { defined: false, degrees: null, periodDegrees: null, mode: 'triangle-unavailable', geometricUndefined: false },
+        sideRatio: null
+      };
+    }
+
+    const sideRatio = maxSide / minSide;
+    const tol = VARIATION_TUNING.TRIANGLE_EQUAL_SIDE_REL_TOLERANCE;
+    const equilateral = sideRatio <= 1 + tol;
+
+    let apex, baseA, baseB, mode, period;
+    if (equilateral) {
+      const longest = lengths.indexOf(maxSide);
+      if (longest === 0) { baseA = a; baseB = b; apex = c; }
+      else if (longest === 1) { baseA = b; baseB = c; apex = a; }
+      else { baseA = c; baseB = a; apex = b; }
+      mode = 'triangle-equilateral-120';
+      period = 120;
+    } else if (relativeDifference(ab, ca) <= tol) {
+      apex = a; baseA = b; baseB = c; mode = 'triangle-apex-360'; period = 360;
+    } else if (relativeDifference(ab, bc) <= tol) {
+      apex = b; baseA = a; baseB = c; mode = 'triangle-apex-360'; period = 360;
+    } else if (relativeDifference(bc, ca) <= tol) {
+      apex = c; baseA = a; baseB = b; mode = 'triangle-apex-360'; period = 360;
+    } else {
+      const longest = lengths.indexOf(maxSide);
+      if (longest === 0) { baseA = a; baseB = b; apex = c; }
+      else if (longest === 1) { baseA = b; baseB = c; apex = a; }
+      else { baseA = c; baseB = a; apex = b; }
+      mode = 'triangle-apex-360';
+      period = 360;
+    }
+
+    return {
+      rotation: {
+        defined: true,
+        degrees: pointAngleFromBaseMidpoint(apex, baseA, baseB, period),
+        periodDegrees: period,
+        mode,
+        geometricUndefined: false
+      },
+      sideRatio
+    };
+  }
+
+  function shapeVariation(name, hull, area, mar, diagonal, opts) {
+    const o = opts || {};
+    const fallbackScale = Number.isFinite(o.scale) && o.scale > 0 ? o.scale : 1;
+    const scaleSummary = normalizeScaleSummary(o.sourceScaleSummary, fallbackScale);
+    const sizeWorld = Math.sqrt(Math.max(0, area));
+    const sizeMeasurable = scaleSummary.consistent && Number.isFinite(sizeWorld) && sizeWorld > 0;
+    const sizeCssPx = sizeMeasurable ? sizeWorld * scaleSummary.median : null;
+    const aspectRatio = mar.long / Math.max(1e-9, mar.short);
+
+    let rotation;
+    let triangleSideRatio = null;
+
+    if (name === 'Square') {
+      if (aspectRatio > VARIATION_TUNING.ORIENTATION_ASPECT_THRESHOLD) {
+        rotation = {
+          defined: true,
+          degrees: normalizeAngleDeg(mar.longAxisAngleDeg, 180),
+          periodDegrees: 180,
+          mode: 'rectangle-long-axis-180',
+          geometricUndefined: false
+        };
+      } else {
+        rotation = {
+          defined: true,
+          degrees: normalizeAngleDeg(mar.edgeAngleDeg, 90),
+          periodDegrees: 90,
+          mode: 'square-side-axis-90',
+          geometricUndefined: false
+        };
+      }
+    } else if (name === 'Circle') {
+      if (aspectRatio >= VARIATION_TUNING.ORIENTATION_ASPECT_THRESHOLD) {
+        rotation = {
+          defined: true,
+          degrees: normalizeAngleDeg(mar.longAxisAngleDeg, 180),
+          periodDegrees: 180,
+          mode: 'ellipse-long-axis-180',
+          geometricUndefined: false
+        };
+      } else {
+        rotation = {
+          defined: false,
+          degrees: null,
+          periodDegrees: null,
+          mode: 'round',
+          geometricUndefined: true
+        };
+      }
+    } else if (name === 'Triangle') {
+      const tri = triangleRotationAndRatio(triangleVerticesFromHull(hull, diagonal));
+      rotation = tri.rotation;
+      triangleSideRatio = tri.sideRatio;
+    } else {
+      rotation = { defined: false, degrees: null, periodDegrees: null, mode: 'unknown', geometricUndefined: false };
+    }
+
+    return {
+      areaWorld: area,
+      sizeWorld,
+      sizeCssPx,
+      sizeMeasurable,
+      sizeUnavailableReason: sizeMeasurable ? null : 'scale-spread',
+      aspectRatio,
+      triangleSideRatio,
+      rotation,
+      sourceScale: scaleSummary
+    };
+  }
+
+
+  // Phase 8 relationship metadata is derived only after recognition succeeds.
+  // It never participates in primitive classification.
+  function compactConvexPolygon(hull, maxVertices) {
+    const limit = Number.isInteger(maxVertices) && maxVertices >= 3 ? maxVertices : 24;
+    if (!Array.isArray(hull) || hull.length <= limit) return (hull || []).map(p => ({ x: p.x, y: p.y }));
+    const out = [];
+    for (let i = 0; i < limit; i++) {
+      const index = Math.floor(i * hull.length / limit);
+      const p = hull[Math.min(hull.length - 1, index)];
+      out.push({ x: p.x, y: p.y });
+    }
+    return out;
+  }
+
+  function polygonCentroid(poly) {
+    let twiceArea = 0, cx = 0, cy = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const j = (i + 1) % poly.length;
+      const cross = poly[i].x * poly[j].y - poly[j].x * poly[i].y;
+      twiceArea += cross;
+      cx += (poly[i].x + poly[j].x) * cross;
+      cy += (poly[i].y + poly[j].y) * cross;
+    }
+    if (Math.abs(twiceArea) < 1e-12) {
+      let sx = 0, sy = 0;
+      for (const p of poly) { sx += p.x; sy += p.y; }
+      return { x: sx / Math.max(1, poly.length), y: sy / Math.max(1, poly.length) };
+    }
+    return { x: cx / (3 * twiceArea), y: cy / (3 * twiceArea) };
+  }
+
+  function relationshipGeometry(hull, points) {
+    const polygon = compactConvexPolygon(hull, 24);
+    if (polygon.length < 3) return null;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const flat = [];
+    for (const p of polygon) {
+      minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+      flat.push(p.x, p.y);
+    }
+    const areaWorld = polygonArea(polygon);
+    const diagonalWorld = Math.hypot(maxX - minX, maxY - minY);
+    if (!(areaWorld > 0) || !(diagonalWorld > 0)) return null;
+    const sourceStrokeIds = [];
+    const seen = new Set();
+    for (const p of points || []) {
+      const id = Number(p && p.ID);
+      if (Number.isFinite(id) && !seen.has(id)) { seen.add(id); sourceStrokeIds.push(id); }
+      if (sourceStrokeIds.length >= 16) break;
+    }
+    return {
+      centroidWorld: polygonCentroid(polygon),
+      bboxWorld: { minX, minY, maxX, maxY },
+      areaWorld,
+      diagonalWorld,
+      polygonWorld: flat,
+      sourceStrokeIds
+    };
+  }
+
   // ---------------- Tunable thresholds ----------------
 
   const TUNING = {
@@ -485,7 +817,9 @@
       return reject('no-primitive-match', metrics);
     }
 
-    return debug ? Object.assign({ name, score }, metrics) : { name, score };
+    const variation = shapeVariation(name, hull, area, mar, diagonal, o);
+    const relationship = relationshipGeometry(hull, points);
+    return debug ? Object.assign({ name, score, variation, relationship }, metrics) : { name, score, variation, relationship };
   }
 
   // ---------------- Spatio-temporal DBSCAN over strokes ----------------
@@ -577,13 +911,18 @@
       return cloud;
     };
 
-    const whole = classifyShape(toCloud(cluster), recognizer, false, opts);
+    const scopedOpts = (subset) => Object.assign({}, opts || {}, {
+      sourceScaleSummary: summarizeSourceScales(subset, opts && opts.scale)
+    });
+
+    const whole = classifyShape(toCloud(cluster), recognizer, false, scopedOpts(cluster));
 
     // Each stroke that independently forms a valid closed shape.
     const solo = [];
     if (cluster.length > 1) {
       for (const stroke of cluster) {
-        const r = classifyShape(toCloud([stroke]), recognizer, false, opts);
+        const subset = [stroke];
+        const r = classifyShape(toCloud(subset), recognizer, false, scopedOpts(subset));
         if (r && r.name) solo.push(r);
       }
     }
@@ -608,7 +947,7 @@
     const results = [];
     for (const cluster of clusters) {
       for (const r of classifyClusterEnsemble(cluster, o.recognizer, o)) {
-        results.push({ name: r.name, score: r.score });
+        results.push({ name: r.name, score: r.score, variation: r.variation || null, relationship: r.relationship || null });
       }
     }
     return results;
@@ -620,7 +959,10 @@
     clusterStrokes, bboxDistance,
     minAreaRect, resampleClosed, smoothClosed, simplifyRDP, outlineStructure,
     mergeCollinear, ellipseResidual, countCorners, inkPathLength, splitByStrokeId,
-    adaptiveEps, classifyClusterEnsemble, classifyClusters, TUNING
+    adaptiveEps, classifyClusterEnsemble, classifyClusters, TUNING,
+    VARIATION_TUNING, normalizeAngleDeg, summarizeSourceScales,
+    triangleVerticesFromHull, triangleRotationAndRatio, shapeVariation,
+    compactConvexPolygon, polygonCentroid, relationshipGeometry
   };
 
 })(typeof self !== 'undefined' ? self : this);
