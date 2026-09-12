@@ -130,7 +130,7 @@
         stats.totalRelationships+=1;stats.relationTotals[classified.relation]+=1;increment(stats.pairTotals,pair);
         if(!stats.pairRelations[pair])stats.pairRelations[pair]={contains:0,overlaps:0,touches:0,nearby:0};stats.pairRelations[pair][classified.relation]+=1;
         if(containmentDirection)increment(stats.containmentDirections,containmentDirection);
-        events.push({pair,relation:classified.relation,containmentDirection,a:other.id,b:id,container:containerId});
+        events.push({pair,relation:classified.relation,containmentDirection,a:other.id,b:id,aId:other.id,bId:id,aShape:other.shape,bShape:shape,container:containerId,containerType:classified.relation==='contains'?(classified.container==='a'?other.shape:shape):null,containedType:classified.relation==='contains'?(classified.container==='a'?shape:other.shape):null});
       }
       canvas.instances.push(item);byId.set(item.id,item);insertGrid(item);dirtyCanvas=true;if(events.length)dirtyStats=true;scheduleFlush();return {ok:true,instanceId:id,events};
     }

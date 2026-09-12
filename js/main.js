@@ -131,11 +131,36 @@ if (!relationshipLoadResult.ok) {
   if (!repaired.ok) console.warn('Could not reconcile stale current-canvas relationship data.', repaired.error);
 }
 
+// Phase 9 Prompt Randomizer lifetime aggregates are independent from drawing
+// history. Active workflow state is persisted separately so a target can survive
+// reload without turning pre-reload strokes into fresh completion evidence.
+const promptStats = PromptStats.create(localStorage, {
+  debounceMs: 1200,
+  onError: (error) => console.warn('Prompt Randomizer statistics could not be persisted.', error)
+});
+const promptStatsLoadResult = promptStats.load();
+if (!promptStatsLoadResult.ok) console.warn('Prompt Randomizer statistics could not be loaded safely.', promptStatsLoadResult.error);
+
+const formPracticeStats = FormPracticeStats.create(localStorage, {
+  debounceMs: 1200,
+  onError: (error) => console.warn('3D form-practice statistics could not be persisted.', error)
+});
+const formPracticeLoadResult = formPracticeStats.load();
+if (!formPracticeLoadResult.ok) console.warn('3D form-practice statistics could not be loaded safely.', formPracticeLoadResult.error);
+
+const promptSession = PromptSession.create(localStorage);
+const promptSessionLoadResult = promptSession.load();
+if (!promptSessionLoadResult.ok && !promptSessionLoadResult.recovered) {
+  console.warn('Prompt workflow state could not be loaded safely.', promptSessionLoadResult.error);
+}
+
 function currentTelemetrySnapshot() {
   return {
     shapeCounts: shapeCountsStore.snapshot(),
     practice: practiceStats.snapshot(),
-    direction: strokeDirectionStats.snapshot()
+    direction: strokeDirectionStats.snapshot(),
+    prompts: promptStats.snapshot(),
+    forms: formPracticeStats.snapshot().forms
   };
 }
 
@@ -261,7 +286,8 @@ function createRecognitionEngine(onResults) {
             name: singleResult.name,
             score: singleResult.score,
             variation: singleResult.variation || null,
-            relationship: singleResult.relationship || null
+            relationship: singleResult.relationship || null,
+            sourceStrokeIds: [stroke.id]
           }]);
           return;
         }
@@ -328,6 +354,74 @@ function createRecognitionEngine(onResults) {
   };
 }
 
+function createFormRecognitionEngine(onResult) {
+  let worker = null;
+  let mode = 'fallback';
+  function runFallback(payload) {
+    const run = () => {
+      let result;
+      try { result = FormAttemptMatcher.analyze(payload.target, payload.strokes || []); }
+      catch (error) { result = { accepted: false, error: String(error && error.message || error) }; }
+      onResult({ promptId: payload.promptId, generation: payload.generation, revision: payload.revision, result });
+    };
+    if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 240 });
+    else setTimeout(run, 0);
+  }
+  try {
+    worker = new Worker('js/form-detector.worker.js');
+    worker.onmessage = (e) => {
+      const d = e.data || {};
+      if (d.type === 'form-result') onResult(d);
+    };
+    worker.onerror = (error) => {
+      console.warn('3D form worker crashed — switching to main-thread fallback.', error);
+      try { worker.terminate(); } catch (_) {}
+      worker = null;
+      mode = 'fallback';
+    };
+    mode = 'worker';
+  } catch (error) {
+    console.warn('3D form worker unavailable; using idle main-thread analysis.', error);
+  }
+  return {
+    analyze(payload) {
+      if (worker) worker.postMessage(Object.assign({ type: 'analyze-form' }, payload));
+      else runFallback(payload);
+    },
+    reset() { /* stale results are rejected by prompt/generation/revision tokens */ },
+    mode: () => mode
+  };
+}
+
+let promptFormStrokes = [];
+let promptShapeCandidates = [];
+let promptDirectionCandidates = [];
+let promptCornerCandidates = [];
+let promptRelationshipEvents = [];
+let promptFormResult = null;
+let promptBestFormResult = null;
+let promptFormStrokeSequence = 0;
+let promptApproximationResult = null;
+let promptFormDebounceTimer = null;
+let promptCompletionTimer = null;
+let promptCompletionAck = null;
+
+const formRecognitionEngine = createFormRecognitionEngine((message) => {
+  const snap = promptSession.snapshot();
+  if (snap.state !== 'active' || !snap.active) return;
+  const target = snap.active.target;
+  if (!['form','formComposition'].includes(target.family)) return;
+  if (message.promptId !== target.promptId || message.generation !== snap.generation || message.revision !== snap.active.candidateRevision) return;
+  promptFormResult = message.result || null;
+  if (promptFormResult) {
+    promptBestFormResult = (typeof FormAttemptMatcher !== 'undefined' && FormAttemptMatcher && typeof FormAttemptMatcher.retainBest === 'function')
+      ? FormAttemptMatcher.retainBest(promptBestFormResult, promptFormResult)
+      : ((!promptBestFormResult || Number(promptFormResult.similarity || 0) >= Number(promptBestFormResult.similarity || 0)) ? promptFormResult : promptBestFormResult);
+  }
+  updatePromptApproximation();
+  if (message.result && message.result.accepted) completeActivePrompt({ source: target.family, formResult: message.result });
+});
+
 const recognitionEngine = createRecognitionEngine((results) => {
   for (const result of results) {
     if (!ShapeCounts.SHAPES.includes(result.name)) continue;
@@ -340,6 +434,49 @@ const recognitionEngine = createRecognitionEngine((results) => {
       for (const event of relationshipResult.events) historyStats.recordRelationship(event);
     }
     historyStats.updateCoverage(buildCoverageSnapshot());
+
+    // Prompt completion observes normal recognition without writing extra lifetime
+    // practice events. Prompt-local candidates are bounded to the active generation.
+    const promptSnap = promptSession.snapshot();
+    if (promptSnap.state === 'active' && promptSnap.active) {
+      const target = promptSnap.active.target;
+      const boundary = promptSnap.active.recognitionBoundaryId || 0;
+      const eligible = PromptMatcher.isRecognitionEligible(result, boundary);
+      if (eligible) {
+        if (relationshipResult && relationshipResult.ok && relationshipResult.instanceId != null) {
+          promptSession.addRelationshipInstance(relationshipResult.instanceId);
+        }
+        const sourceStrokeIds = Array.isArray(result.sourceStrokeIds) ? result.sourceStrokeIds.slice() : [];
+        const sourceKey = sourceStrokeIds.join(',');
+        if (!promptShapeCandidates.some(c => c.sourceKey === sourceKey && c.name === result.name)) {
+          promptShapeCandidates.push({
+            instanceId: relationshipResult && relationshipResult.ok ? relationshipResult.instanceId : `prompt-${sourceKey}-${result.name}`,
+            sourceKey,
+            sourceStrokeIds,
+            name: result.name,
+            variation: result.variation || {},
+            geometry: result.relationship || null
+          });
+          if (promptShapeCandidates.length > 24) promptShapeCandidates.splice(0, promptShapeCandidates.length - 24);
+        }
+        if (relationshipResult && relationshipResult.ok) {
+          for (const event of relationshipResult.events || []) promptRelationshipEvents.push(event);
+          if (promptRelationshipEvents.length > 48) promptRelationshipEvents.splice(0, promptRelationshipEvents.length - 48);
+        }
+        updatePromptApproximation();
+        if (target.family === 'primitive' && PromptMatcher.matchPrimitive(target, result, { recognitionBoundaryId: boundary }).matched) {
+          completeActivePrompt({ source: 'primitive', recognition: result });
+        } else if (target.family === 'relationship' && relationshipResult && relationshipResult.ok) {
+          const ids = new Set(promptSession.snapshot().active?.promptRelationshipInstanceIds || []);
+          for (const event of relationshipResult.events || []) {
+            if (PromptMatcher.matchRelationship(target, event, ids)) { completeActivePrompt({ source: 'relationship', event }); break; }
+          }
+        } else if (target.family === 'composition2d') {
+          const matched = PromptMatcher.matchComposition2D(target, promptShapeCandidates);
+          if (matched.matched) completeActivePrompt({ source: 'composition2d', assignment: matched.assignment });
+        }
+      }
+    }
 
     updateShapeHUD();
     if (statsDrawerState.mode === 'shape' && statsDrawerState.shape === result.name) renderStatsDrawer();
@@ -434,6 +571,341 @@ function buildCoverageSnapshot() {
     angles: { percent: Number(angles.percent || 0), occupied: angles.occupied, possible: angles.possible },
     shapes
   };
+}
+
+// --- Phase 9.1 Prompt Randomizer -----------------------------------------------
+
+const recentPromptSignatures = [];
+let promptCardOpen = false;
+
+function promptTelemetryContext() {
+  const relation = shapeRelationshipStats.snapshot();
+  const forms = formPracticeStats.snapshot();
+  return {
+    shapeCounts: shapeCountsStore.snapshot(),
+    practice: practiceStats.snapshot(),
+    direction: strokeDirectionStats.snapshot(),
+    variation: shapeVariationStats.snapshot(),
+    relationships: relation,
+    completed3D: forms.total || 0,
+    formCounts: forms.forms || {}
+  };
+}
+
+function promptSignature(target) {
+  if (!target) return '';
+  const profile = target.profile || promptSession.state().profile || 'varied';
+  if (target.family === 'relationship') return `${profile}|relationship|${target.match?.relation}|${target.match?.aType}|${target.match?.bType}`;
+  if (target.family === 'composition2d') {
+    const types = (target.items || []).map(i => i.targetType).join('+');
+    const rel = (target.constraints || []).filter(c => c.type === 'relation').map(c => c.relation).join('+') || 'layout';
+    return `${profile}|composition2d|${types}|${rel}|n${target.items?.length || 0}`;
+  }
+  if (target.family === 'formComposition') return `${profile}|formComposition|${(target.items || []).map(i => i.form).join('+')}|${target.layout?.name || 'layout'}`;
+  if (target.family === 'primitive') {
+    const m = target.match || {}, size = Number(m.sizeCssPx) || 0, sizeBin = size < 65 ? 's' : size < 95 ? 'm' : 'l';
+    const prop = Number(m.aspectRatio || m.triangleSideRatio || 1), propBin = prop < 1.25 ? 'regular' : prop < 1.8 ? 'mid' : 'long';
+    const rot = m.rotation && m.rotation.defined ? Math.floor(Number(m.rotation.degrees || 0) / 30) : 'round';
+    return `${profile}|primitive|${target.targetType}|${sizeBin}|${propBin}|r${rot}`;
+  }
+  if (target.family === 'form') {
+    const t = target.match?.template || {}, axis = Number.isFinite(t.axisDeg) ? t.axisDeg : Number.isFinite(t.extrusionAxisDeg) ? t.extrusionAxisDeg : 0;
+    return `${profile}|form|${target.targetType}|a${Math.floor(axis / 30)}`;
+  }
+  return `${profile}|${target.family}|${target.targetType}`;
+}
+
+function generatePromptForCurrentMode() {
+  const state = promptSession.state(), mode = state.mode, profile = state.profile;
+  let target = null;
+  for (let attempt = 0; attempt < 14; attempt++) {
+    const candidate = PromptGenerator.generate({ mode, profile, telemetry: promptTelemetryContext() });
+    const sig = promptSignature(candidate);
+    if (attempt >= 11 || !recentPromptSignatures.includes(sig)) { target = candidate; break; }
+  }
+  return target || PromptGenerator.generate({ mode, profile, telemetry: promptTelemetryContext() });
+}
+
+function rememberPromptSignature(target) {
+  recentPromptSignatures.push(promptSignature(target));
+  while (recentPromptSignatures.length > 8) recentPromptSignatures.shift();
+}
+
+function setPromptCardOpen(open) {
+  const snap = promptSession.snapshot();
+  const sessionRunning = snap.state === 'active' || snap.state === 'completing';
+  if (sessionRunning && !open) open = true;
+  promptCardOpen = !!open;
+  const card = document.getElementById('prompt-card');
+  const button = document.getElementById('utility-randomizer');
+  if (card) card.hidden = !promptCardOpen;
+  if (button) {
+    button.classList.toggle('is-selected', promptCardOpen);
+    button.setAttribute('aria-pressed', promptCardOpen ? 'true' : 'false');
+  }
+  if (promptCardOpen) renderPromptCard();
+  return promptCardOpen;
+}
+
+function promptTitleText(target) {
+  if (!target) return 'What should I draw?';
+  if (target.family === 'composition2d') return `${target.items?.length || 0} shapes`;
+  if (target.family === 'formComposition') return '2 forms';
+  if (target.targetType === 'TriangularPrism') return 'Triangular prism';
+  return String(target.targetType || 'Prompt').replace(/\+/g, ' + ');
+}
+
+function renderPromptApproximation() {
+  const el = document.getElementById('prompt-approximation');
+  if (!el) return;
+  const value = promptApproximationResult && promptApproximationResult.evidenceAvailable ? promptApproximationResult.percent : null;
+  el.textContent = `Approximation: ${Number.isInteger(value) ? `${value}%` : '—'}`;
+}
+
+function renderPromptCard() {
+  const card = document.getElementById('prompt-card');
+  if (!card) return;
+  const snap = promptSession.snapshot();
+  const idle = document.getElementById('prompt-idle');
+  const active = document.getElementById('prompt-active');
+  const complete = document.getElementById('prompt-complete');
+  const close = document.getElementById('prompt-close');
+  const title = document.getElementById('prompt-title');
+  const reference = document.getElementById('prompt-reference');
+  const instruction = document.getElementById('prompt-instruction');
+  const acknowledging = snap.state === 'completing' && !!promptCompletionAck;
+  if (idle) idle.hidden = snap.state !== 'idle';
+  if (active) active.hidden = snap.state !== 'active';
+  if (complete) complete.hidden = !acknowledging;
+  if (close) close.hidden = snap.state !== 'idle';
+  const displayTarget = snap.active?.target || promptCompletionAck?.target || null;
+  if (title) title.textContent = promptTitleText(displayTarget);
+  if (snap.state === 'active' && snap.active) {
+    if (reference) reference.innerHTML = snap.active.target.reference?.svg || '';
+    if (instruction) instruction.textContent = snap.active.target.instruction || 'Draw the reference.';
+  } else {
+    if (reference) reference.textContent = '';
+    if (instruction) instruction.textContent = '';
+  }
+  for (const mode of PromptSession.MODES) {
+    const b = document.getElementById(`prompt-mode-${mode}`);
+    if (b) b.setAttribute('aria-pressed', snap.mode === mode ? 'true' : 'false');
+  }
+  for (const profile of PromptSession.PROFILES) {
+    const b = document.getElementById(`prompt-profile-${profile}`);
+    if (b) b.setAttribute('aria-pressed', snap.profile === profile ? 'true' : 'false');
+  }
+  renderPromptApproximation();
+}
+
+function promptEvidenceSnapshot() {
+  return {
+    shapes: promptShapeCandidates,
+    directions: promptDirectionCandidates,
+    corners: promptCornerCandidates,
+    relationships: promptRelationshipEvents,
+    formResult: promptBestFormResult || promptFormResult
+  };
+}
+
+function updatePromptApproximation() {
+  const snap = promptSession.snapshot();
+  if (snap.state !== 'active' || !snap.active) {
+    promptApproximationResult = null;
+    renderPromptApproximation();
+    return null;
+  }
+  promptApproximationResult = (typeof PromptSimilarity !== 'undefined' && PromptSimilarity && typeof PromptSimilarity.score === 'function')
+    ? PromptSimilarity.score(snap.active.target, promptEvidenceSnapshot())
+    : null;
+  renderPromptApproximation();
+  return promptApproximationResult;
+}
+
+function activePromptRuntimeSnapshot() {
+  const snap = promptSession.snapshot();
+  if (!snap.active) return null;
+  return { target:snap.active.target, visibleMs:snap.active.accumulatedVisibleMs || 0, drawingMs:snap.active.accumulatedDrawingMs || 0, strokeCount:snap.active.strokeCount || 0, generation:snap.generation };
+}
+
+function clearPromptCandidateEvidence() {
+  promptFormStrokes = [];
+  promptShapeCandidates = [];
+  promptDirectionCandidates = [];
+  promptCornerCandidates = [];
+  promptRelationshipEvents = [];
+  promptFormResult = null;
+  promptBestFormResult = null;
+  promptFormStrokeSequence = 0;
+  promptApproximationResult = null;
+  if (promptFormDebounceTimer !== null) clearTimeout(promptFormDebounceTimer);
+  promptFormDebounceTimer = null;
+  formRecognitionEngine.reset();
+  renderPromptApproximation();
+}
+
+function logPromptShown(target) {
+  promptStats.shown(target);
+  historyStats.recordPrompt({ kind:'shown', mode:target.mode, family:target.family });
+  rememberPromptSignature(target);
+}
+
+function activateGeneratedPrompt(replaceExisting) {
+  const target = generatePromptForCurrentMode();
+  if (!target) return false;
+  clearPromptCandidateEvidence();
+  const next = replaceExisting ? promptSession.replace(target, recognitionStrokeId) : promptSession.start(target, recognitionStrokeId);
+  if (!next) return false;
+  logPromptShown(target);
+  setPromptCardOpen(true);
+  renderPromptCard();
+  if (statsDrawerState.mode === 'history' && statsDrawerState.historyView === 'prompts') renderStatsDrawer();
+  return true;
+}
+
+function startRandomPrompt() {
+  if (isDrawing || isPanning) return false;
+  if (promptSession.snapshot().state !== 'idle') return false;
+  if (promptCompletionTimer !== null) clearTimeout(promptCompletionTimer);
+  promptCompletionTimer = null; promptCompletionAck = null;
+  return activateGeneratedPrompt(false);
+}
+
+function completeActivePrompt(detail = {}) {
+  const before = promptSession.snapshot();
+  if (before.state !== 'active' || !before.active) return false;
+  const target = before.active.target, runtime = activePromptRuntimeSnapshot();
+  if (!promptSession.beginComplete()) return false;
+  promptStats.terminal('completed', target, runtime || {});
+  historyStats.recordPrompt({ kind:'completed', mode:target.mode, family:target.family, visibleMs:runtime?.visibleMs || 0, drawingMs:runtime?.drawingMs || 0 });
+  if (target.family === 'form') {
+    const actual = detail.formResult && detail.formResult.actual || {};
+    formPracticeStats.record(target.targetType, actual);
+    historyStats.recordForm(target.targetType);
+  } else if (target.family === 'formComposition') {
+    const results = detail.formResult && detail.formResult.items || [];
+    for (let i = 0; i < (target.items || []).length; i++) {
+      const form = target.items[i].form || target.items[i].targetType;
+      formPracticeStats.record(form, results[i] && results[i].actual || {});
+      historyStats.recordForm(form);
+    }
+    if (target.items?.length === 2) formPracticeStats.recordPair(target.items[0].form, target.items[1].form);
+  }
+  clearPromptCandidateEvidence();
+  promptCompletionAck = { target, promptId:target.promptId };
+  renderPromptCard();
+  if (promptCompletionTimer !== null) clearTimeout(promptCompletionTimer);
+  promptCompletionTimer = setTimeout(() => {
+    promptCompletionTimer = null;
+    const current = promptSession.snapshot();
+    if (current.state !== 'completing' || !current.active || current.active.target.promptId !== target.promptId) return;
+    promptCompletionAck = null;
+    activateGeneratedPrompt(true);
+  }, 550);
+  if (statsDrawerState.mode === 'history') renderStatsDrawer();
+  return true;
+}
+
+function skipActivePrompt() {
+  const snap = promptSession.snapshot();
+  if (snap.state !== 'active' || !snap.active) return false;
+  const target = snap.active.target, runtime = activePromptRuntimeSnapshot();
+  promptStats.terminal('skipped', target, runtime || {});
+  historyStats.recordPrompt({ kind:'skipped', mode:target.mode, family:target.family, visibleMs:runtime?.visibleMs || 0, drawingMs:runtime?.drawingMs || 0 });
+  if (promptCompletionTimer !== null) clearTimeout(promptCompletionTimer);
+  promptCompletionTimer = null; promptCompletionAck = null;
+  const ok = activateGeneratedPrompt(true);
+  if (statsDrawerState.mode === 'history') renderStatsDrawer();
+  return ok;
+}
+
+function stopActivePrompt() {
+  const snap = promptSession.snapshot();
+  if (snap.state === 'idle') return false;
+  if (promptCompletionTimer !== null) clearTimeout(promptCompletionTimer);
+  promptCompletionTimer = null;
+  if (snap.state === 'active' && snap.active) {
+    const target = snap.active.target, runtime = activePromptRuntimeSnapshot();
+    promptStats.terminal('stopped', target, runtime || {});
+    historyStats.recordPrompt({ kind:'stopped', mode:target.mode, family:target.family, visibleMs:runtime?.visibleMs || 0, drawingMs:runtime?.drawingMs || 0 });
+    promptSession.terminal('stopped');
+  } else {
+    // A recognized prompt was already accounted as completed. Stop only cancels auto-next.
+    promptSession.clearActive();
+  }
+  promptCompletionAck = null;
+  clearPromptCandidateEvidence();
+  setPromptCardOpen(true);
+  renderPromptCard();
+  if (statsDrawerState.mode === 'history') renderStatsDrawer();
+  return true;
+}
+
+function queueFormPromptAnalysis() {
+  const snap = promptSession.snapshot();
+  if (snap.state !== 'active' || !snap.active || !['form','formComposition'].includes(snap.active.target.family)) return;
+  const target = snap.active.target;
+  // Single-form approximation should become informative after the first
+  // structural stroke (for example one cylinder cap or the sphere silhouette).
+  // Two-form prompts need at least two strokes before a partition is meaningful.
+  let minimum = target.family === 'formComposition' ? 2 : 1;
+  if (promptFormStrokes.length < minimum) return;
+  if (promptFormDebounceTimer !== null) clearTimeout(promptFormDebounceTimer);
+  const revision = promptSession.bumpCandidateRevision();
+  const fresh = promptSession.snapshot();
+  promptFormDebounceTimer = setTimeout(() => {
+    promptFormDebounceTimer = null;
+    const latest = promptSession.snapshot();
+    if (latest.state !== 'active' || !latest.active || latest.active.target.promptId !== fresh.active.target.promptId || latest.generation !== fresh.generation || latest.active.candidateRevision !== revision) return;
+    formRecognitionEngine.analyze({ promptId:latest.active.target.promptId, generation:latest.generation, revision, target:latest.active.target, strokes:promptFormStrokes.slice(-96) });
+  }, 120);
+}
+
+function rebaseActivePromptEvidence(resetAccounting, countAsShown) {
+  const before = promptSession.snapshot();
+  if (before.state !== 'active' || !before.active) return false;
+  promptSession.rebase(recognitionStrokeId, !!resetAccounting);
+  clearPromptCandidateEvidence();
+  if (countAsShown) logPromptShown(promptSession.snapshot().active.target);
+  renderPromptCard();
+  return true;
+}
+
+function initializePromptRandomizerUI() {
+  const restored = promptSession.snapshot();
+  if (restored.state === 'active') {
+    promptSession.rebase(recognitionStrokeId, false);
+    clearPromptCandidateEvidence();
+    promptCardOpen = true;
+  }
+  document.getElementById('utility-randomizer')?.addEventListener('click', () => {
+    const state = promptSession.snapshot().state;
+    if (state === 'active' || state === 'completing') setPromptCardOpen(true);
+    else setPromptCardOpen(!promptCardOpen);
+  });
+  document.getElementById('prompt-close')?.addEventListener('click', () => { if (promptSession.snapshot().state === 'idle') setPromptCardOpen(false); });
+  document.getElementById('prompt-randomize')?.addEventListener('click', startRandomPrompt);
+  document.getElementById('prompt-skip')?.addEventListener('click', skipActivePrompt);
+  document.getElementById('prompt-stop')?.addEventListener('click', stopActivePrompt);
+  document.getElementById('prompt-stop-ack')?.addEventListener('click', stopActivePrompt);
+  for (const mode of PromptSession.MODES) {
+    document.getElementById(`prompt-mode-${mode}`)?.addEventListener('click', () => {
+      if (promptSession.snapshot().state !== 'idle') return;
+      promptSession.setMode(mode); renderPromptCard();
+    });
+  }
+  for (const profile of PromptSession.PROFILES) {
+    document.getElementById(`prompt-profile-${profile}`)?.addEventListener('click', () => {
+      if (promptSession.snapshot().state !== 'idle') return;
+      promptSession.setProfile(profile); renderPromptCard();
+    });
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') promptSession.commitVisible();
+    else promptSession.resumeVisible();
+  });
+  setPromptCardOpen(promptCardOpen);
+  renderPromptCard();
 }
 
 function formatVariationNumber(value, decimals = 1) {
@@ -1141,7 +1613,7 @@ function renderThreeWaySubnav(nav, entries, selected, onSelect) {
 }
 
 function renderHistorySubviewNavigation(nav) {
-  renderThreeWaySubnav(nav, [['overview','Overview'],['shapes','Shapes'],['coverage','Coverage']], statsDrawerState.historyView, value => {
+  renderThreeWaySubnav(nav, [['overview','Overview'],['shapes','Shapes'],['coverage','Coverage'],['prompts','Prompts']], statsDrawerState.historyView, value => {
     statsDrawerState.historyView = value;
     renderStatsDrawer();
   });
@@ -1172,7 +1644,9 @@ function freshHistoryDisplayDay() {
     // Missing calendar days are display-only zeros, not recorded coverage
     // snapshots. Keeping this null lets the Coverage view find the latest
     // genuine snapshot rather than treating an inactive day as a reset.
-    coverageSnapshot: null
+    coverageSnapshot: null,
+    prompts: { shown: 0, completed: 0, skipped: 0, stopped: 0, completed2D: 0, completed3D: 0, visibleMs: 0, drawingMs: 0 },
+    forms: Object.fromEntries(FormPracticeStats.FORMS.map(form => [form, 0]))
   };
 }
 
@@ -1390,9 +1864,40 @@ function renderHistoryCoverage(container) {
   },v=>`${Number(v.toFixed(1))}%`,'latest');
 }
 
+function renderHistoryPrompts(container) {
+  renderHistoryRangeSelector(container);
+  const entries = historyEntriesForRange(statsDrawerState.historyRange);
+  const total = { shown:0, completed:0, skipped:0, stopped:0, completed2D:0, completed3D:0, visibleMs:0, drawingMs:0, forms:Object.fromEntries(FormPracticeStats.FORMS.map(form => [form, 0])) };
+  for (const [,day] of entries) {
+    const p = day.prompts || {};
+    for (const key of ['shown','completed','skipped','stopped','completed2D','completed3D','visibleMs','drawingMs']) total[key] += Number(p[key]) || 0;
+    for (const form of FormPracticeStats.FORMS) total.forms[form] += Number(day.forms && day.forms[form]) || 0;
+  }
+  appendStatsTotal(container, 'Prompts shown', total.shown.toLocaleString());
+  appendStatsTotal(container, 'Completed', total.completed.toLocaleString());
+  appendStatsTotal(container, 'Skipped', total.skipped.toLocaleString());
+  appendStatsTotal(container, 'Stopped', total.stopped.toLocaleString());
+  appendStatsTotal(container, '2D completions', total.completed2D.toLocaleString());
+  appendStatsTotal(container, '3D completions', total.completed3D.toLocaleString());
+  appendStatsTotal(container, 'Drawing time', `${trimFixed(total.drawingMs / 60000, total.drawingMs < 600000 ? 1 : 0)} min`);
+  const section = createStatsSection('Prompt activity', 'Shown per day');
+  renderHistoryBars(section, entries, d => Number(d.prompts && d.prompts.shown) || 0, v => `${Math.round(v).toLocaleString()} shown`);
+  container.appendChild(section);
+  const forms = createStatsSection('Prompted 3D forms', 'Completed in selected range');
+  const grid = createStatsElement('div','stats-overview-grid');
+  appendCoverageRow(grid,'Boxes',total.forms.Box.toLocaleString());
+  appendCoverageRow(grid,'Triangular prisms',total.forms.TriangularPrism.toLocaleString());
+  appendCoverageRow(grid,'Cylinders',total.forms.Cylinder.toLocaleString());
+  appendCoverageRow(grid,'Pyramids',total.forms.Pyramid.toLocaleString());
+  appendCoverageRow(grid,'Cones',total.forms.Cone.toLocaleString());
+  appendCoverageRow(grid,'Spheres',total.forms.Sphere.toLocaleString());
+  forms.appendChild(grid); container.appendChild(forms);
+}
+
 function renderHistoryView(container) {
   if (statsDrawerState.historyView === 'shapes') renderHistoryShapes(container);
   else if (statsDrawerState.historyView === 'coverage') renderHistoryCoverage(container);
+  else if (statsDrawerState.historyView === 'prompts') renderHistoryPrompts(container);
   else renderHistoryOverview(container);
 }
 
@@ -1454,12 +1959,21 @@ function performResetDomain(domain) {
   else if (domain === 'relationships') {
     result = shapeRelationshipStats.resetAll();
     if (resetResultOk(result)) result = historyStats.resetDomain('relationships', currentTelemetrySnapshot());
+  } else if (domain === 'prompts') {
+    result = promptStats.reset();
+    if (resetResultOk(result)) result = historyStats.resetDomain('prompts', currentTelemetrySnapshot());
+    if (resetResultOk(result) && promptSession.snapshot().state === 'active') rebaseActivePromptEvidence(true, true);
+  } else if (domain === 'forms') {
+    result = formPracticeStats.reset();
+    if (resetResultOk(result)) result = historyStats.resetDomain('forms', currentTelemetrySnapshot());
+    if (resetResultOk(result) && ['form','formComposition'].includes(promptSession.snapshot().active?.target?.family)) rebaseActivePromptEvidence(false, false);
   } else if (domain === 'all-telemetry') {
-    const results = [shapeCountsStore.resetAll(), practiceStats.resetAll(), strokeDirectionStats.resetAll(), shapeVariationStats.resetAll(), shapeRelationshipStats.resetAll()];
+    const results = [shapeCountsStore.resetAll(), practiceStats.resetAll(), strokeDirectionStats.resetAll(), shapeVariationStats.resetAll(), shapeRelationshipStats.resetAll(), promptStats.reset(), formPracticeStats.reset()];
     result = results.find(r => !resetResultOk(r)) || {ok:true};
     if (resetResultOk(result)) result = historyStats.resetAll(currentTelemetrySnapshot());
+    if (resetResultOk(result) && promptSession.snapshot().state === 'active') rebaseActivePromptEvidence(true, true);
   }
-  if (resetResultOk(result) && domain !== 'history' && domain !== 'relationships' && domain !== 'all-telemetry') {
+  if (resetResultOk(result) && !['history','relationships','prompts','forms','all-telemetry'].includes(domain)) {
     const historyResult = historyStats.resetDomain(domain, currentTelemetrySnapshot());
     if (!resetResultOk(historyResult)) result = historyResult;
   }
@@ -1490,8 +2004,9 @@ function renderSettingsView(container) {
   appendResetRow(section,'Triangle count','triangle-count');appendResetRow(section,'Square count','square-count');appendResetRow(section,'Circle count','circle-count');container.appendChild(section);
   section=createStatsSection('Practice telemetry','Observed drawing gestures');appendResetRow(section,'Stroke count','stroke-count');appendResetRow(section,'Stroke distance','stroke-distance');appendResetRow(section,'Corners & angle distribution','corners');appendResetRow(section,'Stroke direction','direction');container.appendChild(section);
   section=createStatsSection('Shape variation','Size, rotation, proportion and maps');appendResetRow(section,'Triangle variation','triangle-variation');appendResetRow(section,'Square variation','square-variation');appendResetRow(section,'Circle variation','circle-variation');container.appendChild(section);
-  section=createStatsSection('Phase 8 data','Tracking added in this phase');appendResetRow(section,'Historical statistics','history','Keeps current lifetime totals.');appendResetRow(section,'Shape relationships','relationships','Keeps the visible drawing, but clears the tracked relationship baseline.');container.appendChild(section);
-  section=createStatsSection('All telemetry','Drawing strokes are not affected');appendResetRow(section,'Reset all counters and telemetry','all-telemetry','Your drawing will remain on the canvas.');container.appendChild(section);
+  section=createStatsSection('Phase 8 data','Historical and relationship tracking');appendResetRow(section,'Historical statistics','history','Keeps current lifetime totals as the new history baseline.');appendResetRow(section,'Shape relationships','relationships','Keeps the visible drawing, but clears the tracked relationship baseline.');container.appendChild(section);
+  section=createStatsSection('Prompt Randomizer','Tracking added with randomized practice');appendResetRow(section,'Prompt Randomizer statistics','prompts','Keeps an active target visible and rebases its completion evidence.');appendResetRow(section,'3D Form Practice statistics','forms','Clears all six prompted form counts and form-pair practice.');container.appendChild(section);
+  section=createStatsSection('All telemetry','Drawing strokes are not affected');appendResetRow(section,'Reset all counters and telemetry','all-telemetry','Your drawing and any active prompt remain visible.');container.appendChild(section);
   container.appendChild(createStatsElement('div','stats-overview-note','Coverage has no separate reset because it is calculated directly from the telemetry above.'));
 }
 
@@ -1692,7 +2207,7 @@ function flashHUDItem(shapeName) {
   }
 }
 
-window.addEventListener('DOMContentLoaded', () => { updateShapeHUD(); updatePracticeHUD(); });
+window.addEventListener('DOMContentLoaded', () => { updateShapeHUD(); updatePracticeHUD(); initializePromptRandomizerUI(); });
 updateShapeHUD();
 updatePracticeHUD();
 
@@ -1759,7 +2274,8 @@ function beginPracticeStroke(clientX, clientY) {
     previousClientY: hasPoint ? clientY : null,
     pathDistanceCssPx: 0,
     directionSubpaths: hasPoint ? [[clientX, clientY]] : [],
-    directionCurrentSubpath: hasPoint ? 0 : -1
+    directionCurrentSubpath: hasPoint ? 0 : -1,
+    gestureStartMs: performance.now()
   };
 }
 
@@ -2212,6 +2728,18 @@ function finishStroke(clientX, clientY) {
     activePracticeStroke ? activePracticeStroke.directionSubpaths : []
   );
   const recognitionMeta = recognitionMetaSnapshot();
+  const promptStrokeRawCoords = currentStroke.coords.slice();
+  const completedPracticeDistance = activePracticeStroke ? activePracticeStroke.pathDistanceCssPx : 0;
+  // Account the finishing stroke before recognition can answer. This keeps the
+  // synchronous fallback and asynchronous worker paths prompt-equivalent.
+  if (Number.isFinite(completedPracticeDistance) && completedPracticeDistance > 0) {
+    const promptBeforeRecognition = promptSession.snapshot();
+    if (promptBeforeRecognition.state === 'active' && promptBeforeRecognition.active) {
+      const drawingMs = activePracticeStroke && Number.isFinite(activePracticeStroke.gestureStartMs)
+        ? Math.max(0, performance.now() - activePracticeStroke.gestureStartMs) : 0;
+      promptSession.recordStroke(drawingMs);
+    }
+  }
   if (recognitionMeta) recognitionEngine.addStroke(recognitionMeta, currentStroke.coords);
 
   simplifyCurrentStroke(captureScale);
@@ -2229,7 +2757,6 @@ function finishStroke(clientX, clientY) {
 
   // Record one coherent lifetime practice event only for a real, non-zero
   // drawing gesture. Recognition success/failure has no effect on telemetry.
-  const completedPracticeDistance = activePracticeStroke ? activePracticeStroke.pathDistanceCssPx : 0;
   if (Number.isFinite(completedPracticeDistance) && completedPracticeDistance > 0) {
     if (practiceStats.recordStroke({
       distanceCssPx: completedPracticeDistance,
@@ -2246,6 +2773,30 @@ function finishStroke(clientX, clientY) {
   }
   if (Number.isFinite(completedPracticeDistance) && completedPracticeDistance > 0) {
     historyStats.updateCoverage(buildCoverageSnapshot());
+
+    const promptBeforeStroke = promptSession.snapshot();
+    if (promptBeforeStroke.state === 'active' && promptBeforeStroke.active) {
+      for (const run of directionAnalysis.runs || []) promptDirectionCandidates.push({ ...run });
+      if (promptDirectionCandidates.length > 32) promptDirectionCandidates.splice(0, promptDirectionCandidates.length - 32);
+      for (const angleDeg of cornerAnalysis.anglesDeg || []) promptCornerCandidates.push({ angleDeg });
+      if (promptCornerCandidates.length > 32) promptCornerCandidates.splice(0, promptCornerCandidates.length - 32);
+      const livePrompt = promptSession.snapshot();
+      const target = livePrompt.active && livePrompt.active.target;
+      if (target && ['form','formComposition'].includes(target.family)) {
+        const cssCoords = promptStrokeRawCoords.map(value => value * captureScale);
+        const formStrokeBase = { id: recognitionMeta ? recognitionMeta.id : recognitionStrokeId, coords: cssCoords, scale: captureScale, sequence: ++promptFormStrokeSequence, endedAtMs: Date.now() };
+        if (typeof FormAttemptMatcher !== 'undefined' && FormAttemptMatcher && typeof FormAttemptMatcher.boundsOfStroke === 'function') formStrokeBase.bounds = FormAttemptMatcher.boundsOfStroke(formStrokeBase);
+        promptFormStrokes.push(formStrokeBase);
+        if (promptFormStrokes.length > 96) promptFormStrokes.splice(0, promptFormStrokes.length - 96);
+        queueFormPromptAnalysis();
+      }
+      updatePromptApproximation();
+      if (target && target.family === 'direction' && PromptMatcher.matchDirection(target, directionAnalysis.runs)) {
+        completeActivePrompt({ source: 'direction' });
+      } else if (target && target.family === 'corner' && PromptMatcher.matchCorner(target, cornerAnalysis.anglesDeg)) {
+        completeActivePrompt({ source: 'corner' });
+      }
+    }
   }
   if (statsDrawerState.mode === 'stroke-direction' && directionAnalysis.runs.length > 0) {
     renderStatsDrawer();
@@ -2506,8 +3057,8 @@ window.saveSession = function () {
   return false;
 };
 
-window.addEventListener('pagehide', () => { shapeCountsStore.flush(); practiceStats.flush(); strokeDirectionStats.flush(); shapeVariationStats.flush(); historyStats.flush(); shapeRelationshipStats.flush(); window.saveSession(); });
-window.addEventListener('beforeunload', () => { shapeCountsStore.flush(); practiceStats.flush(); strokeDirectionStats.flush(); shapeVariationStats.flush(); historyStats.flush(); shapeRelationshipStats.flush(); window.saveSession(); });
+window.addEventListener('pagehide', () => { promptSession.commitVisible(); shapeCountsStore.flush(); practiceStats.flush(); strokeDirectionStats.flush(); shapeVariationStats.flush(); historyStats.flush(); shapeRelationshipStats.flush(); promptStats.flush(); formPracticeStats.flush(); promptSession.persist(); window.saveSession(); });
+window.addEventListener('beforeunload', () => { promptSession.commitVisible(); shapeCountsStore.flush(); practiceStats.flush(); strokeDirectionStats.flush(); shapeVariationStats.flush(); historyStats.flush(); shapeRelationshipStats.flush(); promptStats.flush(); formPracticeStats.flush(); promptSession.persist(); window.saveSession(); });
 
 // --- Download PNG Logic ---
 
@@ -2600,6 +3151,8 @@ document.getElementById('clear-btn')?.addEventListener('click', () => {
   shapeVariationStats.flush();
   historyStats.flush();
   shapeRelationshipStats.flush();
+  promptStats.flush();
+  formPracticeStats.flush();
   recognitionEngine.reset();
   cancelCameraScheduling();
   clearCameraPreviewStyle();
@@ -2623,6 +3176,7 @@ document.getElementById('clear-btn')?.addEventListener('click', () => {
   const clearResult = strokePersistence.clear();
   const relationshipClearResult = shapeRelationshipStats.clearCanvas();
   if (!relationshipClearResult.ok) console.warn('Could not clear current-canvas relationship registry.', relationshipClearResult.error);
+  if (promptSession.snapshot().state === 'active') rebaseActivePromptEvidence(false, false);
   persistenceLoadBlocked = false;
   if (clearResult.ok) {
     isStorageFull = false;
@@ -2638,4 +3192,5 @@ document.getElementById('clear-btn')?.addEventListener('click', () => {
     scheduleFullRedraw();
   }
   if (statsDrawerState.mode === 'relationships') renderStatsDrawer();
+  if (promptCardOpen) renderPromptCard();
 });

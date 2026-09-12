@@ -71,7 +71,7 @@ self.onmessage = function (e) {
     if (singleResult && singleResult.name) {
       self.postMessage({
         type: 'recognition-result',
-        results: [{ name: singleResult.name, score: singleResult.score, variation: singleResult.variation || null, relationship: singleResult.relationship || null }]
+        results: [{ name: singleResult.name, score: singleResult.score, variation: singleResult.variation || null, relationship: singleResult.relationship || null, sourceStrokeIds: [stroke.id] }]
       });
       return;
     }

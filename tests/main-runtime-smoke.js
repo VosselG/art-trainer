@@ -99,6 +99,20 @@ const statsContent = eventTarget({ className: 'stats-drawer-content' });
 const utilityHistory = eventTarget();
 const utilityRelationships = eventTarget();
 const utilitySettings = eventTarget();
+const utilityRandomizer = eventTarget();
+const promptCard = eventTarget({ hidden: true });
+const promptClose = eventTarget();
+const promptIdle = eventTarget();
+const promptActive = eventTarget({ hidden: true });
+const promptComplete = eventTarget({ hidden: true });
+const promptTitle = eventTarget({ textContent: '' });
+const promptReference = eventTarget({ innerHTML: '', textContent: '' });
+const promptInstruction = eventTarget({ textContent: '' });
+const promptRandomize = eventTarget();
+const promptSkip = eventTarget();
+const promptMode2d = eventTarget();
+const promptModeMixed = eventTarget();
+const promptMode3d = eventTarget();
 
 const elements = {
   'infinite-canvas': canvas,
@@ -128,7 +142,21 @@ const elements = {
   'stats-content': statsContent,
   'utility-history': utilityHistory,
   'utility-relationships': utilityRelationships,
-  'utility-settings': utilitySettings
+  'utility-settings': utilitySettings,
+  'utility-randomizer': utilityRandomizer,
+  'prompt-card': promptCard,
+  'prompt-close': promptClose,
+  'prompt-idle': promptIdle,
+  'prompt-active': promptActive,
+  'prompt-complete': promptComplete,
+  'prompt-title': promptTitle,
+  'prompt-reference': promptReference,
+  'prompt-instruction': promptInstruction,
+  'prompt-randomize': promptRandomize,
+  'prompt-skip': promptSkip,
+  'prompt-mode-2d': promptMode2d,
+  'prompt-mode-mixed': promptModeMixed,
+  'prompt-mode-3d': promptMode3d
 };
 
 const legacyStrokeJSON = JSON.stringify([
@@ -200,6 +228,8 @@ const sandbox = {
   },
   document: {
     body,
+    visibilityState: 'visible',
+    addEventListener() {},
     getElementById: id => elements[id] || null,
     querySelector: selector => selector === '.tool-group' ? toolGroup : null,
     createElement(tag) {
@@ -267,6 +297,14 @@ for (const file of [
   'js/history-stats.js',
   'js/shape-relationship-analysis.js',
   'js/shape-relationship-stats.js',
+  'js/prompt-session.js',
+  'js/prompt-stats.js',
+  'js/form-practice-stats.js',
+  'js/form-reference.js',
+  'js/prompt-generator.js',
+  'js/prompt-matcher.js',
+  'js/form-detector.js',
+  'js/form-attempt-matcher.js',
   'js/main.js'
 ]) {
   vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), sandbox, { filename: file });
@@ -308,6 +346,27 @@ assert.strictEqual(String(cornerCountHud.innerText), '0');
 assert.strictEqual(storage.get('art-trainer-practice-stats'), undefined, 'loading telemetry must not create storage eagerly');
 assert.strictEqual(storage.get('art-trainer-shape-variation-stats'), undefined, 'loading variation telemetry must not create storage eagerly');
 assert.strictEqual(storage.get('art-trainer-shape-counts'), JSON.stringify({ Triangle: 850, Square: 876, Circle: 1002 }));
+
+// Phase 9 form completion must reject stale async tokens and briefly show a
+// completion acknowledgement before automatically advancing to the next prompt.
+vm.runInContext(`
+  globalThis.__promptFormTarget = PromptGenerator.generate({ mode:'3d', seed:1234, telemetry:{} });
+  promptSession.start(globalThis.__promptFormTarget, recognitionStrokeId);
+  globalThis.__promptFormSnap = promptSession.snapshot();
+  globalThis.__promptFormStrokes = FormReference.templateStrokes(globalThis.__promptFormTarget.match.template).map((coords, i) => ({ id:i+1, coords }));
+  renderPromptCard();
+`, sandbox);
+assert.strictEqual(vm.runInContext('promptSession.snapshot().state', sandbox), 'active');
+vm.runInContext(`formRecognitionEngine.analyze({ promptId:__promptFormTarget.promptId, generation:__promptFormSnap.generation + 1, revision:0, target:__promptFormTarget, strokes:__promptFormStrokes })`, sandbox);
+assert.strictEqual(vm.runInContext('promptSession.snapshot().state', sandbox), 'active', 'stale form result must not complete the prompt');
+vm.runInContext(`formRecognitionEngine.analyze({ promptId:__promptFormTarget.promptId, generation:__promptFormSnap.generation, revision:0, target:__promptFormTarget, strokes:__promptFormStrokes })`, sandbox);
+assert.strictEqual(vm.runInContext('promptSession.snapshot().state', sandbox), 'completing', 'matching current form result should enter the recognition acknowledgement state');
+assert.strictEqual(promptComplete.hidden, false, 'completed prompt should visibly acknowledge recognition');
+advanceTime(650);
+assert.strictEqual(promptComplete.hidden, true, 'completion acknowledgement should clear without leaving a timer loop');
+assert.strictEqual(vm.runInContext('promptSession.snapshot().state', sandbox), 'active', 'recognized prompt should automatically advance to another active prompt');
+assert.strictEqual(vm.runInContext('formPracticeStats.snapshot().total', sandbox), 1, 'accepted 3D prompt should record one form-practice sample');
+
 assert.deepStrictEqual(vm.runInContext('strokes[0].coords', sandbox), [10, 10, 20, 20], 'legacy v1 drawing should migrate in memory');
 assert.strictEqual(storage.get('art-trainer-strokes'), legacyStrokeJSON, 'load-only migration must not rewrite localStorage');
 
@@ -605,7 +664,7 @@ assert.strictEqual(statsDrawer.hidden, true, 'shape drawer should close cleanly'
 utilityHistory.dispatch('click', {});
 assert.strictEqual(String(statsTitle.textContent), 'History');
 assert.strictEqual(statsSubnav.hidden, false);
-assert.strictEqual(statsSubnav.children.length, 3, 'History should expose Overview / Shapes / Coverage');
+assert.strictEqual(statsSubnav.children.length, 4, 'History should expose Overview / Shapes / Coverage / Prompts');
 assert(descendantText(statsContent).includes('History recorded since'), 'History should disclose its factual start date');
 utilityRelationships.dispatch('click', {});
 assert.strictEqual(String(statsTitle.textContent), 'Relationships');
@@ -614,6 +673,8 @@ utilitySettings.dispatch('click', {});
 assert.strictEqual(String(statsTitle.textContent), 'Settings');
 assert(descendantText(statsContent).includes('Reset all counters and telemetry'), 'Settings should expose the master telemetry reset');
 assert(descendantText(statsContent).includes('Coverage has no separate reset'), 'Coverage must remain derived instead of independently resettable');
+assert(descendantText(statsContent).includes('Prompt Randomizer statistics'), 'Settings should expose prompt reset');
+assert(descendantText(statsContent).includes('3D Form Practice statistics'), 'Settings should expose 3D form reset');
 statsClose.dispatch('click', {});
 vm.runInContext('shapeVariationStats.flush()', sandbox);
 assert.strictEqual(JSON.parse(storage.get('art-trainer-shape-variation-stats')).Circle.recognizedSamples, 1);
@@ -651,4 +712,4 @@ assert.strictEqual(JSON.stringify(vm.runInContext('shapeCountsStore.snapshot()',
 assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), 0);
 assert.strictEqual(vm.runInContext('shapeRelationshipStats.canvasSnapshot().instances.length', sandbox), 0);
 
-console.log('Main runtime smoke passed: counts preserved, v3 chunk storage, camera preview/commit, Phase 8 drawers/resets, idle rendering, safe clear.');
+console.log('Main runtime smoke passed: counts preserved, v3 chunk storage, camera preview/commit, Phase 9 prompt integration, idle rendering, safe clear.');

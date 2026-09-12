@@ -4,328 +4,35 @@
   if (root) root.HistoryStats = api;
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
-
-  const STORAGE_KEY = 'art-trainer-history-stats';
-  const STORAGE_VERSION = 1;
-  const DEFAULT_DEBOUNCE_MS = 1500;
-  const SHAPES = Object.freeze(['Triangle', 'Square', 'Circle']);
-  const ANGLE_KEYS = Object.freeze(['0-30', '30-60', '60-90', '90-120', '120-150', '150-180']);
-
-  function isPlainObject(value) { return !!value && typeof value === 'object' && !Array.isArray(value); }
-  function finiteNonNegative(value) { return typeof value === 'number' && Number.isFinite(value) && value >= 0; }
-  function intNonNegative(value) { return Number.isInteger(value) && value >= 0; }
-  function clone(value) { return JSON.parse(JSON.stringify(value)); }
-  function freshAngleBins() { return Object.fromEntries(ANGLE_KEYS.map(key => [key, 0])); }
-  function freshShapeCounts() { return { Triangle: 0, Square: 0, Circle: 0 }; }
-
-  function dayKeyFromMs(ms) {
-    const d = new Date(Number.isFinite(ms) ? ms : Date.now());
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
+  const STORAGE_KEY='art-trainer-history-stats', STORAGE_VERSION=2, DEFAULT_DEBOUNCE_MS=1500;
+  const SHAPES=Object.freeze(['Triangle','Square','Circle']), FORMS=Object.freeze(['Box','TriangularPrism','Cylinder','Pyramid','Cone','Sphere']);
+  const ANGLE_KEYS=Object.freeze(['0-30','30-60','60-90','90-120','120-150','150-180']);
+  const isObj=v=>!!v&&typeof v==='object'&&!Array.isArray(v), finite=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0, int=v=>Number.isInteger(v)&&v>=0, clone=v=>JSON.parse(JSON.stringify(v));
+  const freshAngleBins=()=>Object.fromEntries(ANGLE_KEYS.map(k=>[k,0])); const freshShapeCounts=()=>({Triangle:0,Square:0,Circle:0}); const freshForms=()=>Object.fromEntries(FORMS.map(f=>[f,0])); const freshPrompts=()=>({shown:0,completed:0,skipped:0,stopped:0,completed2D:0,completed3D:0,visibleMs:0,drawingMs:0});
+  function dayKeyFromMs(ms){const d=new Date(Number.isFinite(ms)?ms:Date.now()),y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return`${y}-${m}-${day}`;}
+  function freshCoverageSnapshot(){return{direction:null,angles:null,shapes:{Triangle:null,Square:null,Circle:null}};}
+  function freshDay(ms){return{utcOffsetMinutes:-new Date(ms).getTimezoneOffset(),strokeCount:0,strokeDistanceCssPx:0,cornerCount:0,angleBins:freshAngleBins(),directionRunCount:0,straightDistanceCssPx:0,shapeCounts:freshShapeCounts(),relationships:{total:0,byPair:{},byRelation:{}},coverageSnapshot:freshCoverageSnapshot(),prompts:freshPrompts(),forms:freshForms()};}
+  function normalizeCurrentSnapshot(source){const s=isObj(source)?source:{},shapeCounts=freshShapeCounts(),forms=freshForms();for(const sh of SHAPES){const v=s.shapeCounts&&s.shapeCounts[sh];shapeCounts[sh]=int(v)?v:0;}for(const f of FORMS){const v=s.forms&&s.forms[f];forms[f]=int(v)?v:0;}return{shapeCounts,practice:{strokeCount:int(s.practice&&s.practice.strokeCount)?s.practice.strokeCount:0,strokeDistanceCssPx:finite(s.practice&&s.practice.strokeDistanceCssPx)?s.practice.strokeDistanceCssPx:0,cornerCount:int(s.practice&&s.practice.cornerCount)?s.practice.cornerCount:0},direction:{runCount:int(s.direction&&s.direction.runCount)?s.direction.runCount:0,straightDistanceCssPx:finite(s.direction&&s.direction.straightDistanceCssPx)?s.direction.straightDistanceCssPx:0},prompts:{shown:int(s.prompts&&s.prompts.shown)?s.prompts.shown:0,completed:int(s.prompts&&s.prompts.completed)?s.prompts.completed:0,skipped:int(s.prompts&&s.prompts.skipped)?s.prompts.skipped:0,stopped:int(s.prompts&&s.prompts.stopped)?s.prompts.stopped:0},forms};}
+  function freshStats(nowMs,currentSnapshot){const now=Number.isFinite(nowMs)?nowMs:Date.now();return{version:STORAGE_VERSION,startedAtMs:now,startedDay:dayKeyFromMs(now),baseline:Object.assign({capturedAtMs:now},normalizeCurrentSnapshot(currentSnapshot)),days:{}};}
+  function counterMap(src){if(!isObj(src))return null;const o={};for(const[k,v]of Object.entries(src)){if(!int(v))return null;if(v>0)o[String(k)]=v;}return o;}
+  function normalizeCoverageValue(src){if(src==null)return null;if(!isObj(src))return null;const o={};for(const[k,v]of Object.entries(src)){if(v===null)o[k]=null;else if(typeof v==='number'&&Number.isFinite(v))o[k]=v;else if(typeof v==='string')o[k]=v;else if(isObj(v))o[k]=clone(v);}return o;}
+  function normalizePrompts(src){const p=freshPrompts(),s=isObj(src)?src:{};for(const k of Object.keys(p)){const v=s[k];if(k.endsWith('Ms'))p[k]=finite(v)?v:0;else p[k]=int(v)?v:0;}return p;}
+  function normalizeForms(src){const o=freshForms(),s=isObj(src)?src:{};for(const f of FORMS)o[f]=int(s[f])?s[f]:0;return o;}
+  function normalizeDay(source){if(!isObj(source))return null;const angle=freshAngleBins(),shapes=freshShapeCounts();if(!isObj(source.angleBins)||!isObj(source.shapeCounts))return null;for(const k of ANGLE_KEYS){if(!int(source.angleBins[k]))return null;angle[k]=source.angleBins[k];}for(const s of SHAPES){if(!int(source.shapeCounts[s]))return null;shapes[s]=source.shapeCounts[s];}const rel=isObj(source.relationships)?source.relationships:{},byPair=counterMap(rel.byPair||{}),byRelation=counterMap(rel.byRelation||{});if(byPair===null||byRelation===null||!int(rel.total||0))return null;if(!int(source.strokeCount)||!finite(source.strokeDistanceCssPx)||!int(source.cornerCount)||!int(source.directionRunCount)||!finite(source.straightDistanceCssPx))return null;const coverage=isObj(source.coverageSnapshot)?source.coverageSnapshot:freshCoverageSnapshot(),sc=isObj(coverage.shapes)?coverage.shapes:{};return{utcOffsetMinutes:Number.isFinite(source.utcOffsetMinutes)?source.utcOffsetMinutes:0,strokeCount:source.strokeCount,strokeDistanceCssPx:source.strokeDistanceCssPx,cornerCount:source.cornerCount,angleBins:angle,directionRunCount:source.directionRunCount,straightDistanceCssPx:source.straightDistanceCssPx,shapeCounts:shapes,relationships:{total:rel.total||0,byPair,byRelation},coverageSnapshot:{direction:normalizeCoverageValue(coverage.direction),angles:normalizeCoverageValue(coverage.angles),shapes:{Triangle:normalizeCoverageValue(sc.Triangle),Square:normalizeCoverageValue(sc.Square),Circle:normalizeCoverageValue(sc.Circle)}},prompts:normalizePrompts(source.prompts),forms:normalizeForms(source.forms)};}
+  function normalizeParsed(parsed){if(!isObj(parsed)||![1,2].includes(parsed.version)||!Number.isFinite(parsed.startedAtMs)||typeof parsed.startedDay!=='string')return{ok:false,error:'Unsupported history-stats format.'};const baseline=normalizeCurrentSnapshot(parsed.baseline);baseline.capturedAtMs=Number.isFinite(parsed.baseline&&parsed.baseline.capturedAtMs)?parsed.baseline.capturedAtMs:parsed.startedAtMs;if(!isObj(parsed.days))return{ok:false,error:'Invalid historical daily buckets.'};const days={};for(const[k,v]of Object.entries(parsed.days)){if(!/^\d{4}-\d{2}-\d{2}$/.test(k))return{ok:false,error:'Invalid history day key.'};const d=normalizeDay(v);if(!d)return{ok:false,error:`Invalid history bucket ${k}.`};days[k]=d;}return{ok:true,migrated:parsed.version===1,stats:{version:STORAGE_VERSION,startedAtMs:parsed.startedAtMs,startedDay:parsed.startedDay,baseline,days}};}
+  function create(storage,options={}){if(!storage||typeof storage.getItem!=='function'||typeof storage.setItem!=='function')throw new Error('HistoryStats requires storage.');const debounce=Number.isFinite(options.debounceMs)&&options.debounceMs>=0?options.debounceMs:DEFAULT_DEBOUNCE_MS,schedule=typeof options.setTimeout==='function'?options.setTimeout:(typeof setTimeout==='function'?setTimeout:null),cancel=typeof options.clearTimeout==='function'?options.clearTimeout:(typeof clearTimeout==='function'?clearTimeout:null),now=typeof options.now==='function'?options.now:()=>Date.now(),onError=typeof options.onError==='function'?options.onError:null;let stats=freshStats(now(),{}),loaded=false,dirty=false,blocked=false,lastError=null,timer=null;
+   function cancelFlush(){if(timer!==null&&cancel)cancel(timer);timer=null;}function snapshot(){return clone(stats);}function writeNow(recover){cancelFlush();if(blocked&&!recover)return false;try{storage.setItem(STORAGE_KEY,JSON.stringify(snapshot()));dirty=false;blocked=false;lastError=null;return true}catch(e){blocked=true;lastError=e;if(onError)onError(e);return false}}
+   function load(currentSnapshot){cancelFlush();dirty=false;blocked=false;lastError=null;let raw;try{raw=storage.getItem(STORAGE_KEY)}catch(e){loaded=true;blocked=true;lastError=e;stats=freshStats(now(),currentSnapshot);return{ok:false,blocked:true,error:e,stats:snapshot()}}if(!raw){stats=freshStats(now(),currentSnapshot);loaded=true;dirty=true;const ok=writeNow(true);return{ok,created:true,blocked:!ok,error:ok?null:lastError,stats:snapshot()}}let p;try{p=JSON.parse(raw)}catch(e){loaded=true;blocked=true;lastError=e;stats=freshStats(now(),currentSnapshot);return{ok:false,blocked:true,error:e,stats:snapshot()}}const n=normalizeParsed(p);if(!n.ok){loaded=true;blocked=true;lastError=new Error(n.error);stats=freshStats(now(),currentSnapshot);return{ok:false,blocked:true,error:lastError,stats:snapshot()}}stats=n.stats;loaded=true;if(n.migrated){dirty=true;writeNow(false);}return{ok:true,created:false,migrated:n.migrated,stats:snapshot()};}
+   function scheduleFlush(){if(!loaded||!dirty||blocked||!schedule)return false;if(timer!==null)return true;timer=schedule(()=>{timer=null;flush()},debounce);return true;}function flush(){cancelFlush();if(!loaded||!dirty)return true;return writeNow(false);}function today(){const t=now(),k=dayKeyFromMs(t);if(!stats.days[k])stats.days[k]=freshDay(t);return stats.days[k];}
+   function recordStroke(e={}){if(!loaded)throw new Error('HistoryStats.load() must run first.');const distance=Number(e.distanceCssPx);if(!Number.isFinite(distance)||distance<=0)return false;const d=today();d.strokeCount++;d.strokeDistanceCssPx+=distance;for(const raw of Array.isArray(e.cornerAnglesDeg)?e.cornerAnglesDeg:[]){const a=Number(raw);if(!Number.isFinite(a)||a<=0||a>180)continue;const k=a<30?'0-30':a<60?'30-60':a<90?'60-90':a<120?'90-120':a<150?'120-150':'150-180';d.angleBins[k]++;d.cornerCount++;}for(const run of Array.isArray(e.directionRuns)?e.directionRuns:[]){const l=Number(run&&run.lengthCssPx);if(Number.isFinite(l)&&l>0){d.directionRunCount++;d.straightDistanceCssPx+=l;}}dirty=true;scheduleFlush();return true;}
+   function recordShape(name){if(!loaded||!SHAPES.includes(name))return false;today().shapeCounts[name]++;dirty=true;scheduleFlush();return true;}function recordRelationship(e={}){if(!loaded||typeof e.pair!=='string'||typeof e.relation!=='string')return false;const d=today();d.relationships.total++;d.relationships.byPair[e.pair]=(d.relationships.byPair[e.pair]||0)+1;d.relationships.byRelation[e.relation]=(d.relationships.byRelation[e.relation]||0)+1;dirty=true;scheduleFlush();return true;}
+   function recordPrompt(e={}){if(!loaded)return false;const d=today(),kind=e.kind;if(kind==='shown')d.prompts.shown++;else if(kind==='completed'){d.prompts.completed++;if(e.mode==='3d'||e.family==='form'||e.family==='formComposition')d.prompts.completed3D++;else d.prompts.completed2D++;d.prompts.visibleMs+=Math.max(0,Number(e.visibleMs)||0);d.prompts.drawingMs+=Math.max(0,Number(e.drawingMs)||0);}else if(kind==='skipped'||kind==='stopped'){d.prompts[kind]++;d.prompts.visibleMs+=Math.max(0,Number(e.visibleMs)||0);d.prompts.drawingMs+=Math.max(0,Number(e.drawingMs)||0);}else return false;dirty=true;scheduleFlush();return true;}
+   function recordForm(form){if(!loaded||!FORMS.includes(form))return false;today().forms[form]++;dirty=true;scheduleFlush();return true;}
+   function updateCoverage(c){if(!loaded||!c||typeof c!=='object')return false;const d=today();d.coverageSnapshot=clone({direction:c.direction||null,angles:c.angles||null,shapes:{Triangle:c.shapes&&c.shapes.Triangle||null,Square:c.shapes&&c.shapes.Square||null,Circle:c.shapes&&c.shapes.Circle||null}});dirty=true;scheduleFlush();return true;}
+   function setBaselineDomain(domain,currentSnapshot){const c=normalizeCurrentSnapshot(currentSnapshot);stats.baseline.capturedAtMs=now();if(domain==='stroke-count')stats.baseline.practice.strokeCount=c.practice.strokeCount;else if(domain==='stroke-distance')stats.baseline.practice.strokeDistanceCssPx=c.practice.strokeDistanceCssPx;else if(domain==='corners')stats.baseline.practice.cornerCount=c.practice.cornerCount;else if(domain==='direction')stats.baseline.direction=clone(c.direction);else if(domain==='prompts')stats.baseline.prompts=clone(c.prompts);else if(domain==='forms')stats.baseline.forms=clone(c.forms);else if(domain&&domain.endsWith('-count')){const n=domain[0].toUpperCase()+domain.slice(1,-6);if(SHAPES.includes(n))stats.baseline.shapeCounts[n]=c.shapeCounts[n];}}
+   function resetDomain(domain,currentSnapshot){if(!loaded)return{ok:false,error:new Error('HistoryStats is not loaded.')};cancelFlush();if(domain==='history'||domain==='all-telemetry')return resetAll(currentSnapshot);for(const d of Object.values(stats.days)){if(domain==='stroke-count')d.strokeCount=0;else if(domain==='stroke-distance')d.strokeDistanceCssPx=0;else if(domain==='corners'){d.cornerCount=0;d.angleBins=freshAngleBins();d.coverageSnapshot.angles=null;}else if(domain==='direction'){d.directionRunCount=0;d.straightDistanceCssPx=0;d.coverageSnapshot.direction=null;}else if(domain==='relationships')d.relationships={total:0,byPair:{},byRelation:{}};else if(domain==='prompts')d.prompts=freshPrompts();else if(domain==='forms')d.forms=freshForms();else if(domain&&domain.endsWith('-count')){const n=domain[0].toUpperCase()+domain.slice(1,-6);if(SHAPES.includes(n))d.shapeCounts[n]=0;}else if(domain&&domain.endsWith('-variation')){const n=domain[0].toUpperCase()+domain.slice(1,-10);if(SHAPES.includes(n))d.coverageSnapshot.shapes[n]=null;}}setBaselineDomain(domain,currentSnapshot);dirty=true;return writeNow(true)?{ok:true}:{ok:false,error:lastError};}
+   function resetAll(currentSnapshot){if(!loaded)return{ok:false,error:new Error('HistoryStats is not loaded.')};cancelFlush();stats=freshStats(now(),currentSnapshot);dirty=true;return writeNow(true)?{ok:true}:{ok:false,error:lastError};}
+   return{load,recordStroke,recordShape,recordRelationship,recordPrompt,recordForm,updateCoverage,resetDomain,resetAll,flush,scheduleFlush,snapshot,state:()=>({loaded,dirty,persistenceBlocked:blocked,lastError,flushScheduled:timer!==null})};
   }
-
-  function freshCoverageSnapshot() {
-    return {
-      direction: null,
-      angles: null,
-      shapes: { Triangle: null, Square: null, Circle: null }
-    };
-  }
-
-  function freshDay(ms) {
-    return {
-      utcOffsetMinutes: -new Date(ms).getTimezoneOffset(),
-      strokeCount: 0,
-      strokeDistanceCssPx: 0,
-      cornerCount: 0,
-      angleBins: freshAngleBins(),
-      directionRunCount: 0,
-      straightDistanceCssPx: 0,
-      shapeCounts: freshShapeCounts(),
-      relationships: { total: 0, byPair: {}, byRelation: {} },
-      coverageSnapshot: freshCoverageSnapshot()
-    };
-  }
-
-  function normalizeCurrentSnapshot(source) {
-    const s = isPlainObject(source) ? source : {};
-    const shapeCounts = freshShapeCounts();
-    for (const shape of SHAPES) {
-      const v = s.shapeCounts && s.shapeCounts[shape];
-      shapeCounts[shape] = intNonNegative(v) ? v : 0;
-    }
-    return {
-      shapeCounts,
-      practice: {
-        strokeCount: intNonNegative(s.practice && s.practice.strokeCount) ? s.practice.strokeCount : 0,
-        strokeDistanceCssPx: finiteNonNegative(s.practice && s.practice.strokeDistanceCssPx) ? s.practice.strokeDistanceCssPx : 0,
-        cornerCount: intNonNegative(s.practice && s.practice.cornerCount) ? s.practice.cornerCount : 0
-      },
-      direction: {
-        runCount: intNonNegative(s.direction && s.direction.runCount) ? s.direction.runCount : 0,
-        straightDistanceCssPx: finiteNonNegative(s.direction && s.direction.straightDistanceCssPx) ? s.direction.straightDistanceCssPx : 0
-      }
-    };
-  }
-
-  function freshStats(nowMs, currentSnapshot) {
-    const now = Number.isFinite(nowMs) ? nowMs : Date.now();
-    return {
-      version: STORAGE_VERSION,
-      startedAtMs: now,
-      startedDay: dayKeyFromMs(now),
-      baseline: Object.assign({ capturedAtMs: now }, normalizeCurrentSnapshot(currentSnapshot)),
-      days: {}
-    };
-  }
-
-  function normalizeCounterMap(source) {
-    if (!isPlainObject(source)) return null;
-    const out = {};
-    for (const [key, value] of Object.entries(source)) {
-      if (!intNonNegative(value)) return null;
-      if (value > 0) out[String(key)] = value;
-    }
-    return out;
-  }
-
-  function normalizeCoverageValue(source) {
-    if (source === null || source === undefined) return null;
-    if (!isPlainObject(source)) return null;
-    const out = {};
-    for (const [key, value] of Object.entries(source)) {
-      if (value === null) out[key] = null;
-      else if (typeof value === 'number' && Number.isFinite(value)) out[key] = value;
-      else if (typeof value === 'string') out[key] = value;
-      else if (isPlainObject(value)) out[key] = clone(value);
-    }
-    return out;
-  }
-
-  function normalizeDay(source) {
-    if (!isPlainObject(source)) return null;
-    const angleBins = freshAngleBins();
-    if (!isPlainObject(source.angleBins)) return null;
-    for (const key of ANGLE_KEYS) {
-      if (!intNonNegative(source.angleBins[key])) return null;
-      angleBins[key] = source.angleBins[key];
-    }
-    const shapeCounts = freshShapeCounts();
-    if (!isPlainObject(source.shapeCounts)) return null;
-    for (const shape of SHAPES) {
-      if (!intNonNegative(source.shapeCounts[shape])) return null;
-      shapeCounts[shape] = source.shapeCounts[shape];
-    }
-    const rel = isPlainObject(source.relationships) ? source.relationships : {};
-    const byPair = normalizeCounterMap(rel.byPair || {}), byRelation = normalizeCounterMap(rel.byRelation || {});
-    if (byPair === null || byRelation === null || !intNonNegative(rel.total || 0)) return null;
-    if (!intNonNegative(source.strokeCount) || !finiteNonNegative(source.strokeDistanceCssPx) ||
-        !intNonNegative(source.cornerCount) || !intNonNegative(source.directionRunCount) ||
-        !finiteNonNegative(source.straightDistanceCssPx)) return null;
-    const coverage = isPlainObject(source.coverageSnapshot) ? source.coverageSnapshot : freshCoverageSnapshot();
-    const shapesCoverage = isPlainObject(coverage.shapes) ? coverage.shapes : {};
-    return {
-      utcOffsetMinutes: Number.isFinite(source.utcOffsetMinutes) ? source.utcOffsetMinutes : 0,
-      strokeCount: source.strokeCount,
-      strokeDistanceCssPx: source.strokeDistanceCssPx,
-      cornerCount: source.cornerCount,
-      angleBins,
-      directionRunCount: source.directionRunCount,
-      straightDistanceCssPx: source.straightDistanceCssPx,
-      shapeCounts,
-      relationships: { total: rel.total || 0, byPair, byRelation },
-      coverageSnapshot: {
-        direction: normalizeCoverageValue(coverage.direction),
-        angles: normalizeCoverageValue(coverage.angles),
-        shapes: {
-          Triangle: normalizeCoverageValue(shapesCoverage.Triangle),
-          Square: normalizeCoverageValue(shapesCoverage.Square),
-          Circle: normalizeCoverageValue(shapesCoverage.Circle)
-        }
-      }
-    };
-  }
-
-  function normalizeParsed(parsed) {
-    if (!isPlainObject(parsed) || parsed.version !== STORAGE_VERSION || !Number.isFinite(parsed.startedAtMs) || typeof parsed.startedDay !== 'string') {
-      return { ok: false, stats: null, error: 'Unsupported history-stats format.' };
-    }
-    const baseline = normalizeCurrentSnapshot(parsed.baseline);
-    baseline.capturedAtMs = Number.isFinite(parsed.baseline && parsed.baseline.capturedAtMs) ? parsed.baseline.capturedAtMs : parsed.startedAtMs;
-    if (!isPlainObject(parsed.days)) return { ok: false, stats: null, error: 'Invalid historical daily buckets.' };
-    const days = {};
-    for (const [key, value] of Object.entries(parsed.days)) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return { ok: false, stats: null, error: 'Invalid history day key.' };
-      const day = normalizeDay(value);
-      if (!day) return { ok: false, stats: null, error: `Invalid history bucket ${key}.` };
-      days[key] = day;
-    }
-    return { ok: true, stats: { version: STORAGE_VERSION, startedAtMs: parsed.startedAtMs, startedDay: parsed.startedDay, baseline, days }, error: null };
-  }
-
-  function create(storage, options = {}) {
-    if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') throw new Error('HistoryStats requires storage.');
-    const debounceMs = Number.isFinite(options.debounceMs) && options.debounceMs >= 0 ? options.debounceMs : DEFAULT_DEBOUNCE_MS;
-    const schedule = typeof options.setTimeout === 'function' ? options.setTimeout : (typeof setTimeout === 'function' ? setTimeout : null);
-    const cancel = typeof options.clearTimeout === 'function' ? options.clearTimeout : (typeof clearTimeout === 'function' ? clearTimeout : null);
-    const nowFn = typeof options.now === 'function' ? options.now : () => Date.now();
-    const onError = typeof options.onError === 'function' ? options.onError : null;
-
-    let stats = freshStats(nowFn(), {});
-    let loaded = false, dirty = false, persistenceBlocked = false, lastError = null, writeTimer = null;
-
-    function cancelScheduledFlush() { if (writeTimer !== null && cancel) cancel(writeTimer); writeTimer = null; }
-    function snapshot() { return clone(stats); }
-    function writeNow(allowRecover) {
-      cancelScheduledFlush();
-      if (persistenceBlocked && !allowRecover) return false;
-      try {
-        storage.setItem(STORAGE_KEY, JSON.stringify(snapshot()));
-        dirty = false; persistenceBlocked = false; lastError = null; return true;
-      } catch (error) {
-        persistenceBlocked = true; lastError = error; if (onError) onError(error); return false;
-      }
-    }
-
-    function load(currentSnapshot) {
-      cancelScheduledFlush(); dirty = false; persistenceBlocked = false; lastError = null;
-      let raw;
-      try { raw = storage.getItem(STORAGE_KEY); }
-      catch (error) {
-        loaded = true; persistenceBlocked = true; lastError = error; stats = freshStats(nowFn(), currentSnapshot);
-        return { ok: false, created: false, blocked: true, stats: snapshot(), error };
-      }
-      if (typeof raw !== 'string' || raw.length === 0) {
-        stats = freshStats(nowFn(), currentSnapshot); loaded = true; dirty = true;
-        const ok = writeNow(true);
-        return { ok, created: true, blocked: !ok, stats: snapshot(), error: ok ? null : lastError };
-      }
-      let parsed;
-      try { parsed = JSON.parse(raw); }
-      catch (error) {
-        loaded = true; persistenceBlocked = true; lastError = error; stats = freshStats(nowFn(), currentSnapshot);
-        return { ok: false, created: false, blocked: true, stats: snapshot(), error };
-      }
-      const normalized = normalizeParsed(parsed);
-      if (!normalized.ok) {
-        loaded = true; persistenceBlocked = true; lastError = new Error(normalized.error); stats = freshStats(nowFn(), currentSnapshot);
-        return { ok: false, created: false, blocked: true, stats: snapshot(), error: lastError };
-      }
-      stats = normalized.stats; loaded = true;
-      return { ok: true, created: false, blocked: false, stats: snapshot(), error: null };
-    }
-
-    function scheduleFlush() {
-      if (!loaded || !dirty || persistenceBlocked || !schedule) return false;
-      if (writeTimer !== null) return true;
-      writeTimer = schedule(() => { writeTimer = null; flush(); }, debounceMs); return true;
-    }
-    function flush() { cancelScheduledFlush(); if (!loaded || !dirty) return true; return writeNow(false); }
-
-    function today() {
-      const now = nowFn();
-      const key = dayKeyFromMs(now);
-      if (!stats.days[key]) stats.days[key] = freshDay(now);
-      return stats.days[key];
-    }
-
-    function recordStroke(event = {}) {
-      if (!loaded) throw new Error('HistoryStats.load() must run first.');
-      const distance = Number(event.distanceCssPx);
-      if (!Number.isFinite(distance) || distance <= 0) return false;
-      const day = today();
-      day.strokeCount += 1;
-      day.strokeDistanceCssPx += distance;
-      const angles = Array.isArray(event.cornerAnglesDeg) ? event.cornerAnglesDeg : [];
-      for (const raw of angles) {
-        const a = Number(raw); if (!Number.isFinite(a) || a <= 0 || a > 180) continue;
-        const key = a < 30 ? '0-30' : a < 60 ? '30-60' : a < 90 ? '60-90' : a < 120 ? '90-120' : a < 150 ? '120-150' : '150-180';
-        day.angleBins[key] += 1; day.cornerCount += 1;
-      }
-      const runs = Array.isArray(event.directionRuns) ? event.directionRuns : [];
-      for (const run of runs) {
-        const len = Number(run && run.lengthCssPx); if (!Number.isFinite(len) || len <= 0) continue;
-        day.directionRunCount += 1; day.straightDistanceCssPx += len;
-      }
-      dirty = true; scheduleFlush(); return true;
-    }
-
-    function recordShape(shapeName) {
-      if (!loaded || !SHAPES.includes(shapeName)) return false;
-      today().shapeCounts[shapeName] += 1; dirty = true; scheduleFlush(); return true;
-    }
-
-    function recordRelationship(event = {}) {
-      if (!loaded || typeof event.pair !== 'string' || typeof event.relation !== 'string') return false;
-      const day = today();
-      day.relationships.total += 1;
-      day.relationships.byPair[event.pair] = (day.relationships.byPair[event.pair] || 0) + 1;
-      day.relationships.byRelation[event.relation] = (day.relationships.byRelation[event.relation] || 0) + 1;
-      dirty = true; scheduleFlush(); return true;
-    }
-
-    function updateCoverage(coverage) {
-      if (!loaded || !coverage || typeof coverage !== 'object') return false;
-      const day = today();
-      day.coverageSnapshot = clone({
-        direction: coverage.direction || null,
-        angles: coverage.angles || null,
-        shapes: {
-          Triangle: coverage.shapes && coverage.shapes.Triangle || null,
-          Square: coverage.shapes && coverage.shapes.Square || null,
-          Circle: coverage.shapes && coverage.shapes.Circle || null
-        }
-      });
-      dirty = true; scheduleFlush(); return true;
-    }
-
-    function setBaselineDomain(domain, currentSnapshot) {
-      const current = normalizeCurrentSnapshot(currentSnapshot);
-      stats.baseline.capturedAtMs = nowFn();
-      if (domain === 'stroke-count') stats.baseline.practice.strokeCount = current.practice.strokeCount;
-      else if (domain === 'stroke-distance') stats.baseline.practice.strokeDistanceCssPx = current.practice.strokeDistanceCssPx;
-      else if (domain === 'corners') stats.baseline.practice.cornerCount = current.practice.cornerCount;
-      else if (domain === 'direction') stats.baseline.direction = clone(current.direction);
-      else if (domain && domain.endsWith('-count')) {
-        const name = domain[0].toUpperCase() + domain.slice(1, -6);
-        if (SHAPES.includes(name)) stats.baseline.shapeCounts[name] = current.shapeCounts[name];
-      }
-    }
-
-    function resetDomain(domain, currentSnapshot) {
-      if (!loaded) return { ok: false, error: new Error('HistoryStats is not loaded.') };
-      cancelScheduledFlush();
-      if (domain === 'history' || domain === 'all-telemetry') return resetAll(currentSnapshot);
-      for (const day of Object.values(stats.days)) {
-        if (domain === 'stroke-count') day.strokeCount = 0;
-        else if (domain === 'stroke-distance') day.strokeDistanceCssPx = 0;
-        else if (domain === 'corners') { day.cornerCount = 0; day.angleBins = freshAngleBins(); day.coverageSnapshot.angles = null; }
-        else if (domain === 'direction') { day.directionRunCount = 0; day.straightDistanceCssPx = 0; day.coverageSnapshot.direction = null; }
-        else if (domain === 'relationships') day.relationships = { total: 0, byPair: {}, byRelation: {} };
-        else if (domain.endsWith('-count')) {
-          const name = domain[0].toUpperCase() + domain.slice(1, -6);
-          if (SHAPES.includes(name)) day.shapeCounts[name] = 0;
-        } else if (domain.endsWith('-variation')) {
-          const name = domain[0].toUpperCase() + domain.slice(1, -10);
-          if (SHAPES.includes(name)) day.coverageSnapshot.shapes[name] = null;
-        }
-      }
-      setBaselineDomain(domain, currentSnapshot);
-      dirty = true;
-      return writeNow(true) ? { ok: true } : { ok: false, error: lastError };
-    }
-
-    function resetAll(currentSnapshot) {
-      if (!loaded) return { ok: false, error: new Error('HistoryStats is not loaded.') };
-      cancelScheduledFlush(); stats = freshStats(nowFn(), currentSnapshot); dirty = true;
-      return writeNow(true) ? { ok: true } : { ok: false, error: lastError };
-    }
-
-    function state() { return { loaded, dirty, persistenceBlocked, lastError, flushScheduled: writeTimer !== null }; }
-    return { load, recordStroke, recordShape, recordRelationship, updateCoverage, resetDomain, resetAll, flush, scheduleFlush, snapshot, state };
-  }
-
-  return { STORAGE_KEY, STORAGE_VERSION, DEFAULT_DEBOUNCE_MS, SHAPES, ANGLE_KEYS, dayKeyFromMs, freshDay, freshStats, normalizeParsed, create };
+ return{STORAGE_KEY,STORAGE_VERSION,DEFAULT_DEBOUNCE_MS,SHAPES,FORMS,ANGLE_KEYS,dayKeyFromMs,freshDay,freshStats,normalizeParsed,create};
 });

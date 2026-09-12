@@ -45,7 +45,43 @@
     Local storage full. Session will not auto-save. Use the Download button to export your work.
   </div>
 
+  <div id="prompt-station" class="prompt-station">
+    <aside id="prompt-card" class="prompt-card ui-element" hidden aria-live="polite" aria-label="Prompt Randomizer">
+      <div class="prompt-card-header">
+        <div>
+          <div class="prompt-eyebrow">Prompt Randomizer</div>
+          <div id="prompt-title" class="prompt-title">What should I draw?</div>
+        </div>
+        <button id="prompt-close" class="variation-close" type="button" aria-label="Close Prompt Randomizer">×</button>
+      </div>
+      <div id="prompt-idle" class="prompt-idle">
+        <div id="prompt-mode-selector" class="prompt-mode-selector" role="group" aria-label="Prompt mode">
+          <button id="prompt-mode-2d" class="prompt-mode-button" type="button" data-mode="2d" aria-pressed="false">2D</button>
+          <button id="prompt-mode-mixed" class="prompt-mode-button" type="button" data-mode="mixed" aria-pressed="true">Mixed</button>
+          <button id="prompt-mode-3d" class="prompt-mode-button" type="button" data-mode="3d" aria-pressed="false">3D</button>
+        </div>
+        <div id="prompt-profile-selector" class="prompt-mode-selector prompt-profile-selector" role="group" aria-label="Prompt breadth">
+          <button id="prompt-profile-simple" class="prompt-mode-button" type="button" data-profile="simple" aria-pressed="false">Simple</button>
+          <button id="prompt-profile-varied" class="prompt-mode-button" type="button" data-profile="varied" aria-pressed="true">Varied</button>
+          <button id="prompt-profile-full" class="prompt-mode-button" type="button" data-profile="full" aria-pressed="false">Full</button>
+        </div>
+        <button id="prompt-randomize" class="prompt-primary-button" type="button">Randomize</button>
+      </div>
+      <div id="prompt-active" class="prompt-active" hidden>
+        <div id="prompt-reference" class="prompt-reference"></div>
+        <div id="prompt-instruction" class="prompt-instruction"></div>
+        <div id="prompt-approximation" class="prompt-approximation">Approximation: —</div>
+        <div class="prompt-actions">
+          <button id="prompt-skip" class="prompt-secondary-button" type="button">Skip</button>
+          <button id="prompt-stop" class="prompt-secondary-button" type="button">Stop</button>
+        </div>
+      </div>
+      <div id="prompt-complete" class="prompt-complete" hidden><span>Recognized</span><button id="prompt-stop-ack" class="prompt-secondary-button" type="button">Stop</button></div>
+    </aside>
+  </div>
+
   <div id="stats-cluster" class="stats-cluster">
+
     <aside id="stats-drawer" class="stats-drawer ui-element" hidden aria-live="polite" aria-label="Practice statistics">
       <div class="stats-drawer-header">
         <div>
@@ -60,6 +96,7 @@
 
     <div id="shape-hud" class="shape-hud ui-element" aria-label="Lifetime practice statistics">
       <div class="hud-utility-strip" aria-label="Statistics utilities">
+        <button id="utility-randomizer" class="hud-utility-button" type="button" aria-label="Open Prompt Randomizer" aria-pressed="false" title="Prompt Randomizer">⚄</button>
         <button id="utility-relationships" class="hud-utility-button" type="button" aria-label="Show shape relationships" aria-pressed="false" title="Relationships">R</button>
         <button id="utility-history" class="hud-utility-button" type="button" aria-label="Show historical statistics" aria-pressed="false" title="History">H</button>
         <button id="utility-settings" class="hud-utility-button" type="button" aria-label="Open telemetry settings" aria-pressed="false" title="Settings">⚙</button>
@@ -90,6 +127,15 @@
   <script src="js/history-stats.js"></script>
   <script src="js/shape-relationship-analysis.js"></script>
   <script src="js/shape-relationship-stats.js"></script>
+  <script src="js/prompt-session.js"></script>
+  <script src="js/prompt-stats.js"></script>
+  <script src="js/form-practice-stats.js"></script>
+  <script src="js/form-reference.js"></script>
+  <script src="js/prompt-generator.js"></script>
+  <script src="js/prompt-matcher.js"></script>
+  <script src="js/form-detector.js"></script>
+  <script src="js/form-attempt-matcher.js"></script>
+  <script src="js/prompt-similarity.js"></script>
   <script src="js/main.js"></script>
 </body>
 

@@ -915,7 +915,8 @@
       sourceScaleSummary: summarizeSourceScales(subset, opts && opts.scale)
     });
 
-    const whole = classifyShape(toCloud(cluster), recognizer, false, scopedOpts(cluster));
+    const wholeRaw = classifyShape(toCloud(cluster), recognizer, false, scopedOpts(cluster));
+    const whole = wholeRaw && wholeRaw.name ? Object.assign({}, wholeRaw, { sourceStrokeIds: cluster.map(s => s.id).filter(Number.isFinite) }) : wholeRaw;
 
     // Each stroke that independently forms a valid closed shape.
     const solo = [];
@@ -923,7 +924,7 @@
       for (const stroke of cluster) {
         const subset = [stroke];
         const r = classifyShape(toCloud(subset), recognizer, false, scopedOpts(subset));
-        if (r && r.name) solo.push(r);
+        if (r && r.name) solo.push(Object.assign({}, r, { sourceStrokeIds: [stroke.id].filter(Number.isFinite) }));
       }
     }
 
@@ -947,7 +948,7 @@
     const results = [];
     for (const cluster of clusters) {
       for (const r of classifyClusterEnsemble(cluster, o.recognizer, o)) {
-        results.push({ name: r.name, score: r.score, variation: r.variation || null, relationship: r.relationship || null });
+        results.push({ name: r.name, score: r.score, variation: r.variation || null, relationship: r.relationship || null, sourceStrokeIds: Array.isArray(r.sourceStrokeIds) ? r.sourceStrokeIds.slice() : [] });
       }
     }
     return results;
