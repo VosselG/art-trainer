@@ -575,7 +575,7 @@ function buildCoverageSnapshot() {
 
 // --- Phase 9.1 Prompt Randomizer -----------------------------------------------
 
-const recentPromptSignatures = [];
+const recentPromptDescriptors = [];
 let promptCardOpen = false;
 
 function promptTelemetryContext() {
@@ -592,43 +592,24 @@ function promptTelemetryContext() {
   };
 }
 
-function promptSignature(target) {
-  if (!target) return '';
-  const profile = target.profile || promptSession.state().profile || 'varied';
-  if (target.family === 'relationship') return `${profile}|relationship|${target.match?.relation}|${target.match?.aType}|${target.match?.bType}`;
-  if (target.family === 'composition2d') {
-    const types = (target.items || []).map(i => i.targetType).join('+');
-    const rel = (target.constraints || []).filter(c => c.type === 'relation').map(c => c.relation).join('+') || 'layout';
-    return `${profile}|composition2d|${types}|${rel}|n${target.items?.length || 0}`;
-  }
-  if (target.family === 'formComposition') return `${profile}|formComposition|${(target.items || []).map(i => i.form).join('+')}|${target.layout?.name || 'layout'}`;
-  if (target.family === 'primitive') {
-    const m = target.match || {}, size = Number(m.sizeCssPx) || 0, sizeBin = size < 65 ? 's' : size < 95 ? 'm' : 'l';
-    const prop = Number(m.aspectRatio || m.triangleSideRatio || 1), propBin = prop < 1.25 ? 'regular' : prop < 1.8 ? 'mid' : 'long';
-    const rot = m.rotation && m.rotation.defined ? Math.floor(Number(m.rotation.degrees || 0) / 30) : 'round';
-    return `${profile}|primitive|${target.targetType}|${sizeBin}|${propBin}|r${rot}`;
-  }
-  if (target.family === 'form') {
-    const t = target.match?.template || {}, axis = Number.isFinite(t.axisDeg) ? t.axisDeg : Number.isFinite(t.extrusionAxisDeg) ? t.extrusionAxisDeg : 0;
-    return `${profile}|form|${target.targetType}|a${Math.floor(axis / 30)}`;
-  }
-  return `${profile}|${target.family}|${target.targetType}`;
+function rememberPromptDescriptor(target) {
+  const descriptor = window.PromptDiversity && typeof window.PromptDiversity.describe === 'function'
+    ? window.PromptDiversity.describe(target)
+    : null;
+  if (!descriptor) return;
+  recentPromptDescriptors.push(descriptor);
+  while (recentPromptDescriptors.length > 16) recentPromptDescriptors.shift();
 }
 
 function generatePromptForCurrentMode() {
   const state = promptSession.state(), mode = state.mode, profile = state.profile;
-  let target = null;
-  for (let attempt = 0; attempt < 14; attempt++) {
-    const candidate = PromptGenerator.generate({ mode, profile, telemetry: promptTelemetryContext() });
-    const sig = promptSignature(candidate);
-    if (attempt >= 11 || !recentPromptSignatures.includes(sig)) { target = candidate; break; }
-  }
-  return target || PromptGenerator.generate({ mode, profile, telemetry: promptTelemetryContext() });
-}
-
-function rememberPromptSignature(target) {
-  recentPromptSignatures.push(promptSignature(target));
-  while (recentPromptSignatures.length > 8) recentPromptSignatures.shift();
+  return PromptGenerator.generate({
+    mode,
+    profile,
+    telemetry: promptTelemetryContext(),
+    recentDescriptors: recentPromptDescriptors,
+    batchSize: 8
+  });
 }
 
 function setPromptCardOpen(open) {
@@ -747,7 +728,7 @@ function clearPromptCandidateEvidence() {
 function logPromptShown(target) {
   promptStats.shown(target);
   historyStats.recordPrompt({ kind:'shown', mode:target.mode, family:target.family });
-  rememberPromptSignature(target);
+  rememberPromptDescriptor(target);
 }
 
 function activateGeneratedPrompt(replaceExisting) {
@@ -2778,7 +2759,7 @@ function finishStroke(clientX, clientY) {
     if (promptBeforeStroke.state === 'active' && promptBeforeStroke.active) {
       for (const run of directionAnalysis.runs || []) promptDirectionCandidates.push({ ...run });
       if (promptDirectionCandidates.length > 32) promptDirectionCandidates.splice(0, promptDirectionCandidates.length - 32);
-      for (const angleDeg of cornerAnalysis.anglesDeg || []) promptCornerCandidates.push({ angleDeg });
+      for (const corner of cornerAnalysis.corners || []) promptCornerCandidates.push({ angleDeg: Number(corner.angleDeg), legRatio: Number(corner.legRatio), leftLegCssPx: Number(corner.leftLegCssPx), rightLegCssPx: Number(corner.rightLegCssPx), overallScaleCssPx: Number(corner.overallScaleCssPx) });
       if (promptCornerCandidates.length > 32) promptCornerCandidates.splice(0, promptCornerCandidates.length - 32);
       const livePrompt = promptSession.snapshot();
       const target = livePrompt.active && livePrompt.active.target;

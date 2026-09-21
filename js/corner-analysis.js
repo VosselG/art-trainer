@@ -504,12 +504,18 @@
       const cross = incomingX * outgoingY - incomingY * outgoingX;
       const turnSign = cross > 1e-9 ? 1 : cross < -1e-9 ? -1 : 0;
 
+      const overallScaleCssPx = leftLen + rightLen;
+      const legRatio = rightLen > 1e-9 ? leftLen / rightLen : null;
       candidates.push({
         rawIndex: currIndex,
         angleDeg,
         bucket: bucketAngle(angleDeg),
         turnMagnitudeDeg: 180 - angleDeg,
-        turnSign
+        turnSign,
+        leftLegCssPx: leftLen,
+        rightLegCssPx: rightLen,
+        legRatio,
+        overallScaleCssPx
       });
     }
 
