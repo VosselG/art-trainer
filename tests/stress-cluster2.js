@@ -49,8 +49,8 @@ t('square + hatching nearby',(()=>{const a=[S(rectVerts(300,400,150,150),0)];
 t('pure scribble session',(()=>{const a=[];
   for(let i=0;i<5;i++)a.push(mkStroke(samplePath([{x:200+i*30,y:300},{x:400+i*30,y:500}],{step:4,jitter:1}),i*300,200));
   return a;})(),[]);
-t('slow square: each side >700ms apart, flushed alone',(()=>{const v=rectVerts(400,400,200,200);
-  return [mkStroke(samplePath([v[0],v[1]],{step:4,jitter:1}),0,200)];})(),[]);
+t('slow square: each side >700ms apart stays whole',(()=>{const v=rectVerts(400,400,200,200);
+  return [0,1,2,3].map(i=>mkStroke(samplePath([v[i],v[i+1]],{step:4,jitter:1}),i*800,i*800+200));})(),['Square']);
 
 console.log(`\n${pass}/${total} passed`);
 process.exit(pass===total?0:1);

@@ -6,10 +6,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Infinite Canvas</title>
   <link rel="stylesheet" href="css/style.css">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 </head>
 
 <body>
+  <div id="canvas-background" aria-hidden="true"></div>
+  <div id="trace-reference-layer" aria-hidden="true" hidden></div>
   <canvas id="infinite-canvas"></canvas>
   <div id="canvas-input-surface" aria-hidden="true"></div>
   <div id="custom-cursor" class="custom-cursor">
@@ -35,14 +36,14 @@
   <div class="toolbar ui-element">
     <div class="tool-group">
       <div class="slider-wrapper">
-        <input type="range" id="brush-size" min="1" max="100" value="5">
+        <input type="range" id="brush-size" min="1" max="100" value="1">
       </div>
-      <div class="size-display" id="size-display">5px</div>
+      <div class="size-display" id="size-display">1px</div>
     </div>
   </div>
 
   <div id="storage-warning" class="storage-warning" style="display: none;">
-    Local storage full. Session will not auto-save. Use the Download button to export your work.
+    Browser storage is full. Drawing autosave is paused. Use Settings → Export backup to save practice data.
   </div>
 
   <div id="prompt-station" class="prompt-station">
@@ -55,6 +56,12 @@
         <button id="prompt-close" class="variation-close" type="button" aria-label="Close Prompt Randomizer">×</button>
       </div>
       <div id="prompt-idle" class="prompt-idle">
+        <div id="prompt-category-selector" class="prompt-mode-selector prompt-category-selector" role="group" aria-label="Practice category">
+          <button id="prompt-category-line" class="prompt-mode-button" type="button" data-category="line" aria-pressed="false">Line</button>
+          <button id="prompt-category-shape" class="prompt-mode-button" type="button" data-category="shape" aria-pressed="false">Shape</button>
+          <button id="prompt-category-angle" class="prompt-mode-button" type="button" data-category="angle" aria-pressed="false">Angle</button>
+          <button id="prompt-category-mixed" class="prompt-mode-button" type="button" data-category="mixed" aria-pressed="true">Mixed</button>
+        </div>
         <div id="prompt-mode-selector" class="prompt-mode-selector" role="group" aria-label="Prompt mode">
           <button id="prompt-mode-2d" class="prompt-mode-button" type="button" data-mode="2d" aria-pressed="false">2D</button>
           <button id="prompt-mode-mixed" class="prompt-mode-button" type="button" data-mode="mixed" aria-pressed="true">Mixed</button>
@@ -65,18 +72,30 @@
           <button id="prompt-profile-varied" class="prompt-mode-button" type="button" data-profile="varied" aria-pressed="true">Varied</button>
           <button id="prompt-profile-full" class="prompt-mode-button" type="button" data-profile="full" aria-pressed="false">Full</button>
         </div>
-        <button id="prompt-randomize" class="prompt-primary-button" type="button">Randomize</button>
+        <button id="prompt-randomize" class="prompt-primary-button" type="button">Start practice</button>
       </div>
       <div id="prompt-active" class="prompt-active" hidden>
         <div id="prompt-reference" class="prompt-reference"></div>
         <div id="prompt-instruction" class="prompt-instruction"></div>
         <div id="prompt-approximation" class="prompt-approximation">Approximation: —</div>
+        <div id="prompt-why" class="prompt-why"></div>
+        <button id="prompt-trace-toggle" class="prompt-secondary-button prompt-trace-toggle" type="button" aria-pressed="false" aria-label="Trace prompt. The guide stays fixed on screen while the canvas moves">Trace prompt</button>
+        <details id="prompt-trace-controls" class="prompt-trace-controls">
+          <summary>Trace controls</summary>
+          <label for="trace-opacity">Opacity <span id="trace-opacity-value">25%</span></label>
+          <input id="trace-opacity" type="range" min="0" max="1" step="0.01" value="0.25">
+          <label for="trace-width">Reference width <span id="trace-width-value">320 px</span></label>
+          <input id="trace-width" type="range" min="64" max="2400" step="1" value="320">
+          <div id="trace-actual-width" class="trace-actual-width"></div>
+        </details>
         <div class="prompt-actions">
+          <button id="prompt-try-again" class="prompt-secondary-button" type="button">Try again</button>
           <button id="prompt-skip" class="prompt-secondary-button" type="button">Skip</button>
           <button id="prompt-stop" class="prompt-secondary-button" type="button">Stop</button>
         </div>
       </div>
       <div id="prompt-complete" class="prompt-complete" hidden><span>Recognized</span><button id="prompt-stop-ack" class="prompt-secondary-button" type="button">Stop</button></div>
+      <div id="prompt-terminal-notice" class="prompt-terminal-notice" hidden></div>
     </aside>
   </div>
 
@@ -111,7 +130,14 @@
   </div>
 
   <script src="lib/pdollar.js"></script>
+  <script src="js/storage-adapter.js"></script>
+  <script src="js/practice-preferences.js"></script>
+  <script src="js/adaptive-practice-stats.js"></script>
+  <script src="js/adaptive-selector.js"></script>
+  <script src="js/prompt-geometry.js"></script>
+  <script src="js/attempt-evaluator.js"></script>
   <script src="js/shape-classifier.js"></script>
+  <script src="js/recognition-core.js"></script>
   <script src="js/stroke-optimizer.js"></script>
   <script src="js/stroke-store.js"></script>
   <script src="js/stroke-persistence.js"></script>
@@ -137,6 +163,10 @@
   <script src="js/form-detector.js"></script>
   <script src="js/form-attempt-matcher.js"></script>
   <script src="js/prompt-similarity.js"></script>
+  <script src="js/telemetry-codecs.js"></script>
+  <script src="js/data-backup.js"></script>
+  <script src="js/data-transaction.js"></script>
+  <script src="js/trace-reference.js"></script>
   <script src="js/main.js"></script>
 </body>
 

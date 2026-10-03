@@ -1,0 +1,599 @@
+{
+  "version": 3,
+  "corpusSamples": 12800,
+  "corpora": [
+    {
+      "name": "recognition-holdout-corpus.json",
+      "samples": 4100,
+      "sha256": "b0fd3e6ef00459ff234bf7f8f2022147966c16fd66d29278cfef77d495e4bc9d",
+      "qualificationRole": "frozen regression corpus",
+      "classifierSha256": null,
+      "generatorSha256": null,
+      "generationOrder": null
+    },
+    {
+      "name": "recognition-independent-corpus.json",
+      "samples": 3700,
+      "sha256": "6fb6d1058197b501c2c1abe4cba33151a184ffb0deb83cd38f9043b6ea219963",
+      "qualificationRole": "regression/validation corpus; prior independent set inspected during the repair, no longer qualification evidence",
+      "classifierSha256": null,
+      "generatorSha256": null,
+      "generationOrder": null
+    },
+    {
+      "name": "recognition-qualification-corpus.json",
+      "samples": 5000,
+      "sha256": "2a57b445abe1b3ed0d5b932b6c8a9b1662d0cc38b1d3353336a91e556cfc4246",
+      "qualificationRole": "first independent qualification run after the path-measurement and rectangle-fit repair; coordinates frozen before first scoring",
+      "classifierSha256": "dec63a56b9c04eba4597c9e8ded1a2048bd61ac8660d7eae8ffccab6729f1e8a",
+      "generatorSha256": "2e9a0de799b1bd570b021f33dd56956dcbadc942c9c69a821287ac5feedc9009",
+      "generationOrder": [
+        "250 each: Circle, Square, Rectangle, Triangle; 0 px jitter; sizes 82–118 px; rotation 0–360 degrees; sample spacing 2.5–6 px",
+        "500 each: Circle, Square, Rectangle, Triangle; 3 px jitter; sizes 82–118 px; rotation 0–360 degrees; sample spacing 2.5–6 px",
+        "300 each: Circle, Square, Rectangle; 1 px jitter; sizes 20/30/40 px evenly cycled; rotation 0–360 degrees; sample spacing 2.5–4 px",
+        "200 each: Line and Corner negatives; rotated; 1 px jitter; sample spacing 2.5–6 px",
+        "200 Sketch negatives, three sub-strokes each; 2 px jitter; variable sample spacing 2.5–6.5 px",
+        "500 irregular radial Blob negatives; 1 px jitter; 8–11 vertices; sample spacing 2.5–6 px"
+      ]
+    }
+  ],
+  "rows": [
+    {
+      "condition": "clean",
+      "family": "Circle",
+      "expected": "Circle",
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 200,
+      "correct": 200,
+      "falsePositive": 0,
+      "labels": {
+        "Circle": 200
+      }
+    },
+    {
+      "condition": "clean",
+      "family": "Square",
+      "expected": "Square",
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 400,
+      "correct": 400,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 400
+      }
+    },
+    {
+      "condition": "clean",
+      "family": "Triangle",
+      "expected": "Triangle",
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 200,
+      "correct": 200,
+      "falsePositive": 0,
+      "labels": {
+        "Triangle": 200
+      }
+    },
+    {
+      "condition": "independent-clean",
+      "family": "Circle",
+      "expected": "Circle",
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 200,
+      "correct": 200,
+      "falsePositive": 0,
+      "labels": {
+        "Circle": 200
+      }
+    },
+    {
+      "condition": "independent-clean",
+      "family": "Rectangle",
+      "expected": "Square",
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 200,
+      "correct": 200,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 200
+      }
+    },
+    {
+      "condition": "independent-clean",
+      "family": "Square",
+      "expected": "Square",
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 200,
+      "correct": 200,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 200
+      }
+    },
+    {
+      "condition": "independent-clean",
+      "family": "Triangle",
+      "expected": "Triangle",
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 200,
+      "correct": 200,
+      "falsePositive": 0,
+      "labels": {
+        "Triangle": 200
+      }
+    },
+    {
+      "condition": "independent-jitter3",
+      "family": "Circle",
+      "expected": "Circle",
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 300,
+      "correct": 300,
+      "falsePositive": 0,
+      "labels": {
+        "Circle": 300
+      }
+    },
+    {
+      "condition": "independent-jitter3",
+      "family": "Rectangle",
+      "expected": "Square",
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 300,
+      "correct": 300,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 300
+      }
+    },
+    {
+      "condition": "independent-jitter3",
+      "family": "Square",
+      "expected": "Square",
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 300,
+      "correct": 300,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 300
+      }
+    },
+    {
+      "condition": "independent-jitter3",
+      "family": "Triangle",
+      "expected": "Triangle",
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 300,
+      "correct": 299,
+      "falsePositive": 0,
+      "labels": {
+        "Triangle": 299,
+        "none": 1
+      }
+    },
+    {
+      "condition": "independent-negative-blob",
+      "family": "Blob",
+      "expected": null,
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 500,
+      "correct": 0,
+      "falsePositive": 9,
+      "labels": {
+        "none": 491,
+        "Triangle": 2,
+        "Circle": 6,
+        "Square": 1
+      }
+    },
+    {
+      "condition": "independent-negative-corner",
+      "family": "Corner",
+      "expected": null,
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 200,
+      "correct": 0,
+      "falsePositive": 0,
+      "labels": {
+        "none": 200
+      }
+    },
+    {
+      "condition": "independent-negative-line",
+      "family": "Line",
+      "expected": null,
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 200,
+      "correct": 0,
+      "falsePositive": 0,
+      "labels": {
+        "none": 200
+      }
+    },
+    {
+      "condition": "independent-negative-sketch",
+      "family": "Sketch",
+      "expected": null,
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 200,
+      "correct": 0,
+      "falsePositive": 0,
+      "labels": {
+        "none": 200
+      }
+    },
+    {
+      "condition": "independent-small-jitter1",
+      "family": "Circle",
+      "expected": "Circle",
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 200,
+      "correct": 199,
+      "falsePositive": 0,
+      "labels": {
+        "Circle": 199,
+        "none": 1
+      }
+    },
+    {
+      "condition": "independent-small-jitter1",
+      "family": "Rectangle",
+      "expected": "Square",
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 200,
+      "correct": 198,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 198,
+        "none": 2
+      }
+    },
+    {
+      "condition": "independent-small-jitter1",
+      "family": "Square",
+      "expected": "Square",
+      "corpus": "recognition-independent-corpus.json",
+      "samples": 200,
+      "correct": 199,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 199,
+        "none": 1
+      }
+    },
+    {
+      "condition": "jitter1",
+      "family": "Circle",
+      "expected": "Circle",
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 200,
+      "correct": 200,
+      "falsePositive": 0,
+      "labels": {
+        "Circle": 200
+      }
+    },
+    {
+      "condition": "jitter1",
+      "family": "Square",
+      "expected": "Square",
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 400,
+      "correct": 400,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 400
+      }
+    },
+    {
+      "condition": "jitter1",
+      "family": "Triangle",
+      "expected": "Triangle",
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 200,
+      "correct": 200,
+      "falsePositive": 0,
+      "labels": {
+        "Triangle": 200
+      }
+    },
+    {
+      "condition": "jitter3",
+      "family": "Circle",
+      "expected": "Circle",
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 200,
+      "correct": 200,
+      "falsePositive": 0,
+      "labels": {
+        "Circle": 200
+      }
+    },
+    {
+      "condition": "jitter3",
+      "family": "Square",
+      "expected": "Square",
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 400,
+      "correct": 400,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 400
+      }
+    },
+    {
+      "condition": "jitter3",
+      "family": "Triangle",
+      "expected": "Triangle",
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 200,
+      "correct": 199,
+      "falsePositive": 0,
+      "labels": {
+        "Triangle": 199,
+        "none": 1
+      }
+    },
+    {
+      "condition": "negative-blob",
+      "family": "negative",
+      "expected": null,
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 500,
+      "correct": 0,
+      "falsePositive": 5,
+      "labels": {
+        "none": 495,
+        "Circle": 4,
+        "Triangle": 1
+      }
+    },
+    {
+      "condition": "negative-corner",
+      "family": "negative",
+      "expected": null,
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 200,
+      "correct": 0,
+      "falsePositive": 0,
+      "labels": {
+        "none": 200
+      }
+    },
+    {
+      "condition": "negative-line",
+      "family": "negative",
+      "expected": null,
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 200,
+      "correct": 0,
+      "falsePositive": 0,
+      "labels": {
+        "none": 200
+      }
+    },
+    {
+      "condition": "negative-sketch",
+      "family": "negative",
+      "expected": null,
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 200,
+      "correct": 0,
+      "falsePositive": 0,
+      "labels": {
+        "none": 200
+      }
+    },
+    {
+      "condition": "qualification-clean",
+      "family": "Circle",
+      "expected": "Circle",
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 250,
+      "correct": 250,
+      "falsePositive": 0,
+      "labels": {
+        "Circle": 250
+      }
+    },
+    {
+      "condition": "qualification-clean",
+      "family": "Rectangle",
+      "expected": "Square",
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 250,
+      "correct": 250,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 250
+      }
+    },
+    {
+      "condition": "qualification-clean",
+      "family": "Square",
+      "expected": "Square",
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 250,
+      "correct": 250,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 250
+      }
+    },
+    {
+      "condition": "qualification-clean",
+      "family": "Triangle",
+      "expected": "Triangle",
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 250,
+      "correct": 250,
+      "falsePositive": 0,
+      "labels": {
+        "Triangle": 250
+      }
+    },
+    {
+      "condition": "qualification-jitter3",
+      "family": "Circle",
+      "expected": "Circle",
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 500,
+      "correct": 500,
+      "falsePositive": 0,
+      "labels": {
+        "Circle": 500
+      }
+    },
+    {
+      "condition": "qualification-jitter3",
+      "family": "Rectangle",
+      "expected": "Square",
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 500,
+      "correct": 500,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 500
+      }
+    },
+    {
+      "condition": "qualification-jitter3",
+      "family": "Square",
+      "expected": "Square",
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 500,
+      "correct": 499,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 499,
+        "none": 1
+      }
+    },
+    {
+      "condition": "qualification-jitter3",
+      "family": "Triangle",
+      "expected": "Triangle",
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 500,
+      "correct": 499,
+      "falsePositive": 0,
+      "labels": {
+        "Triangle": 499,
+        "none": 1
+      }
+    },
+    {
+      "condition": "qualification-negative-blob",
+      "family": "Blob",
+      "expected": null,
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 500,
+      "correct": 0,
+      "falsePositive": 5,
+      "labels": {
+        "none": 495,
+        "Circle": 4,
+        "Triangle": 1
+      }
+    },
+    {
+      "condition": "qualification-negative-corner",
+      "family": "Corner",
+      "expected": null,
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 200,
+      "correct": 0,
+      "falsePositive": 0,
+      "labels": {
+        "none": 200
+      }
+    },
+    {
+      "condition": "qualification-negative-line",
+      "family": "Line",
+      "expected": null,
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 200,
+      "correct": 0,
+      "falsePositive": 0,
+      "labels": {
+        "none": 200
+      }
+    },
+    {
+      "condition": "qualification-negative-sketch",
+      "family": "Sketch",
+      "expected": null,
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 200,
+      "correct": 0,
+      "falsePositive": 0,
+      "labels": {
+        "none": 200
+      }
+    },
+    {
+      "condition": "qualification-small-jitter1",
+      "family": "Circle",
+      "expected": "Circle",
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 300,
+      "correct": 300,
+      "falsePositive": 0,
+      "labels": {
+        "Circle": 300
+      }
+    },
+    {
+      "condition": "qualification-small-jitter1",
+      "family": "Rectangle",
+      "expected": "Square",
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 300,
+      "correct": 299,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 299,
+        "none": 1
+      }
+    },
+    {
+      "condition": "qualification-small-jitter1",
+      "family": "Square",
+      "expected": "Square",
+      "corpus": "recognition-qualification-corpus.json",
+      "samples": 300,
+      "correct": 300,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 300
+      }
+    },
+    {
+      "condition": "small-jitter1",
+      "family": "Circle",
+      "expected": "Circle",
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 200,
+      "correct": 198,
+      "falsePositive": 0,
+      "labels": {
+        "Circle": 198,
+        "none": 2
+      }
+    },
+    {
+      "condition": "small-jitter1",
+      "family": "Square",
+      "expected": "Square",
+      "corpus": "recognition-holdout-corpus.json",
+      "samples": 400,
+      "correct": 398,
+      "falsePositive": 0,
+      "labels": {
+        "Square": 398,
+        "none": 2
+      }
+    }
+  ]
+}

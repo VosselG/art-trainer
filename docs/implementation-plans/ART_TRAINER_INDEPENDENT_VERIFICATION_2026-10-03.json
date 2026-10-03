@@ -1,0 +1,452 @@
+{
+  "review": "Independent coordinator final F6/F7 verification",
+  "localDate": "2026-10-03",
+  "timezone": "America/Toronto",
+  "excluded": [
+    "harness.js",
+    "generate-*"
+  ],
+  "total": 73,
+  "passed": 73,
+  "failed": 0,
+  "results": [
+    {
+      "name": "adaptive-practice-stats.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1781929,
+      "output": "adaptive-practice-stats: PASS\r\n"
+    },
+    {
+      "name": "adaptive-selector.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1621466,
+      "output": "adaptive-selector: PASS { weakN: 686, strongN: 314 }\r\n"
+    },
+    {
+      "name": "camera-preview.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.163957,
+      "output": "=== CAMERA PREVIEW ===\r\nPASS repeated-pan aggregate transform\r\nPASS pan + repeated zoom preview composition\r\nPASS exact commit resets preview to identity\r\nAll camera-preview tests passed.\r\n"
+    },
+    {
+      "name": "corner-analysis.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1492526,
+      "output": "corner-analysis: PASS\r\n"
+    },
+    {
+      "name": "coverage-analysis.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1771312,
+      "output": "coverage-analysis: PASS\r\n"
+    },
+    {
+      "name": "data-backup.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.7033924,
+      "output": "data-backup: PASS\r\n"
+    },
+    {
+      "name": "diagnose.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.4283481,
+      "output": "--- FALSE POSITIVES ---\r\nstraight line                  {\"hull\":11,\"corners\":11,\"major\":4,\"circ\":0.022,\"area\":1118,\"per\":802,\"hullPerOverPath\":1.91,\"result\":\"null\"}\r\nstraight line jitter=0         {\"hull\":2,\"corners\":2,\"major\":2,\"circ\":0,\"area\":0,\"per\":800,\"hullPerOverPath\":2,\"result\":\"null\"}\r\nletter L                       {\"hull\":11,\"corners\":3,\"major\":3,\"circ\":0.534,\"area\":15317,\"per\":600,\"hullPerOverPath\":1.68,\"result\":\"null\"}\r\nX (2 strokes)                  {\"hull\":4,\"corners\":4,\"major\":4,\"circ\":0.785,\"area\":40018,\"per\":800,\"hullPerOverPath\":1.38,\"result\":\"null\"}\r\nhexagon                        {\"hull\":29,\"corners\":6,\"major\":6,\"circ\":0.917,\"area\":37936,\"per\":721,\"hullPerOverPath\":0.97,\"result\":\"null\"}\r\nstar5                          {\"hull\":5,\"corners\":5,\"major\":5,\"circ\":0.865,\"area\":34400,\"per\":707,\"hullPerOverPath\":0.81,\"result\":\"null\"}\r\nhalf-circle arc                {\"hull\":36,\"corners\":36,\"major\":1,\"circ\":0.746,\"area\":22763,\"per\":619,\"hullPerOverPath\":1.59,\"result\":\"null\"}\r\nC shape (270deg)               {\"hull\":59,\"corners\":59,\"major\":1,\"circ\":0.954,\"area\":41248,\"per\":737,\"hullPerOverPath\":1.27,\"result\":\"null\"}\r\n\r\n--- ELLIPSES (aspect) ---\r\nellipse 1:1                    {\"hull\":53,\"corners\":53,\"major\":0,\"circ\":0.996,\"area\":17768,\"per\":473,\"hullPerOverPath\":0.99,\"result\":\"Circle@0.99\"}\r\nellipse 1.5:1                  {\"hull\":57,\"corners\":57,\"major\":0,\"circ\":0.939,\"area\":26718,\"per\":598,\"hullPerOverPath\":0.98,\"result\":\"Circle@1.00\"}\r\nellipse 1.8:1                  {\"hull\":59,\"corners\":59,\"major\":0,\"circ\":0.881,\"area\":32041,\"per\":676,\"hullPerOverPath\":0.98,\"result\":\"Circle@1.00\"}\r\nellipse 2:1                    {\"hull\":65,\"corners\":65,\"major\":0,\"circ\":0.843,\"area\":35588,\"per\":728,\"hullPerOverPath\":0.98,\"result\":\"Circle@0.99\"}\r\nellipse 2.5:1                  {\"hull\":77,\"corners\":77,\"major\":0,\"circ\":0.747,\"area\":44538,\"per\":865,\"hullPerOverPath\":0.98,\"result\":\"Circle@0.99\"}\r\nellipse 3:1                    {\"hull\":74,\"corners\":74,\"major\":0,\"circ\":0.665,\"area\":53433,\"per\":1005,\"hullPerOverPath\":0.97,\"result\":\"null\"}\r\nellipse 5:1                    {\"hull\":76,\"corners\":3,\"major\":2,\"circ\":0.451,\"area\":89304,\"per\":1578,\"hullPerOverPath\":0.98,\"result\":\"null\"}\r\n\r\n--- RECT (aspect) ---\r\nrect 1:1                       {\"hull\":19,\"corners\":4,\"major\":4,\"circ\":0.802,\"area\":14770,\"per\":481,\"hullPerOverPath\":0.98,\"result\":\"Square@0.99\"}\r\nrect 3:1                       {\"hull\":25,\"corners\":5,\"major\":4,\"circ\":0.602,\"area\":44152,\"per\":960,\"hullPerOverPath\":0.97,\"result\":\"Square@0.99\"}\r\nrect 6:1                       {\"hull\":16,\"corners\":4,\"major\":2,\"circ\":0.391,\"area\":88191,\"per\":1683,\"hullPerOverPath\":0.97,\"result\":\"null\"}\r\nrect 8:1                       {\"hull\":18,\"corners\":4,\"major\":2,\"circ\":0.317,\"area\":117604,\"per\":2159,\"hullPerOverPath\":0.97,\"result\":\"Square@1.00\"}\r\nrect 12:1                      {\"hull\":21,\"corners\":4,\"major\":2,\"circ\":0.227,\"area\":176011,\"per\":3122,\"hullPerOverPath\":0.98,\"result\":\"Square@1.00\"}\r\n\r\n--- SMALL SHAPES (fixed 1.5px noise) ---\r\nsquare w=16                    {\"hull\":10,\"corners\":4,\"major\":4,\"circ\":0.82,\"area\":283,\"per\":66,\"hullPerOverPath\":0.98,\"result\":\"Square@0.93\"}\r\nsquare w=24                    {\"hull\":12,\"corners\":6,\"major\":4,\"circ\":0.85,\"area\":643,\"per\":97,\"hullPerOverPath\":0.96,\"result\":\"Square@0.94\"}\r\nsquare w=32                    {\"hull\":14,\"corners\":6,\"major\":4,\"circ\":0.831,\"area\":1092,\"per\":129,\"hullPerOverPath\":0.96,\"result\":\"Square@0.97\"}\r\nsquare w=48                    {\"hull\":12,\"corners\":4,\"major\":4,\"circ\":0.814,\"area\":2420,\"per\":193,\"hullPerOverPath\":0.95,\"result\":\"Square@0.98\"}\r\nsquare w=64                    {\"hull\":14,\"corners\":5,\"major\":4,\"circ\":0.819,\"area\":4385,\"per\":259,\"hullPerOverPath\":0.95,\"result\":\"Square@0.97\"}\r\ncircle d=16                    {\"hull\":18,\"corners\":6,\"major\":6,\"circ\":0.969,\"area\":233,\"per\":55,\"hullPerOverPath\":0.64,\"result\":\"Circle@1.00\"}\r\ncircle d=24                    {\"hull\":19,\"corners\":6,\"major\":5,\"circ\":0.979,\"area\":497,\"per\":80,\"hullPerOverPath\":0.8,\"result\":\"Circle@0.96\"}\r\ncircle d=32                    {\"hull\":23,\"corners\":6,\"major\":6,\"circ\":0.976,\"area\":849,\"per\":105,\"hullPerOverPath\":0.88,\"result\":\"Circle@0.96\"}\r\ncircle d=48                    {\"hull\":29,\"corners\":5,\"major\":5,\"circ\":0.983,\"area\":1850,\"per\":154,\"hullPerOverPath\":0.95,\"result\":\"Circle@0.93\"}\r\ncircle d=64                    {\"hull\":30,\"corners\":30,\"major\":0,\"circ\":0.989,\"area\":3294,\"per\":205,\"hullPerOverPath\":0.98,\"result\":\"Circle@0.99\"}\r\n\r\n--- CONCAVITY BLINDNESS ---\r\nL-block (concave poly)         {\"hull\":22,\"corners\":6,\"major\":5,\"circ\":0.811,\"area\":35562,\"per\":742,\"hullPerOverPath\":0.9,\"result\":\"null\"}\r\ncrescent                       {\"hull\":39,\"corners\":4,\"major\":4,\"circ\":0.897,\"area\":33000,\"per\":680,\"hullPerOverPath\":0.8,\"result\":\"null\"}\r\narrow                          {\"hull\":10,\"corners\":5,\"major\":4,\"circ\":0.757,\"area\":18673,\"per\":557,\"hullPerOverPath\":0.85,\"result\":\"null\"}\r\n"
+    },
+    {
+      "name": "form-detector-phase9.js",
+      "exitCode": 0,
+      "elapsedSeconds": 1.5348672,
+      "output": "Form detector passed: 900/900 noisy positives, 6000 cross-form negatives\r\n"
+    },
+    {
+      "name": "form-detector-worker-phase9.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.2212597,
+      "output": "Form detector worker parity passed\r\n"
+    },
+    {
+      "name": "history-phase9.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.2115514,
+      "output": "History Phase 9 passed\r\n"
+    },
+    {
+      "name": "history-stats.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.2462811,
+      "output": "history-stats: PASS\r\n"
+    },
+    {
+      "name": "main-runtime-smoke.js",
+      "exitCode": 0,
+      "elapsedSeconds": 2.2664671,
+      "output": "3D form worker unavailable; using idle main-thread analysis. Error: file:// worker blocked\r\n    at new Worker (C:\\Users\\taifalbadri\\Desktop\\art-trainer\\tests\\main-runtime-smoke.js:274:48)\r\n    at createFormRecognitionEngine (js/main.js:440:14)\r\n    at js/main.js:499:31\r\n    at Script.runInContext (node:vm:149:12)\r\n    at Object.runInContext (node:vm:301:6)\r\n    at Object.<anonymous> (C:\\Users\\taifalbadri\\Desktop\\art-trainer\\tests\\main-runtime-smoke.js:328:6)\r\n    at Module._compile (node:internal/modules/cjs/loader:1761:14)\r\n    at Object..js (node:internal/modules/cjs/loader:1893:10)\r\n    at Module.load (node:internal/modules/cjs/loader:1481:32)\r\n    at Module._load (node:internal/modules/cjs/loader:1300:12)\r\nWeb Workers unavailable in this browser context. Using the offline main-thread recognizer. Error: file:// worker blocked\r\n    at new Worker (C:\\Users\\taifalbadri\\Desktop\\art-trainer\\tests\\main-runtime-smoke.js:274:48)\r\n    at createRecognitionEngine (js/main.js:363:20)\r\n    at js/main.js:567:27\r\n    at Script.runInContext (node:vm:149:12)\r\n    at Object.runInContext (node:vm:301:6)\r\n    at Object.<anonymous> (C:\\Users\\taifalbadri\\Desktop\\art-trainer\\tests\\main-runtime-smoke.js:328:6)\r\n    at Module._compile (node:internal/modules/cjs/loader:1761:14)\r\n    at Object..js (node:internal/modules/cjs/loader:1893:10)\r\n    at Module.load (node:internal/modules/cjs/loader:1481:32)\r\n    at Module._load (node:internal/modules/cjs/loader:1300:12)\r\nWeb Workers unavailable in this browser context. Using the offline main-thread recognizer. Error: file:// worker blocked\r\n    at new Worker (C:\\Users\\taifalbadri\\Desktop\\art-trainer\\tests\\main-runtime-smoke.js:274:48)\r\n    at createRecognitionEngine (js/main.js:363:20)\r\n    at evalmachine.<anonymous>:3:33\r\n    at Script.runInContext (node:vm:149:12)\r\n    at Object.runInContext (node:vm:301:6)\r\n    at Object.<anonymous> (C:\\Users\\taifalbadri\\Desktop\\art-trainer\\tests\\main-runtime-smoke.js:670:4)\r\n    at Module._compile (node:internal/modules/cjs/loader:1761:14)\r\n    at Object..js (node:internal/modules/cjs/loader:1893:10)\r\n    at Module.load (node:internal/modules/cjs/loader:1481:32)\r\n    at Module._load (node:internal/modules/cjs/loader:1300:12)\r\nPrompt Randomizer statistics could not be persisted. injected storage failure\r\nPrompt Randomizer statistics could not be persisted. injected storage failure\r\nPrompt Randomizer statistics could not be persisted. injected storage failure\r\nPrompt Randomizer statistics could not be persisted. injected storage failure\r\n3D form-practice statistics could not be persisted. injected storage failure\r\nPrompt Randomizer statistics could not be persisted. injected storage failure\r\n3D form-practice statistics could not be persisted. injected storage failure\r\nPrompt Randomizer statistics could not be persisted. injected storage failure\r\n3D form-practice statistics could not be persisted. injected storage failure\r\nPrompt Randomizer statistics could not be persisted. injected storage failure\r\n3D form-practice statistics could not be persisted. injected storage failure\r\nPrompt Randomizer statistics could not be persisted. injected storage failure\r\n3D form-practice statistics could not be persisted. injected storage failure\r\nPrompt Randomizer statistics could not be persisted. injected storage failure\r\n3D form-practice statistics could not be persisted. injected storage failure\r\nPrompt Randomizer statistics could not be persisted. injected storage failure\r\n3D form-practice statistics could not be persisted. injected storage failure\r\nPrompt Randomizer statistics could not be persisted. injected storage failure\r\n3D form-practice statistics could not be persisted. injected storage failure\r\nMain runtime smoke passed: counts preserved, v3 chunk storage, camera preview/commit, Phase 9 prompt integration, idle rendering, safe clear.\r\n"
+    },
+    {
+      "name": "phase2-performance.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.2873515,
+      "output": "=== PHASE 2 PERFORMANCE SANITY ===\r\n5,000 strokes: build 7.8 ms, query avg 0.077 ms, visible 500, candidates 500\r\n50,000 strokes: build 28.6 ms, query avg 0.133 ms, visible 500, candidates 500\r\n100,000 strokes: build 24.6 ms, query avg 0.044 ms, visible 500, candidates 500\r\nPhase 2 performance sanity passed.\r\n"
+    },
+    {
+      "name": "phase3-performance.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.3929142,
+      "output": "=== PHASE 3 PERFORMANCE / BENCHMARK GATES ===\r\n32 coords: JS clone 0.0034 ms, Float64 copy+transfer 0.0059 ms\r\n256 coords: JS clone 0.0099 ms, Float64 copy+transfer 0.0065 ms\r\n2048 coords: JS clone 0.0832 ms, Float64 copy+transfer 0.0347 ms\r\n20000 coords: JS clone 1.1737 ms, Float64 copy+transfer 0.2748 ms\r\ngrid 512: build 30.6 ms, cells 369, refs 54496, query 0.0675 ms, candidates 1014\r\ngrid 1024: build 21.6 ms, cells 105, refs 52224, query 0.0817 ms, candidates 1352\r\ngrid 2048: build 5.5 ms, cells 33, refs 51612, query 0.0569 ms, candidates 2704\r\nGate decisions: keep 1024 grid; keep normal JS arrays for permanent stroke coords; use transferables only for longer recognition messages.\r\n"
+    },
+    {
+      "name": "phase6-performance.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.2972999,
+      "output": "Square: variation 0.0035 ms avg, hull 16\r\nCircle: variation 0.0038 ms avg, hull 72\r\nTriangle: variation 0.0305 ms avg, hull 20\r\nphase6-performance: PASS\r\n"
+    },
+    {
+      "name": "phase7-performance.js",
+      "exitCode": 0,
+      "elapsedSeconds": 6.4415387,
+      "output": "straight-2k: 0.5042 ms avg, runs 1\r\ncircle-720: 0.1891 ms avg, runs 0\r\ncoverage-large-synthetic: 12.4942 ms avg\r\nphase7-performance: PASS\r\n"
+    },
+    {
+      "name": "phase8-performance.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.3118632,
+      "output": "phase8 relationships: 5000 sparse shapes in 60.9 ms\r\nphase8 history: 20,000 events in 28.9 ms, 1 daily bucket\r\nphase8-performance: PASS\r\n"
+    },
+    {
+      "name": "phase8-resets.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1508457,
+      "output": "phase8-resets: PASS\r\n"
+    },
+    {
+      "name": "phase8-ui.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1425994,
+      "output": "phase8-ui: PASS\r\n"
+    },
+    {
+      "name": "phase9-1-best-attempt-performance.js",
+      "exitCode": 0,
+      "elapsedSeconds": 3.1826116,
+      "output": "Phase 9.1.1 best-attempt performance passed { singleAvgMs: 4.069, pairAvgMs: 21.768 }\r\n"
+    },
+    {
+      "name": "phase9-1-best-attempts.js",
+      "exitCode": 0,
+      "elapsedSeconds": 1.5593971,
+      "output": "Phase 9.1.1 best-attempt recognition passed for six forms and 35 two-form retry scenes\r\n"
+    },
+    {
+      "name": "phase9-1-compositions.js",
+      "exitCode": 0,
+      "elapsedSeconds": 11.4635308,
+      "output": "Phase 9.1 composition generation passed { comps: 725, triples: 363, forms: 614 }\r\n"
+    },
+    {
+      "name": "phase9-1-form-detector.js",
+      "exitCode": 0,
+      "elapsedSeconds": 1.6288795,
+      "output": "Phase 9.1 six-form detector passed {\r\n  Box: {\r\n    Box: 80,\r\n    TriangularPrism: 0,\r\n    Cylinder: 0,\r\n    Pyramid: 0,\r\n    Cone: 0,\r\n    Sphere: 0\r\n  },\r\n  TriangularPrism: {\r\n    Box: 0,\r\n    TriangularPrism: 80,\r\n    Cylinder: 0,\r\n    Pyramid: 0,\r\n    Cone: 0,\r\n    Sphere: 0\r\n  },\r\n  Cylinder: {\r\n    Box: 0,\r\n    TriangularPrism: 0,\r\n    Cylinder: 80,\r\n    Pyramid: 0,\r\n    Cone: 0,\r\n    Sphere: 0\r\n  },\r\n  Pyramid: {\r\n    Box: 0,\r\n    TriangularPrism: 0,\r\n    Cylinder: 0,\r\n    Pyramid: 80,\r\n    Cone: 0,\r\n    Sphere: 0\r\n  },\r\n  Cone: {\r\n    Box: 0,\r\n    TriangularPrism: 0,\r\n    Cylinder: 0,\r\n    Pyramid: 0,\r\n    Cone: 80,\r\n    Sphere: 0\r\n  },\r\n  Sphere: {\r\n    Box: 0,\r\n    TriangularPrism: 0,\r\n    Cylinder: 0,\r\n    Pyramid: 0,\r\n    Cone: 0,\r\n    Sphere: 80\r\n  }\r\n} pairs 220\r\n"
+    },
+    {
+      "name": "phase9-1-performance.js",
+      "exitCode": 0,
+      "elapsedSeconds": 2.0455947,
+      "output": "Phase 9.1 performance passed { assignAvgMs: 0.035, pairAvgMs: 1.562, similarityAvgMs: 0.105 }\r\n"
+    },
+    {
+      "name": "phase9-1-session-stats.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1090583,
+      "output": "Phase 9.1 session/stats migration passed\r\n"
+    },
+    {
+      "name": "phase9-1-similarity.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.2063669,
+      "output": "Phase 9.1 approximation passed {\r\n  sizeScores: [ 84, 90, 100, 92, 88 ],\r\n  composition: 100,\r\n  fullPairScore: 100,\r\n  partialPairScore: 73\r\n}\r\n"
+    },
+    {
+      "name": "phase9-1-ui.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.0938429,
+      "output": "Phase 9.1 UI structure passed\r\n"
+    },
+    {
+      "name": "phase9-1-worker-parity.js",
+      "exitCode": 0,
+      "elapsedSeconds": 3.6666143,
+      "output": "Phase 9.1 worker/main-thread parity passed for all six forms and 30 two-form prompts\r\n"
+    },
+    {
+      "name": "phase9-ui.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1312455,
+      "output": "Phase 9 UI structure passed\r\n"
+    },
+    {
+      "name": "practice-preferences.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1338127,
+      "output": "practice-preferences: PASS\r\n"
+    },
+    {
+      "name": "practice-stats.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1172245,
+      "output": "practice-stats: PASS\r\n"
+    },
+    {
+      "name": "probe-fixes.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1607334,
+      "output": "REAL SHAPES\r\ncircle                     {\"inkRatio\":1.02,\"closure\":0,\"fill\":0.78,\"radialCV\":0.007}\r\nellipse 3:1                {\"inkRatio\":1.03,\"closure\":0.001,\"fill\":0.78,\"radialCV\":0.345}\r\nsquare                     {\"inkRatio\":1.03,\"closure\":0.002,\"fill\":0.99,\"radialCV\":0.111}\r\nrect 3:1                   {\"inkRatio\":1.03,\"closure\":0.001,\"fill\":0.99,\"radialCV\":0.355}\r\nrect 8:1                   {\"inkRatio\":1.03,\"closure\":0.001,\"fill\":0.99,\"radialCV\":0.51}\r\ntriangle                   {\"inkRatio\":1.03,\"closure\":0.002,\"fill\":0.51,\"radialCV\":0.227}\r\nsquare 4 strokes           {\"inkRatio\":1.03,\"closure\":0.002,\"fill\":1,\"radialCV\":0.114}\r\n\r\nJUNK\r\nstraight line              {\"inkRatio\":0.52,\"closure\":0.5,\"fill\":0.76,\"radialCV\":0.576}\r\nletter L                   {\"inkRatio\":0.6,\"closure\":0.417,\"fill\":0.5,\"radialCV\":0.407}\r\nX (2 strokes)              {\"inkRatio\":0.73,\"closure\":0.249,\"fill\":0.99,\"radialCV\":0.577}\r\nsquiggle                   {\"inkRatio\":0.86,\"closure\":0.419,\"fill\":0.7,\"radialCV\":0.427}\r\nhalf-circle arc            {\"inkRatio\":0.62,\"closure\":0.387,\"fill\":0.72,\"radialCV\":0.352}\r\nstar5                      {\"inkRatio\":1.24,\"closure\":0.001,\"fill\":0.69,\"radialCV\":0.25}\r\nhexagon                    {\"inkRatio\":1.04,\"closure\":0.001,\"fill\":0.76,\"radialCV\":0.045}\r\ncrescent                   {\"inkRatio\":1.26,\"closure\":0.275,\"fill\":0.8,\"radialCV\":0.341}\r\n"
+    },
+    {
+      "name": "probe-gate.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.5637225,
+      "output": "PROTOTYPE v2 on identical corpus:\r\n  true counts 600 | false counts 0 | missed 0\r\n  precision 100.0%  recall 100.0%\r\n  (baseline was precision 54.3% / recall 100.0%)\r\n\r\nSpot checks:\r\n   circle                 Circle\r\n   square                 Square\r\n   rect 3:1               Square\r\n   triangle               Triangle\r\n   square 4 strokes       Square\r\n   straight line          (rejected)\r\n   letter L               (rejected)\r\n   X                      (rejected)\r\n   half-circle arc        (rejected)\r\n   hexagon                (rejected)\r\n   star5                  (rejected)\r\n   crescent               (rejected)\r\n\r\nHARD CASES for prototype (honest check):\r\n      0.0%  circle jitter=5 (sloppy)\r\n    100.0%  square tremor=8\r\n    100.0%  small square w=32\r\n      0.0%  small circle d=32\r\n      0.0%  ellipse 2:1\r\n      0.0%  ellipse 3:1\r\n      0.0%  rect 6:1\r\n      0.0%  rect 8:1\r\n    100.0%  square overshoot 25px\r\n      0.0%  circle open 10% (gap)\r\n      0.0%  circle open 20% (gap)\r\n    100.0%  square vtx-noise 20\r\n    100.0%  tri rot=30\r\n"
+    },
+    {
+      "name": "probe-v3.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.7562679,
+      "output": "v3 corpus: true 593 | false 0 | missed 7 | precision 100.0% recall 98.8%\r\n\r\nHARD CASES:\r\n    100.0%  circle clean\r\n     89.3%  circle jitter=5\r\n      0.0%  circle open 20%\r\n     40.7%  small circle d=32\r\n      1.3%  ellipse 2:1\r\n      0.0%  ellipse 3:1\r\n    100.0%  square clean\r\n    100.0%  square tremor=8\r\n    100.0%  rect 3:1\r\n    100.0%  rect 6:1\r\n    100.0%  rect 8:1\r\n    100.0%  square rot=30\r\n    100.0%  square overshoot 25\r\n    100.0%  square 4 strokes\r\n    100.0%  triangle clean\r\n    100.0%  tri rot=30\r\n\r\nJUNK REJECTION (want 0%):\r\n      0.0%  line\r\n      0.0%  letter L\r\n      0.0%  half-arc\r\n      0.0%  hexagon\r\n      0.0%  star5\r\n\r\nDEBUG internals:\r\n   circle             { rms: 0.087, fill: 0.79, sharp: 0, elong: 1 }\r\n   ellipse 2:1        { rms: 0.1, fill: 0.787, sharp: 3, elong: 1.99 }\r\n   square             { rms: 0.155, fill: 0.995, sharp: 4, elong: 1 }\r\n   rect 3:1           { rms: 0.156, fill: 0.996, sharp: 4, elong: 2.95 }\r\n   triangle           { rms: 0.181, fill: 0.517, sharp: 3, elong: 1.1 }\r\n   hexagon            { rms: 0.062, fill: 0.755, sharp: 6, elong: 1.15 }\r\n"
+    },
+    {
+      "name": "prompt-generator-phase9.js",
+      "exitCode": 0,
+      "elapsedSeconds": 17.9751668,
+      "output": "Prompt generator passed: { Triangle: 762, Square: 777, Circle: 720 } relationship refs 5000/5000\r\n"
+    },
+    {
+      "name": "prompt-geometry-evaluator.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.2208926,
+      "output": "prompt-geometry-evaluator: PASS\r\n"
+    },
+    {
+      "name": "prompt-matcher-phase9.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.2382129,
+      "output": "Prompt matcher passed\r\n"
+    },
+    {
+      "name": "prompt-session.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1844645,
+      "output": "Prompt session passed\r\n"
+    },
+    {
+      "name": "prompt-stats-phase9.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1569274,
+      "output": "Prompt/form stats passed\r\n"
+    },
+    {
+      "name": "prompt-terminal-recovery.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.2352878,
+      "output": "prompt-terminal-recovery: PASS\r\n"
+    },
+    {
+      "name": "recognition-core.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1991052,
+      "output": "recognition-core: PASS\r\n"
+    },
+    {
+      "name": "recognition-flat-payload.js",
+      "exitCode": 0,
+      "elapsedSeconds": 3.6154582,
+      "output": "=== RECOGNITION FLAT PAYLOAD ===\r\nPASS worker fast path accepts Float64Array flat coordinates\r\nPASS slow-path cluster classifies flat-coordinate multi-stroke square\r\nPASS 1000 fast-path primitives leave no lifetime ID set/buffer growth\r\nPASS slow multi-stroke constructions survive repeated debounce analysis\r\nAll flat recognition payload tests passed.\r\n"
+    },
+    {
+      "name": "recognition-holdout-qualification.js",
+      "exitCode": 0,
+      "elapsedSeconds": 70.1275088,
+      "output": "=== FROZEN REGRESSION AND VALIDATION CORPORA ===\r\nclean                    Circle       200/200 100.0% recall\r\nclean                    Square       400/400 100.0% recall\r\nclean                    Triangle     200/200 100.0% recall\r\nindependent-clean        Circle       200/200 100.0% recall\r\nindependent-clean        Rectangle    200/200 100.0% recall\r\nindependent-clean        Square       200/200 100.0% recall\r\nindependent-clean        Triangle     200/200 100.0% recall\r\nindependent-jitter3      Circle       300/300 100.0% recall\r\nindependent-jitter3      Rectangle    300/300 100.0% recall\r\nindependent-jitter3      Square       300/300 100.0% recall\r\nindependent-jitter3      Triangle     299/300 99.7% recall\r\nindependent-negative-blob Blob         9/500 1.8% false positives\r\nindependent-negative-corner Corner       0/200 0.0% false positives\r\nindependent-negative-line Line         0/200 0.0% false positives\r\nindependent-negative-sketch Sketch       0/200 0.0% false positives\r\nindependent-small-jitter1 Circle       199/200 99.5% recall\r\nindependent-small-jitter1 Rectangle    198/200 99.0% recall\r\nindependent-small-jitter1 Square       199/200 99.5% recall\r\njitter1                  Circle       200/200 100.0% recall\r\njitter1                  Square       400/400 100.0% recall\r\njitter1                  Triangle     200/200 100.0% recall\r\njitter3                  Circle       200/200 100.0% recall\r\njitter3                  Square       400/400 100.0% recall\r\njitter3                  Triangle     199/200 99.5% recall\r\nnegative-blob            negative     5/500 1.0% false positives\r\nnegative-corner          negative     0/200 0.0% false positives\r\nnegative-line            negative     0/200 0.0% false positives\r\nnegative-sketch          negative     0/200 0.0% false positives\r\nqualification-clean      Circle       250/250 100.0% recall\r\nqualification-clean      Rectangle    250/250 100.0% recall\r\nqualification-clean      Square       250/250 100.0% recall\r\nqualification-clean      Triangle     250/250 100.0% recall\r\nqualification-jitter3    Circle       500/500 100.0% recall\r\nqualification-jitter3    Rectangle    500/500 100.0% recall\r\nqualification-jitter3    Square       499/500 99.8% recall\r\nqualification-jitter3    Triangle     499/500 99.8% recall\r\nqualification-negative-blob Blob         5/500 1.0% false positives\r\nqualification-negative-corner Corner       0/200 0.0% false positives\r\nqualification-negative-line Line         0/200 0.0% false positives\r\nqualification-negative-sketch Sketch       0/200 0.0% false positives\r\nqualification-small-jitter1 Circle       300/300 100.0% recall\r\nqualification-small-jitter1 Rectangle    299/300 99.7% recall\r\nqualification-small-jitter1 Square       300/300 100.0% recall\r\nsmall-jitter1            Circle       198/200 99.0% recall\r\nsmall-jitter1            Square       398/400 99.5% recall\r\n"
+    },
+    {
+      "name": "recognition-main-worker-boundary.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1875171,
+      "output": "=== RECOGNITION MAIN/WORKER BOUNDARY ===\r\nPASS long recognition payload uses one transferable Float64Array copy\r\nPASS tiny payload avoids transferable setup overhead\r\nAll recognition boundary tests passed.\r\n"
+    },
+    {
+      "name": "recognition-outline-regressions.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.7430484,
+      "output": "recognition-outline-regressions: PASS\r\n"
+    },
+    {
+      "name": "recognition-prompt-provenance.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.167534,
+      "output": "Recognition prompt provenance passed\r\n"
+    },
+    {
+      "name": "recognition-relationship-worker.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1312596,
+      "output": "recognition-relationship-worker: PASS\r\n"
+    },
+    {
+      "name": "recognition-small-shapes.js",
+      "exitCode": 0,
+      "elapsedSeconds": 7.5281951,
+      "output": "=== FIXED-SEED SMALL-SHAPE AND RANDOM-BLOB QUALIFICATION ===\r\ncircle 20px: 198/200 (99.0%)\r\nsquare 20px: 192/200 (96.0%)\r\ncircle 30px: 200/200 (100.0%)\r\nsquare 30px: 195/200 (97.5%)\r\ncircle 40px: 200/200 (100.0%)\r\nsquare 40px: 200/200 (100.0%)\r\nrandom irregular blobs: 15/500 false positives (3.0%)\r\nFixed-seed recognition gates passed.\r\n"
+    },
+    {
+      "name": "recognition-variation-worker.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.2729411,
+      "output": "recognition-variation-worker: PASS\r\n"
+    },
+    {
+      "name": "review-r1-durable-storage.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.2838508,
+      "output": "PASS adapter exposes durable storage operations\r\nPASS committed-marker quota failure is not announced as a saved restore\r\nPASS committed-journal cleanup failure rolls forward after reload\r\nPASS every selected restore key failure is recoverable by a fresh adapter\r\nPASS prepared-marker failure does not change selected data\r\nPASS terminal preparation and acknowledgement require durable session writes\r\nPASS terminal acknowledgement failure leaves the durably prepared event for restart recovery\r\nPASS prompt, form, history, and adaptive flushes report overlay-only writes\r\nreview-r1-durable-storage: PASS\r\nreview-r1-recovery-export: PASS\r\n"
+    },
+    {
+      "name": "review-r2-r8-regressions.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.6379919,
+      "output": "review-r2-r8-regressions: PASS\r\n"
+    },
+    {
+      "name": "session-only-storage.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.5454212,
+      "output": "session-only-storage: PASS\r\n"
+    },
+    {
+      "name": "shape-counts.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.0968726,
+      "output": "shape-counts: PASS\r\n"
+    },
+    {
+      "name": "shape-relationship-analysis.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1133964,
+      "output": "shape-relationship-analysis: PASS\r\n"
+    },
+    {
+      "name": "shape-relationship-stats.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1352597,
+      "output": "shape-relationship-stats: PASS\r\n"
+    },
+    {
+      "name": "shape-variation-boundaries.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.126323,
+      "output": "shape-variation-boundaries: PASS\r\n"
+    },
+    {
+      "name": "shape-variation-cluster.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1957618,
+      "output": "shape-variation-cluster: PASS\r\n"
+    },
+    {
+      "name": "shape-variation-geometry.js",
+      "exitCode": 0,
+      "elapsedSeconds": 1.2368086,
+      "output": "shape-variation-geometry: PASS\r\nshape-variation-noise: PASS\r\n"
+    },
+    {
+      "name": "shape-variation-stats.js",
+      "exitCode": 0,
+      "elapsedSeconds": 1.6638977,
+      "output": "shape-variation-stats: PASS\r\n"
+    },
+    {
+      "name": "spatial-index.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1106701,
+      "output": "=== SPATIAL INDEX ===\r\nPASS visible query + oversized fallback\r\nPASS negative world/cell coordinates\r\nPASS exact bbox filtering\r\nPASS distant cell lookup\r\nPASS deduplication preserves original paint order\r\nPASS exact cell boundary retained\r\nPASS rebuild/clear\r\nPASS extreme coordinates cannot create unsafe grid loops\r\nPASS typed query marks + geometric growth\r\nPASS Uint32 epoch wrap/reset\r\nPASS clear releases expanded query-marker buffer\r\nAll spatial-index tests passed.\r\n"
+    },
+    {
+      "name": "stats-drawer-ui.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1045025,
+      "output": "stats-drawer-ui: PASS\r\n"
+    },
+    {
+      "name": "storage-adapter.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1173645,
+      "output": "storage-adapter: PASS\r\n"
+    },
+    {
+      "name": "stress-accuracy.js",
+      "exitCode": 0,
+      "elapsedSeconds": 168.1956659,
+      "output": "=== BASELINE: clean, single stroke, closed ===\r\n 100.0%  circle r=120 clean                             \r\n 100.0%  square 200 clean                               \r\n 100.0%  rect 300x120 clean                             \r\n 100.0%  triangle clean                                 \r\n\r\n=== HAND TREMOR (jitter px) ===\r\n 100.0%  circle jitter=0.5                              \r\n 100.0%  square jitter=0.5                              \r\n 100.0%  rect   jitter=0.5                              \r\n 100.0%  tri    jitter=0.5                              \r\n 100.0%  circle jitter=1                                \r\n 100.0%  square jitter=1                                \r\n 100.0%  rect   jitter=1                                \r\n 100.0%  tri    jitter=1                                \r\n 100.0%  circle jitter=1.5                              \r\n 100.0%  square jitter=1.5                              \r\n 100.0%  rect   jitter=1.5                              \r\n 100.0%  tri    jitter=1.5                              \r\n 100.0%  circle jitter=2                                \r\n 100.0%  square jitter=2                                \r\n 100.0%  rect   jitter=2                                \r\n 100.0%  tri    jitter=2                                \r\n 100.0%  circle jitter=3                                \r\n 100.0%  square jitter=3                                \r\n 100.0%  rect   jitter=3                                \r\n 100.0%  tri    jitter=3                                \r\n 100.0%  circle jitter=5                                \r\n 100.0%  square jitter=5                                \r\n  98.0%  rect   jitter=5                                null:4\r\n 100.0%  tri    jitter=5                                \r\n\r\n=== SLOW WOBBLE (tremor px) ===\r\n 100.0%  circle tremor=2                                \r\n 100.0%  square tremor=2                                \r\n  97.5%  circle tremor=4                                null:5\r\n 100.0%  square tremor=4                                \r\n  50.5%  circle tremor=8                                null:99\r\n  49.0%  square tremor=8                                null:102\r\n\r\n=== SIZE SWEEP (jitter 1.5px fixed = fixed device noise) ===\r\n  94.7%  circle r=10                                    null:8\r\n  82.0%  square w=20                                    null:27\r\n 100.0%  circle r=20                                    \r\n  98.7%  square w=40                                    null:2\r\n 100.0%  circle r=40                                    \r\n 100.0%  square w=80                                    \r\n 100.0%  circle r=80                                    \r\n 100.0%  square w=160                                   \r\n 100.0%  circle r=160                                   \r\n 100.0%  square w=320                                   \r\n 100.0%  circle r=320                                   \r\n 100.0%  square w=640                                   \r\n\r\n=== ASPECT RATIO ===\r\n 100.0%  rect 1:1 jitter1                               \r\n 100.0%  ellipse 1:1 jitter1                            \r\n 100.0%  rect 1.5:1 jitter1                             \r\n 100.0%  ellipse 1.5:1 jitter1                          \r\n 100.0%  rect 2:1 jitter1                               \r\n 100.0%  ellipse 2:1 jitter1                            \r\n 100.0%  rect 3:1 jitter1                               \r\n  76.0%  ellipse 3:1 jitter1                            null:36\r\n  97.3%  rect 5:1 jitter1                               null:4\r\n   3.3%  ellipse 5:1 jitter1                            null:145\r\n 100.0%  rect 8:1 jitter1                               \r\n   0.0%  ellipse 8:1 jitter1                            null:150\r\n\r\n=== ROTATION (square/rect/triangle) ===\r\n 100.0%  square rot=0                                   \r\n 100.0%  rect3:1 rot=0                                  \r\n 100.0%  tri rot=0                                      \r\n 100.0%  square rot=10                                  \r\n 100.0%  rect3:1 rot=10                                 \r\n 100.0%  tri rot=10                                     \r\n 100.0%  square rot=20                                  \r\n 100.0%  rect3:1 rot=20                                 \r\n 100.0%  tri rot=20                                     \r\n 100.0%  square rot=30                                  \r\n 100.0%  rect3:1 rot=30                                 \r\n 100.0%  tri rot=30                                     \r\n 100.0%  square rot=45                                  \r\n 100.0%  rect3:1 rot=45                                 \r\n 100.0%  tri rot=45                                     \r\n\r\n=== IMPERFECT CLOSURE: gap / overshoot ===\r\n 100.0%  circle open 0%                                 \r\n 100.0%  circle open 2%                                 \r\n 100.0%  circle open 5%                                 \r\n 100.0%  circle open 10%                                \r\n  96.7%  circle open 20%                                null:5\r\n 100.0%  square overshoot 0px                           \r\n 100.0%  square overshoot 10px                          \r\n   0.0%  square overshoot 25px                          null:150\r\n   0.0%  square overshoot 50px                          null:150\r\n 100.0%  square gap 10px                                \r\n 100.0%  square gap 30px                                \r\n 100.0%  square gap 60px                                \r\n\r\n=== MULTI-STROKE (4 separate sides) ===\r\n 100.0%  square 4 strokes                               \r\n 100.0%  rect3:1 4 strokes                              \r\n 100.0%  circle 2 arcs                                  \r\n\r\n=== SLOPPY / SKETCHY (random vertex perturbation) ===\r\n 100.0%  square vtx-noise 5                             \r\n 100.0%  tri vtx-noise 5                                \r\n  84.7%  square vtx-noise 10                            null:23\r\n 100.0%  tri vtx-noise 10                               \r\n  28.0%  square vtx-noise 20                            null:108\r\n  77.3%  tri vtx-noise 20                               null:34\r\n   4.0%  square vtx-noise 35                            null:144\r\n  50.0%  tri vtx-noise 35                               null:75\r\n\r\n=== FALSE POSITIVES: things that are NOT shapes ===\r\n   0.0%  FP straight line                               C:0 S:0 T:0\r\n   0.0%  FP squiggle / scribble                         C:0 S:0 T:0\r\n   0.0%  FP letter L                                    C:0 S:0 T:0\r\n   0.0%  FP letter S                                    C:0 S:0 T:0\r\n   0.0%  FP arc (half circle)                           C:0 S:0 T:0\r\n   0.0%  FP pentagon                                    C:0 S:0 T:0\r\n   0.0%  FP hexagon                                     C:0 S:0 T:0\r\n   0.0%  FP star 5pt                                    C:0 S:0 T:0\r\n   0.7%  FP random blob                                 C:1 S:0 T:0\r\n   0.0%  FP two crossing lines (X)                      C:0 S:0 T:0\r\n"
+    },
+    {
+      "name": "stress-cluster.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.55923,
+      "output": "=== CLUSTERING ===\r\n2 squares 400px apart, drawn back to back            expect: 2 squares                got: 1str->Square@0.99 | 1str->Square@0.99\r\n2 squares 150px gap (edge-to-edge ~150)              expect: 2 squares                got: 1str->Square@0.99 | 1str->Square@0.99\r\n2 squares 100px gap  <-- EPS=130                     expect: 2 squares                got: 2str->null\r\n2 squares 50px gap                                   expect: 2 squares                got: 2str->null\r\n2 squares touching                                   expect: 2 squares                got: 2str->null\r\n\r\n--- chaining / transitive over-merge ---\r\nrow of 5 squares each 60px apart                     expect: 5 squares                got: 5str->Square@1.00\r\n\r\n--- multi-stroke shape split risk ---\r\nbig square 600px, 4 separate sides                   expect: 1 square                 got: 4str->Square@1.00\r\nhuge square 1200px, 4 separate sides                 expect: 1 square                 got: 4str->Square@1.00\r\n\r\n--- temporal gate ---\r\nsquare, pause 5s, then finish last side              expect: 1 square (slow drawer)   got: 3str->null | 1str->null\r\n\r\n--- nested / overlapping ---\r\ncircle inside a square (both intended)               expect: square + circle          got: 2str->null\r\nshading strokes next to a square                     expect: 1 square + noise         got: 7str->null\r\n\r\n--- DBSCAN correctness: minPts=1 means every point is core ---\r\n  -> noise concept disabled; every stray mark forms its own cluster and gets classified.\r\n\r\n=== DEBOUNCE / RACE (700ms) ===\r\nA slow drawer taking >700ms between the 4 sides of a square gets the buffer\r\nflushed mid-shape. Simulating: buffer flushes after each stroke ->\r\n   side 0 alone -> 1str->null\r\n   side 1 alone -> 1str->null\r\n   side 2 alone -> 1str->null\r\n   side 3 alone -> 1str->null\r\n"
+    },
+    {
+      "name": "stress-cluster2.js",
+      "exitCode": 0,
+      "elapsedSeconds": 1.3884148,
+      "output": "=== SEPARATION ===\r\n  PASS  2 squares 400px apart                          expect[Square,Square] got[Square,Square]\r\n  PASS  2 squares 100px gap                            expect[Square,Square] got[Square,Square]\r\n  PASS  2 squares 50px gap                             expect[Square,Square] got[Square,Square]\r\n  PASS  row of 5 squares 60px apart                    expect[Square,Square,Square,Square,Square] got[Square,Square,Square,Square,Square]\r\n\r\n=== NESTED / MIXED (the ensemble path) ===\r\n  PASS  circle inside a square                         expect[Circle,Square] got[Circle,Square]\r\n  PASS  triangle inside a circle                       expect[Circle,Triangle] got[Circle,Triangle]\r\n  PASS  square + circle + triangle spread              expect[Circle,Square,Triangle] got[Circle,Square,Triangle]\r\n\r\n=== MULTI-STROKE SHAPES STAY WHOLE ===\r\n  PASS  square as 4 strokes                            expect[Square] got[Square]\r\n  PASS  big square 600px as 4 strokes                  expect[Square] got[Square]\r\n  PASS  circle as 2 arcs                               expect[Circle] got[Circle]\r\n\r\n=== NOISE REJECTION ===\r\n  PASS  square + hatching nearby                       expect[Square] got[Square]\r\n  PASS  pure scribble session                          expect[(none)] got[(none)]\r\n  PASS  slow square: each side >700ms apart stays whole expect[Square] got[Square]\r\n\r\n13/13 passed\r\n"
+    },
+    {
+      "name": "stress-hud.js",
+      "exitCode": 0,
+      "elapsedSeconds": 8.2869764,
+      "output": "HUD-level over 1400 samples (600 real primitives, 800 non-shapes):\r\n  true counts     : 600\r\n  false counts    : 0   <-- HUD inflation\r\n  missed real     : 0\r\n  precision       : 100.0%\r\n  recall          : 100.0%\r\n  HUD inflation   : counter reads 1.00x the true number of shapes drawn\r\n\r\nBuilt-in $P templates ($P ships 16 letters/symbols) that can win over Triangle/Square/Circle:\r\n  elongated ellipses (2:1..3.5:1): 0/200 resolved to a non-shape builtin (\"P\",\"arrowhead\",\"line\"...) => silently dropped\r\n"
+    },
+    {
+      "name": "stress-session.js",
+      "exitCode": 0,
+      "elapsedSeconds": 7.2859683,
+      "output": "Realistic sketch with ZERO intended primitives -> 0 shapes counted: (none)\r\n3 deliberate primitives -> Circle, Square, Triangle\r\n\r\n=== Mixed corpus (1400 samples, 3/7 are real primitives, 4/7 are not) ===\r\n   Circle -> Circle                   200\r\n   NOT-A-SHAPE -> (no match)          800\r\n   Square -> Square                   200\r\n   Triangle -> Triangle               200\r\n\r\n  correct primitive detections: 600\r\n  false positives (non-shape counted): 0\r\n  precision = 100.0%   (of everything the HUD counted, this % was real)\r\n\r\n=== PERF ===\r\n  points in one large detailed stroke: 2049\r\n  classifyShape avg: 22.677976 ms\r\n  clusterStrokes(60 strokes) avg: 8.140658 ms\r\n"
+    },
+    {
+      "name": "stroke-direction-analysis.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1552292,
+      "output": "stroke-direction-analysis: PASS\r\n"
+    },
+    {
+      "name": "stroke-direction-stats.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1486671,
+      "output": "stroke-direction-stats: PASS\r\n"
+    },
+    {
+      "name": "stroke-optimization.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.4633132,
+      "output": "=== STROKE OPTIMIZATION ===\r\nPASS dense line: 20002 raw -> 1894 sampled -> 2 stored\r\nPASS sharp corner retained\r\nPASS Circle @0.25x: 3009 raw -> 656 recognition -> 58 stored\r\nPASS Square @0.25x: 3521 raw -> 771 recognition -> 8 stored\r\nPASS Triangle @0.25x: 2965 raw -> 648 recognition -> 7 stored\r\nPASS Circle @1x: 3009 raw -> 1186 recognition -> 65 stored\r\nPASS Square @1x: 3521 raw -> 1383 recognition -> 5 stored\r\nPASS Triangle @1x: 2965 raw -> 1161 recognition -> 4 stored\r\nPASS Circle @4x: 3009 raw -> 2819 recognition -> 1315 stored\r\nPASS Square @4x: 3521 raw -> 3294 recognition -> 1530 stored\r\nPASS Triangle @4x: 2965 raw -> 2775 recognition -> 1313 stored\r\nAll stroke optimization tests passed.\r\n=== FLAT STROKE OPTIMIZATION ===\r\nFlat stroke optimization tests passed.\r\n"
+    },
+    {
+      "name": "stroke-persistence-v3.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.1485709,
+      "output": "=== STROKE PERSISTENCE V3 ===\r\nPASS legacy load is read-only\r\nPASS v2 -> v3 safe migration\r\nPASS v1 -> v3 migration + reload\r\nPASS append updates only tail + manifest\r\nPASS manifest-last crash recovery ignores uncommitted tail\r\nPASS missing committed chunk rejected safely\r\nPASS migration quota failure preserves legacy root\r\nPASS manifest quota failure leaves prior commit readable\r\nPASS clear removes referenced + abandoned v3 chunks\r\nAll stroke persistence v3 tests passed.\r\n"
+    },
+    {
+      "name": "stroke-storage-v2.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.212485,
+      "output": "=== STROKE STORAGE V2 ===\r\nPASS legacy v1 -> compact runtime migration\r\nPASS v2 serialize/reload round trip\r\nPASS bounds recomputation + large/negative double coordinates\r\nPASS malformed strokes skipped without poisoning valid history\r\nPASS unsupported storage rejected explicitly\r\nAll stroke storage v2 tests passed.\r\n"
+    },
+    {
+      "name": "viewport-math.js",
+      "exitCode": 0,
+      "elapsedSeconds": 0.2326715,
+      "output": "=== VIEWPORT MATH ===\r\nPASS camera -> world viewport bounds\r\nPASS cursor-anchored zoom invariance\r\nPASS overflow-safe extreme zoom\r\nPASS committed -> live preview transform\r\nAll viewport-math tests passed.\r\n"
+    }
+  ]
+}

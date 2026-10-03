@@ -53,10 +53,11 @@ function eventTarget(extra = {}) {
 }
 
 let strokeCalls = 0;
+let clearRectCalls = 0;
 let contextOptions = null;
 const ctx = {
   save() {}, restore() {}, setTransform() {}, fillRect() {}, beginPath() {},
-  moveTo() {}, lineTo() {}, stroke() { strokeCalls++; }, translate() {}, scale() {}, clearRect() {},
+  moveTo() {}, lineTo() {}, stroke() { strokeCalls++; }, translate() {}, scale() {}, clearRect() { clearRectCalls++; },
   fillStyle: '', strokeStyle: '', lineWidth: 1, lineCap: '', lineJoin: ''
 };
 
@@ -166,6 +167,10 @@ const storage = new Map([
   ['art-trainer-shape-counts', JSON.stringify({ Triangle: 850, Square: 876, Circle: 1002 })],
   ['art-trainer-strokes', legacyStrokeJSON]
 ]);
+let failNativeWriteKey=null;
+let nativeWriteFault=null;
+let nativeRemoveFault=null;
+let nativeOperations=null;
 
 const windowTarget = eventTarget();
 let rafQueue = [];
@@ -223,8 +228,8 @@ const sandbox = {
     get length() { return storage.size; },
     key(index) { return Array.from(storage.keys())[index] ?? null; },
     getItem: key => storage.has(key) ? storage.get(key) : null,
-    setItem: (key, value) => storage.set(key, String(value)),
-    removeItem: key => storage.delete(key)
+    setItem: (key, value) => { key=String(key);value=String(value);if(key===failNativeWriteKey||nativeWriteFault?.(key,value))throw new Error('injected storage failure');storage.set(key,value);nativeOperations?.push({op:'set',key,value}); },
+    removeItem: key => {key=String(key);if(nativeRemoveFault?.(key))throw new Error('injected storage removal failure');storage.delete(key);nativeOperations?.push({op:'remove',key});}
   },
   document: {
     body,
@@ -264,6 +269,7 @@ const sandbox = {
   setTimeout: setFakeTimeout,
   clearTimeout: clearFakeTimeout,
   alert() {},
+  confirm() { return true; },
   Event: function Event(type) { this.type = type; },
   Worker: class Worker { constructor() { throw new Error('file:// worker blocked'); } },
   innerWidth: 1280,
@@ -281,7 +287,14 @@ sandbox.global = sandbox;
 vm.createContext(sandbox);
 for (const file of [
   'lib/pdollar.js',
+  'js/storage-adapter.js',
+  'js/practice-preferences.js',
+  'js/adaptive-practice-stats.js',
+  'js/adaptive-selector.js',
+  'js/prompt-geometry.js',
+  'js/attempt-evaluator.js',
   'js/shape-classifier.js',
+  'js/recognition-core.js',
   'js/stroke-optimizer.js',
   'js/stroke-store.js',
   'js/stroke-persistence.js',
@@ -305,6 +318,11 @@ for (const file of [
   'js/prompt-matcher.js',
   'js/form-detector.js',
   'js/form-attempt-matcher.js',
+  'js/prompt-similarity.js',
+  'js/trace-reference.js',
+  'js/telemetry-codecs.js',
+  'js/data-backup.js',
+  'js/data-transaction.js',
   'js/main.js'
 ]) {
   vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), sandbox, { filename: file });
@@ -331,9 +349,10 @@ function descendantText(root) {
   return [root.textContent || '', ...(root.children || []).map(descendantText)].join(' ');
 }
 
-assert(contextOptions && contextOptions.alpha === false, 'main canvas should request an opaque 2D context');
+assert(contextOptions && contextOptions.alpha === true, 'ink canvas should use an alpha channel above its independent background layer');
 assert.strictEqual(activeRafCount(), 1, 'startup should schedule exactly one full redraw');
 flushRaf();
+assert(clearRectCalls > 0, 'transparent canvas rendering clears ink without painting the viewport background');
 assert.strictEqual(activeRafCount(), 0, 'renderer must go idle after startup redraw');
 assert.strictEqual(intervalCalls, 0, 'autosave should not use a permanent polling interval');
 
@@ -347,6 +366,32 @@ assert.strictEqual(storage.get('art-trainer-practice-stats'), undefined, 'loadin
 assert.strictEqual(storage.get('art-trainer-shape-variation-stats'), undefined, 'loading variation telemetry must not create storage eagerly');
 assert.strictEqual(storage.get('art-trainer-shape-counts'), JSON.stringify({ Triangle: 850, Square: 876, Circle: 1002 }));
 
+// Category locks remain effective when a saved mode is 3D, including the
+// adaptive selector's empty-candidate fallback.
+vm.runInContext(`
+  globalThis.__savedPromptPrefs=promptSession.state();
+  promptSession.setMode('3d');promptSession.setCategory('line');
+  globalThis.__lockedLine=generatePromptForCurrentMode();
+  promptSession.setCategory('angle');globalThis.__lockedAngle=generatePromptForCurrentMode();
+  promptSession.setMode(__savedPromptPrefs.mode);promptSession.setCategory(__savedPromptPrefs.category);
+`, sandbox);
+assert.strictEqual(vm.runInContext('__lockedLine.family', sandbox), 'direction');
+assert.strictEqual(vm.runInContext('__lockedLine.category', sandbox), 'line');
+assert.strictEqual(vm.runInContext('__lockedLine.mode', sandbox), '2d');
+assert.strictEqual(vm.runInContext('__lockedAngle.family', sandbox), 'corner');
+assert.strictEqual(vm.runInContext('__lockedAngle.category', sandbox), 'angle');
+assert.strictEqual(vm.runInContext('__lockedAngle.mode', sandbox), '2d');
+
+// Primitive candidate leaves are backed by realized geometry whose actual
+// descriptor matches the leaf the adaptive selector is allowed to select.
+vm.runInContext(`
+  globalThis.__materialized=materializeAdaptiveCells(adaptivePromptCells('shape','2d','full',901,1,[]),901,'full',1);
+`, sandbox);
+const materializedTriangles=vm.runInContext('__materialized.filter(x=>x.target.targetType===\'Triangle\')',sandbox);
+assert(materializedTriangles.some(x=>x.descriptor.subtype==='narrow-tall'),'adaptive shape candidates must include a realizable narrow triangle leaf');
+assert(vm.runInContext(`__materialized.filter(x=>x.target.targetType==='Triangle').every(x=>PromptGeometry.descriptor(x.target,1).leafKey===x.leafKey)`,sandbox),'candidate key must describe its realized target');
+assert(materializedTriangles.every(x=>x.descriptor.featureKeys.includes(`shape|Triangle|subtype|${x.descriptor.subtype}`)),'triangle candidate subtype comes from side geometry');
+
 // Phase 9 form completion must reject stale async tokens and briefly show a
 // completion acknowledgement before automatically advancing to the next prompt.
 vm.runInContext(`
@@ -359,13 +404,73 @@ vm.runInContext(`
 assert.strictEqual(vm.runInContext('promptSession.snapshot().state', sandbox), 'active');
 vm.runInContext(`formRecognitionEngine.analyze({ promptId:__promptFormTarget.promptId, generation:__promptFormSnap.generation + 1, revision:0, target:__promptFormTarget, strokes:__promptFormStrokes })`, sandbox);
 assert.strictEqual(vm.runInContext('promptSession.snapshot().state', sandbox), 'active', 'stale form result must not complete the prompt');
-vm.runInContext(`formRecognitionEngine.analyze({ promptId:__promptFormTarget.promptId, generation:__promptFormSnap.generation, revision:0, target:__promptFormTarget, strokes:__promptFormStrokes })`, sandbox);
+vm.runInContext(`formRecognitionEngine.analyze({ promptId:__promptFormTarget.promptId, generation:__promptFormSnap.generation, revision:0, targetRevision:__promptFormSnap.active.targetRevision+1, target:__promptFormTarget, strokes:__promptFormStrokes })`, sandbox);
+assert.strictEqual(vm.runInContext('promptSession.snapshot().state', sandbox), 'active', 'a result from a prior trace-target revision must be rejected');
+vm.runInContext(`formRecognitionEngine.analyze({ promptId:__promptFormTarget.promptId, generation:__promptFormSnap.generation, revision:0, targetRevision:__promptFormSnap.active.targetRevision, target:__promptFormTarget, strokes:__promptFormStrokes })`, sandbox);
 assert.strictEqual(vm.runInContext('promptSession.snapshot().state', sandbox), 'completing', 'matching current form result should enter the recognition acknowledgement state');
 assert.strictEqual(promptComplete.hidden, false, 'completed prompt should visibly acknowledge recognition');
 advanceTime(650);
 assert.strictEqual(promptComplete.hidden, true, 'completion acknowledgement should clear without leaving a timer loop');
 assert.strictEqual(vm.runInContext('promptSession.snapshot().state', sandbox), 'active', 'recognized prompt should automatically advance to another active prompt');
 assert.strictEqual(vm.runInContext('formPracticeStats.snapshot().total', sandbox), 1, 'accepted 3D prompt should record one form-practice sample');
+
+// F3: queueFormPromptAnalysis must retain the scale from the persisted visible
+// guide after either hiding the guide or setting its opacity to zero. Hidden
+// analysis allows translation, and a viewport change must not reset that scale.
+const f3Cases=[['Box'],['TriangularPrism'],['Cylinder'],['Pyramid'],['Sphere'],['Cone'],['Box','Cylinder']];
+let f3Seed=700;
+for(const forms of f3Cases){
+  for(const hideMode of ['trace-off','opacity-zero']){
+    const formsJson=JSON.stringify(forms),modeJson=JSON.stringify(hideMode);
+    vm.runInContext(`(()=>{
+      globalThis.__f3Forms=${formsJson};globalThis.__f3HideMode=${modeJson};
+      globalThis.__f3OriginalTarget=__f3Forms.length===1
+        ?PromptGenerator.realizeStructure({mode:'3d',family:'form',category:'shape',form:__f3Forms[0]},{seed:${f3Seed},mode:'3d',profile:'varied'})
+        :PromptGenerator.realizeStructure({mode:'3d',family:'formComposition',category:'shape',forms:__f3Forms,count:2},{seed:${f3Seed},mode:'3d',profile:'varied'});
+      promptSession.clearActive();promptSession.start(__f3OriginalTarget,recognitionStrokeId);clearPromptCandidateEvidence();
+      changeTracePreferences({enabled:true,opacity:.25,widthCssPx:320});
+      promptSession.persist();
+      globalThis.__f3ReloadedSession=PromptSession.create(appStorage);globalThis.__f3ReloadResult=__f3ReloadedSession.load();
+      globalThis.__f3PersistedActive=__f3ReloadedSession.snapshot().active;
+      if(!__f3PersistedActive||__f3PersistedActive.assessmentMode!=='fixed-screen'||!__f3PersistedActive.effectiveTransform)throw new Error('visible guide transform was not persisted with the active prompt');
+      promptSession.clearActive();promptSession.start(__f3PersistedActive.target,recognitionStrokeId);
+      promptSession.setAssessmentContext({visibleTrace:true,effectiveTransform:__f3PersistedActive.effectiveTransform});
+      if(__f3HideMode==='trace-off')changeTracePreferences({enabled:false});else changeTracePreferences({opacity:0});
+      if(promptSession.snapshot().active.assessmentMode!=='translation-aligned')throw new Error('hiding the guide did not switch to translation alignment');
+      globalThis.__f3RetainedScale=promptSession.snapshot().active.effectiveTransform.displayScale;
+      globalThis.__f3RetainedAnchor=promptSession.snapshot().active.effectiveTransform.screenAnchor;
+      globalThis.__f3ViewportBefore={width:innerWidth,height:innerHeight};innerWidth=900;innerHeight=600;renderTraceReference();
+      if(promptSession.snapshot().active.effectiveTransform.displayScale!==__f3RetainedScale)throw new Error('viewport resize changed hidden-guide scale');
+      globalThis.__f3SourceStrokes=[];
+      const formItems=__f3OriginalTarget.family==='formComposition'?__f3OriginalTarget.items:[__f3OriginalTarget];
+      let strokeId=1,sequence=1;
+      for(const item of formItems){const template=item.match?.template||__f3OriginalTarget.match?.template;for(const coords of FormReference.templateStrokes(template)){
+        const screenCoords=coords.map((v,i)=>i%2===0?450+(v-110)*__f3RetainedScale+55:300+(v-90)*__f3RetainedScale-25);
+        __f3SourceStrokes.push({id:strokeId,sequence,endedAtMs:sequence*100,coords:screenCoords});strokeId++;sequence++;
+      }}
+      promptFormStrokes=__f3SourceStrokes.slice();
+      globalThis.__f3QueuedPayload=null;formRecognitionEngine.analyze=payload=>{globalThis.__f3QueuedPayload=payload;};
+      queueFormPromptAnalysis();
+    })()`,sandbox);
+    advanceTime(120);
+    const data=vm.runInContext(`(()=>{
+      const p=__f3QueuedPayload,t=__f3OriginalTarget,s=__f3RetainedScale,strokes=__f3SourceStrokes;
+      const actualMatcher=FormAttemptMatcher.analyze(p.target,strokes,p);
+      const contours=PromptGeometry.targetContours(p.target),originalContours=PromptGeometry.targetContours(t);
+      const actualBounds=PromptGeometry.bounds(contours),sourceBounds=PromptGeometry.bounds(originalContours);
+      return{payload:p,matcher:actualMatcher,scale:s,assessmentMode:promptSession.snapshot().active.assessmentMode,
+        actualWidth:actualBounds.maxX-actualBounds.minX,sourceWidth:sourceBounds.maxX-sourceBounds.minX,
+        forms:__f3Forms,hideMode:__f3HideMode,viewportBefore:__f3ViewportBefore};
+    })()`,sandbox);
+    assert(data.payload,`${forms.join('+')} ${hideMode} should enqueue form analysis`);
+    assert.strictEqual(data.assessmentMode,'translation-aligned');
+    assert.strictEqual(data.payload.assessmentMode,'translation-aligned');
+    assert(Math.abs(data.actualWidth/data.sourceWidth-data.scale)<.03,`${forms.join('+')} ${hideMode} queued geometry should retain ${data.scale} scale`);
+    assert(data.matcher.accepted,`${forms.join('+')} ${hideMode} correct-size translated ink should pass against the queued retained-scale target (got ${data.matcher.similarity}%)`);
+    f3Seed++;
+  }
+}
+sandbox.innerWidth=1280;sandbox.innerHeight=720;
 
 assert.deepStrictEqual(vm.runInContext('strokes[0].coords', sandbox), [10, 10, 20, 20], 'legacy v1 drawing should migrate in memory');
 assert.strictEqual(storage.get('art-trainer-strokes'), legacyStrokeJSON, 'load-only migration must not rewrite localStorage');
@@ -702,8 +807,56 @@ vm.runInContext(`
 `, sandbox);
 const drawingCountBeforeMasterReset = vm.runInContext('strokes.length', sandbox);
 const persistedDrawingCountBeforeMasterReset = JSON.parse(storage.get('art-trainer-strokes')).strokeCount;
+let tracePreferencesBeforeMasterReset=vm.runInContext('practicePreferences.snapshot().trace',sandbox);
+const skippedBeforeStorageFault=vm.runInContext('promptStats.snapshot().skipped',sandbox);
+const historySkippedBeforeStorageFault=vm.runInContext('Object.values(historyStats.snapshot().days).reduce((n,d)=>n+d.prompts.skipped,0)',sandbox);
+failNativeWriteKey='art-trainer-prompt-session';
 assert.strictEqual(drawingCountBeforeMasterReset, 1);
 assert.strictEqual(persistedDrawingCountBeforeMasterReset, 1);
+vm.runInContext('for(let i=0;i<3;i++)if(!skipActivePrompt())throw new Error("volatile Skip did not advance practice");',sandbox);
+assert.strictEqual(vm.runInContext('promptStats.snapshot().skipped',sandbox),skippedBeforeStorageFault+3,'session-only skips should each be accounted once in live aggregates');
+assert.strictEqual(vm.runInContext('Object.values(historyStats.snapshot().days).reduce((n,d)=>n+d.prompts.skipped,0)',sandbox),historySkippedBeforeStorageFault+3,'session-only outcomes should reach live history aggregates');
+assert.strictEqual(vm.runInContext('promptSession.snapshot().pendingTerminal',sandbox),null,'volatile outcomes should not wedge the active prompt');
+assert.strictEqual(vm.runInContext('volatileTerminalIds.size',sandbox),3,'each volatile terminal event should have one in-session id');
+assert.strictEqual(vm.runInContext('appStorage.state().writeAvailable',sandbox),false,'fault injection should leave storage marked unsaved');
+failNativeWriteKey=null;
+
+(async()=>{
+const volatileBackup=await vm.runInContext('makeLiveBackupSnapshot(true)',sandbox);
+assert.strictEqual(volatileBackup.included.drawing,true,'ordinary backup should include current drawing when requested');
+assert.strictEqual(volatileBackup.payload.telemetry.prompts.skipped,skippedBeforeStorageFault+3,'ordinary backup should contain volatile terminal aggregates');
+sandbox.__volatileBackup=volatileBackup;
+const roundTrip=await vm.runInContext('DataBackup.parse(JSON.stringify(__volatileBackup),{fileSize:JSON.stringify(__volatileBackup).length})',sandbox);
+assert.strictEqual(roundTrip.normalized.payload.drawing.strokes.length,1,'ordinary backup should round-trip the live drawing');
+assert.strictEqual(roundTrip.normalized.payload.telemetry.prompts.skipped,skippedBeforeStorageFault+3,'ordinary backup should round-trip volatile outcomes');
+
+const promptCountBeforeImport=vm.runInContext('promptStats.snapshot().skipped',sandbox);
+const importStartedAt=Date.now()+5000;
+const importPreview=await vm.runInContext(`(async()=>{const live=await makeLiveBackupSnapshot(false);live.payload.adaptivePractice=AdaptivePracticeStats.fresh(${importStartedAt});return{normalized:{payload:live.payload}}})()`,sandbox);
+sandbox.__sessionImportPreview=importPreview;
+vm.runInContext(`statsDrawerState.importPreview=__sessionImportPreview;statsDrawerState.importSelection={telemetry:false,learning:true,preferences:false,drawing:false,activePrompt:false};`,sandbox);
+vm.runInContext('queueTracePreferenceChange({opacity:.42,widthCssPx:777})',sandbox);
+await vm.runInContext('loadSelectedBackupForSession()',sandbox);
+assert.strictEqual(vm.runInContext('adaptivePracticeStats.snapshot().startedAtMs',sandbox),importStartedAt,'session-only learning import should load into the live learner');
+assert.strictEqual(vm.runInContext('promptStats.snapshot().skipped',sandbox),promptCountBeforeImport,'unselected telemetry must remain in memory unchanged');
+assert.strictEqual(vm.runInContext('strokes.length',sandbox),1,'unselected drawing must remain immediately usable');
+assert.strictEqual(vm.runInContext('practicePreferences.snapshot().trace.opacity',sandbox),.42,'import boundary should drain an already accepted trace preference patch');
+tracePreferencesBeforeMasterReset=vm.runInContext('practicePreferences.snapshot().trace',sandbox);
+assert.strictEqual(vm.runInContext('appStorage.state().sessionOnlyMode',sandbox),true,'session-only import must not claim durable storage');
+assert.strictEqual(vm.runInContext('sessionRecoverySnapshots.length',sandbox),1,'pre-import recovery snapshot should remain in memory');
+
+await vm.runInContext('retryStoragePersistence()',sandbox);
+assert.strictEqual(vm.runInContext('appStorage.state().status',sandbox),'saved-locally','journaled storage retry should save the current coherent session');
+assert.strictEqual(JSON.parse(storage.get('art-trainer-adaptive-practice')).startedAtMs,importStartedAt,'journaled retry should persist the imported live learning section');
+assert.strictEqual(JSON.parse(storage.get('art-trainer-strokes')).strokeCount,1,'journaled retry should persist current drawing data');
+
+vm.runInContext(`
+  globalThis.__resetActiveBefore=promptSession.snapshot().active;
+  globalThis.__resetPendingId=promptSession.snapshot().pendingTerminal?.terminalEventId||promptSession.nextTerminalEventId();
+  if(!promptSession.snapshot().pendingTerminal&&!promptSession.prepareTerminal({terminalEventId:__resetPendingId,outcome:'completed',target:__resetActiveBefore.target}).persisted)throw new Error('could not prepare reset fixture terminal');
+  adaptivePracticeStats.recordShown({category:'shape',descriptor:PromptGeometry.descriptor(__resetActiveBefore.target)});
+`, sandbox);
+assert(vm.runInContext('!!promptSession.snapshot().pendingTerminal',sandbox),'fixture should include an old pending terminal event');
 const masterResetResult = vm.runInContext("performResetDomain('all-telemetry')", sandbox);
 assert.strictEqual(masterResetResult.ok, true);
 assert.strictEqual(vm.runInContext('strokes.length', sandbox), drawingCountBeforeMasterReset, 'master telemetry reset must preserve in-memory drawing');
@@ -711,5 +864,138 @@ assert.strictEqual(JSON.parse(storage.get('art-trainer-strokes')).strokeCount, p
 assert.strictEqual(JSON.stringify(vm.runInContext('shapeCountsStore.snapshot()', sandbox)), JSON.stringify({Triangle:0,Square:0,Circle:0}));
 assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), 0);
 assert.strictEqual(vm.runInContext('shapeRelationshipStats.canvasSnapshot().instances.length', sandbox), 0);
+assert.strictEqual(vm.runInContext('promptSession.snapshot().pendingTerminal',sandbox),null,'master reset must discard a stale terminal event before clearing its stores');
+assert.strictEqual(vm.runInContext('promptSession.snapshot().state',sandbox),'active','master telemetry reset must preserve the active prompt');
+assert.strictEqual(vm.runInContext('promptSession.snapshot().active.target.promptId',sandbox),vm.runInContext('__resetActiveBefore.target.promptId',sandbox));
+assert.strictEqual(vm.runInContext('promptStats.snapshot().shown',sandbox),1,'the preserved active prompt receives one fresh shown baseline');
+assert.strictEqual(vm.runInContext('adaptivePracticeStats.snapshot().promptOrdinal',sandbox),1,'adaptive history resets and records one fresh active-prompt baseline');
+assert.strictEqual(vm.runInContext('adaptivePracticeStats.snapshot().qualityObservationCount',sandbox),0,'adaptive quality observations are cleared');
+assert.deepStrictEqual(vm.runInContext('practicePreferences.snapshot().trace',sandbox),tracePreferencesBeforeMasterReset,'master telemetry reset preserves tracing preferences');
+vm.runInContext('globalThis.__reloadedSession=PromptSession.create(appStorage);__reloadedSession.load()',sandbox);
+assert.strictEqual(vm.runInContext('__reloadedSession.snapshot().pendingTerminal',sandbox),null,'a fresh session load must not replay the pre-reset terminal event');
+assert.strictEqual(vm.runInContext('__reloadedSession.snapshot().active.target.promptId',sandbox),vm.runInContext('__resetActiveBefore.target.promptId',sandbox));
+
+vm.runInContext('changeTracePreferences({opacity:.61,widthCssPx:777});queueTracePreferenceChange({opacity:.61,widthCssPx:777});',sandbox);
+sandbox.dispatchWindow('pagehide');
+const latestTrace=JSON.parse(storage.get('art-trainer-practice-preferences')).trace;
+assert.strictEqual(latestTrace.opacity,.61,'pagehide should drain the queued opacity patch');
+assert.strictEqual(latestTrace.widthCssPx,777,'pagehide should persist the latest trace width immediately');
+assert.strictEqual(vm.runInContext('__latestPreferenceLoad=PracticePreferences.create(appStorage).load();__latestPreferenceLoad.snapshot.trace.widthCssPx',sandbox),777,'a reloaded preference store should see the pagehide flush');
+
+// F7: ordinary debounce and lifecycle flushes stay overlaid until the retry's
+// prepared journal exists, then only the journaled transaction writes native data.
+const shapeKey='art-trainer-shape-counts',preferenceKey='art-trainer-practice-preferences',retryLockKey='art-trainer-data-operation-lock',retryJournalKey='art-trainer-import-journal';
+const nativeShapeBeforeRetry=storage.get(shapeKey),nativeBeforeHeldRetry=new Map(storage);
+failNativeWriteKey=shapeKey;
+vm.runInContext("shapeCountsStore.record('Circle');shapeCountsStore.flush();shapeCountsStore.record('Circle');practicePreferences.setTrace({opacity:.88});",sandbox);
+assert.strictEqual(vm.runInContext('appStorage.state().writeAvailable',sandbox),false,'fault injection should put the adapter into its ordinary write-failure state');
+assert.strictEqual(vm.runInContext('practicePreferences.state().dirty',sandbox),true,'held retry fixture should include a pending preference debounce');
+failNativeWriteKey=null;
+let releaseHeldRetrySnapshot=null;
+const createSnapshotBeforeHold=sandbox.DataBackup.createSnapshot;
+sandbox.DataBackup.createSnapshot=input=>new Promise((resolve,reject)=>{releaseHeldRetrySnapshot=()=>createSnapshotBeforeHold(input).then(resolve,reject);});
+nativeOperations=[];
+const heldRetry=vm.runInContext('retryStoragePersistence()',sandbox);
+assert.strictEqual(vm.runInContext('appStorage.state().retryFence',sandbox),true,'retry must fence ordinary writes before awaiting snapshot validation');
+assert.strictEqual(vm.runInContext('appStorage.state().retryInProgress',sandbox),true,'retry should expose its active transaction phase');
+assert.strictEqual(vm.runInContext('appStorage.state().writeAvailable',sandbox),false,'preparing a retry must not announce writable storage before a durable transaction write');
+advanceTime(2500);
+sandbox.dispatchWindow('pagehide');
+sandbox.dispatchWindow('beforeunload');
+assert(releaseHeldRetrySnapshot,'retry should be held at asynchronous backup snapshot creation');
+assert.deepStrictEqual(nativeOperations.filter(op=>op.key!==retryLockKey).map(op=>op.key),[],'debounce and lifecycle flushes must not write native data before the prepared journal');
+assert.strictEqual(storage.get(shapeKey),nativeShapeBeforeRetry,'held retry must preserve native before-values');
+assert.strictEqual(storage.get(retryJournalKey),undefined,'held snapshot must not publish a journal before validation completes');
+await releaseHeldRetrySnapshot();
+await heldRetry;
+sandbox.DataBackup.createSnapshot=createSnapshotBeforeHold;
+const heldRetryOps=nativeOperations.slice();nativeOperations=null;
+const preparedIndex=heldRetryOps.findIndex(op=>op.key===retryJournalKey&&op.op==='set'&&JSON.parse(op.value).phase==='prepared');
+const firstSelectedIndex=heldRetryOps.findIndex(op=>op.key!==retryLockKey&&op.key!==retryJournalKey);
+assert(preparedIndex>=0&&firstSelectedIndex>preparedIndex,'the prepared journal must precede every selected native data write');
+assert.strictEqual(JSON.parse(storage.get(shapeKey)).Circle,vm.runInContext('shapeCountsStore.get("Circle")',sandbox),'successful retry should persist the full live shape-count total');
+assert.strictEqual(JSON.parse(storage.get(preferenceKey)).trace.opacity,.88,'successful retry should persist the current preference snapshot');
+assert.strictEqual(vm.runInContext('appStorage.state().retryFence',sandbox),false,'a verified commit should release the ordinary-writer fence');
+
+function nativeDataSnapshot(){return Array.from(storage.entries()).filter(([key])=>key!==retryLockKey).sort(([a],[b])=>a.localeCompare(b));}
+function assertNativeSnapshotEqual(expected,label){assert.deepStrictEqual(nativeDataSnapshot(),expected,label);}
+let retryFaultObserved=false;
+async function retryFailureCase(name,configureFault,expectJournal){
+  if(name.startsWith('selected-key'))vm.runInContext('practicePreferences.setTrace({opacity:.73})',sandbox);
+  const before=nativeDataSnapshot();nativeOperations=[];retryFaultObserved=false;configureFault();
+  await vm.runInContext('retryStoragePersistence()',sandbox);
+  assert.strictEqual(retryFaultObserved,true,`${name} must reach its injected durable fault point`);
+  nativeWriteFault=null;nativeRemoveFault=null;
+  assert.strictEqual(vm.runInContext('appStorage.state().retryFence',sandbox),true,`${name} must keep ordinary writes fenced after failure`);
+  assert.strictEqual(vm.runInContext('appStorage.state().retryInProgress',sandbox),false,`${name} must end its transaction permit after failure`);
+  if(expectJournal===false)assert.strictEqual(storage.get(retryJournalKey),undefined,`${name} must leave no journal after a clean rollback`);
+  assertNativeSnapshotEqual(before,`${name} must preserve every native before-value`);
+  nativeOperations=[];advanceTime(2500);sandbox.dispatchWindow('pagehide');sandbox.dispatchWindow('beforeunload');
+  assert.deepStrictEqual(nativeOperations.filter(op=>op.key!==retryLockKey).map(op=>op.key),[],`${name} must not let timer/unload writes escape after a failed retry`);
+  assertNativeSnapshotEqual(before,`${name} lifecycle flush must leave native before-values unchanged`);
+  nativeOperations=null;
+}
+
+await retryFailureCase('prepared-marker failure',()=>{nativeWriteFault=(key,value)=>{const fail=key===retryJournalKey&&JSON.parse(value).phase==='prepared';if(fail)retryFaultObserved=true;return fail;};},false);
+await retryFailureCase('selected-key failure with rollback',()=>{let injected=false;nativeWriteFault=key=>{if(!injected&&key===preferenceKey){injected=true;retryFaultObserved=true;return true;}return false;};},false);
+await retryFailureCase('commit-acknowledgement failure with rollback',()=>{nativeWriteFault=(key,value)=>{const fail=key===retryJournalKey&&JSON.parse(value).phase==='committed';if(fail)retryFaultObserved=true;return fail;};},false);
+
+const cleanupBefore=nativeDataSnapshot();
+let cleanupFaultObserved=false;
+nativeRemoveFault=key=>{const fail=key===retryJournalKey;if(fail)cleanupFaultObserved=true;return fail;};
+nativeOperations=[];
+await vm.runInContext('retryStoragePersistence()',sandbox);
+nativeRemoveFault=null;
+nativeOperations=null;
+assert.strictEqual(vm.runInContext('appStorage.state().retryFence',sandbox),false,'a durable committed marker releases the retry fence even when cleanup is pending');
+assert.strictEqual(cleanupFaultObserved,true,'cleanup fault injection should reach committed-journal removal');
+assert.strictEqual(JSON.parse(storage.get(retryJournalKey)).phase,'committed','cleanup failure must retain the verified committed journal for roll-forward');
+assert.notDeepStrictEqual(nativeDataSnapshot(),cleanupBefore,'cleanup-pending retry should retain its already committed live snapshot');
+assert.strictEqual(vm.runInContext('dataTransaction.recoverOnStartup().ok',sandbox),true,'a later recovery should clean up the committed journal');
+assert.strictEqual(storage.get(retryJournalKey),undefined,'successful roll-forward should remove the committed journal');
+
+// F6: failure only at the terminal acknowledgement must never be reported as
+// durable; a fresh adapter still sees the pending event and replay deduplicates.
+vm.runInContext("promptSession.clearActive();promptSession.setCategory('line');if(!startRandomPrompt())throw new Error('could not start ACK fault prompt');",sandbox);
+const nativePromptSkippedBeforeAck=JSON.parse(storage.get('art-trainer-prompt-stats')||'{"skipped":0}').skipped||0;
+let ackFaultArmed=false,ackFaultEventId=null;
+const originalLocalSetItem=sandbox.localStorage.setItem;
+sandbox.localStorage.setItem=(key,value)=>{
+  if(key==='art-trainer-prompt-session'){
+    const data=JSON.parse(value);
+    if(data.pendingTerminal){ackFaultArmed=true;ackFaultEventId=data.pendingTerminal.terminalEventId;}
+    else if(ackFaultArmed&&data.recentTerminalEventId===ackFaultEventId){ackFaultArmed=false;throw new Error('injected terminal acknowledgement failure');}
+  }
+  return originalLocalSetItem(key,value);
+};
+const ackResult=vm.runInContext("finalizePrompt('skipped',{})",sandbox);
+sandbox.localStorage.setItem=originalLocalSetItem;
+assert(ackFaultEventId,'ACK fault injection must observe the durably prepared terminal event');
+assert.strictEqual(ackResult.ok,true,'volatile ACK fallback should still advance practice');
+assert.strictEqual(ackResult.durable,false,'a failed durable ACK must not reuse pre-ACK durability');
+assert.strictEqual(ackResult.volatile,true,'failed durable ACK should be explicitly marked volatile');
+assert.strictEqual(vm.runInContext('volatileTerminalIds.has('+JSON.stringify(ackFaultEventId)+')',sandbox),true,'ACK failure should retain the volatile once-accounted id');
+assert.strictEqual(JSON.parse(storage.get('art-trainer-prompt-session')).pendingTerminal.terminalEventId,ackFaultEventId,'native pending event must remain available for reload replay');
+assert.strictEqual(JSON.parse(storage.get('art-trainer-prompt-stats')).skipped,nativePromptSkippedBeforeAck+1,'aggregate writes before the ACK fault should have succeeded once');
+const replayAdapter=vm.runInContext("ArtTrainerStorage.create({localStorage},{tabId:'ack-fault-replay'})",sandbox);
+const replaySession=vm.runInContext('PromptSession.create(__replayAdapter)',Object.assign(sandbox,{__replayAdapter:replayAdapter}));
+assert.strictEqual(replaySession.load().ok,true,'fresh session adapter should load the native pending event');
+const replayPending=replaySession.snapshot().pendingTerminal;
+assert.strictEqual(replayPending.terminalEventId,ackFaultEventId,'reload recovery must retain the pending terminal id');
+const replayPromptStats=vm.runInContext('PromptStats.create(__replayAdapter)',sandbox);
+assert.strictEqual(replayPromptStats.load().ok,true);
+assert.strictEqual(replayPromptStats.applyTerminalEvent(replayPending).duplicate,true,'replay must deduplicate aggregate data already committed before ACK failure');
+assert.strictEqual(replayPromptStats.snapshot().skipped,nativePromptSkippedBeforeAck+1,'native replay must not double-count the outcome');
+const replayHistoryStats=vm.runInContext('HistoryStats.create(__replayAdapter)',sandbox);
+assert.strictEqual(replayHistoryStats.load({}).ok,true);
+const replayHistoryBefore=JSON.stringify(replayHistoryStats.snapshot());
+assert.strictEqual(replayHistoryStats.applyTerminalEvent(replayPending).duplicate,true,'history replay must deduplicate the same pending event');
+assert.strictEqual(JSON.stringify(replayHistoryStats.snapshot()),replayHistoryBefore,'history replay must not increment the outcome twice');
+const replayAdaptiveStats=vm.runInContext('AdaptivePracticeStats.create(__replayAdapter)',sandbox);
+assert.strictEqual(replayAdaptiveStats.load().ok,true);
+const replayAdaptiveBefore=JSON.stringify(replayAdaptiveStats.snapshot());
+assert.strictEqual(replayAdaptiveStats.recordTerminal(replayPending.adaptiveSummary).duplicate,true,'learning replay must deduplicate the same pending event');
+assert.strictEqual(JSON.stringify(replayAdaptiveStats.snapshot()),replayAdaptiveBefore,'learning replay must not train the same outcome twice');
 
 console.log('Main runtime smoke passed: counts preserved, v3 chunk storage, camera preview/commit, Phase 9 prompt integration, idle rendering, safe clear.');
+})().catch(error=>{console.error(error);process.exitCode=1;});

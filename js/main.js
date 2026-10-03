@@ -1,10 +1,30 @@
 const canvas = document.getElementById('infinite-canvas');
 const inputSurface = document.getElementById('canvas-input-surface') || canvas;
-const ctx = canvas.getContext('2d', { alpha: false });
+const ctx = canvas.getContext('2d', { alpha: true });
 if (!ctx) throw new Error('Canvas 2D context is unavailable.');
+const appStorage = typeof ArtTrainerStorage !== 'undefined' ? ArtTrainerStorage.acquire(window) : (() => {
+  const values = new Map();
+  return { getItem:k=>values.has(String(k))?values.get(String(k)):null, setItem:(k,v)=>values.set(String(k),String(v)), removeItem:k=>values.delete(String(k)), keys:()=>Array.from(values.keys()), state:()=>({readAvailable:false,writeAvailable:false,status:'session-only'}) };
+})();
+const dataTransaction = typeof DataTransaction !== 'undefined' ? DataTransaction.create(appStorage) : null;
+const startupDataRecovery = dataTransaction ? dataTransaction.recoverOnStartup() : {ok:true};
+if (!startupDataRecovery.ok) {
+  const message=document.createElement('div');message.className='storage-recovery-blocked';message.textContent=`Art Trainer paused before loading stored data because an interrupted restore needs recovery: ${startupDataRecovery.error?.message||'unknown error'}. Close other Art Trainer tabs, then reload to retry.`;
+  document.body.replaceChildren(message);
+  throw new Error(message.textContent);
+}
+let dataOperationInProgress=false,dataOperationKind=null,deferredRecognitionBatches=[],deferredFormResults=[];
+const practicePreferences = typeof PracticePreferences !== 'undefined' ? PracticePreferences.create(appStorage) : null;
+let practicePreferencesLoadResult = practicePreferences ? practicePreferences.load() : null;
+const adaptivePracticeStats = typeof AdaptivePracticeStats !== 'undefined' ? AdaptivePracticeStats.create(appStorage) : null;
+let adaptivePracticeLoadResult = adaptivePracticeStats ? adaptivePracticeStats.load() : null;
 const brushSizeInput = document.getElementById('brush-size');
 const sizeDisplay = document.getElementById('size-display');
 const customCursor = document.getElementById('custom-cursor');
+const traceWidthInput = document.getElementById('trace-width');
+if (traceWidthInput && typeof PracticePreferences !== 'undefined') {
+  traceWidthInput.max = String(PracticePreferences.MAX_TRACE_WIDTH_CSS_PX);
+}
 
 // Live camera state follows input immediately. Committed camera state describes
 // the vector frame currently painted into the canvas backing store.
@@ -30,8 +50,8 @@ let persistenceLoadBlocked = false;
 // Phase 3 persistence keeps the canonical top-level key but stores completed
 // history in append-oriented v3 chunks. Legacy/v2 data is only migrated after
 // the next legitimate save, so merely opening the app never rewrites it.
-const strokePersistence = StrokePersistence.create(localStorage);
-const initialLoadResult = strokePersistence.load();
+const strokePersistence = StrokePersistence.create(appStorage);
+let initialLoadResult = strokePersistence.load();
 if (initialLoadResult.ok) {
   strokes = initialLoadResult.strokes;
   if (initialLoadResult.skipped > 0) {
@@ -44,11 +64,11 @@ if (initialLoadResult.ok) {
 
 // Primitive counts now use a tiny store module so Settings can reset one count
 // without reaching into JSON internals. The legacy storage key remains exact.
-const shapeCountsStore = ShapeCounts.create(localStorage, {
+const shapeCountsStore = ShapeCounts.create(appStorage, {
   debounceMs: 250,
   onError: (error) => console.warn('Primitive shape counts could not be persisted.', error)
 });
-const shapeCountsLoadResult = shapeCountsStore.load();
+let shapeCountsLoadResult = shapeCountsStore.load();
 if (!shapeCountsLoadResult.ok) {
   console.warn(
     'Primitive shape counts could not be loaded safely. Existing storage was left untouched; ' +
@@ -59,14 +79,14 @@ if (!shapeCountsLoadResult.ok) {
 
 // Practice telemetry is deliberately independent from drawable history and
 // from the existing lifetime shape-count key. Clear Canvas never touches it.
-const practiceStats = PracticeStats.create(localStorage, {
+const practiceStats = PracticeStats.create(appStorage, {
   debounceMs: 1500,
   onError: (error) => console.warn(
     'Practice telemetry could not be persisted. Drawing will continue and telemetry remains in memory for this session.',
     error
   )
 });
-const practiceLoadResult = practiceStats.load();
+let practiceLoadResult = practiceStats.load();
 if (!practiceLoadResult.ok) {
   console.warn(
     'Practice telemetry could not be loaded safely. Existing practice-stat storage was left untouched; ' +
@@ -78,14 +98,14 @@ if (!practiceLoadResult.ok) {
 // Straight-run direction telemetry is intentionally isolated from the older
 // practice-stats schema. This keeps resets/corruption handling independent and
 // allows Phase 7 direction history to begin honestly at zero.
-const strokeDirectionStats = StrokeDirectionStats.create(localStorage, {
+const strokeDirectionStats = StrokeDirectionStats.create(appStorage, {
   debounceMs: 1500,
   onError: (error) => console.warn(
     'Stroke-direction telemetry could not be persisted. Existing counters will continue normally.',
     error
   )
 });
-const strokeDirectionLoadResult = strokeDirectionStats.load();
+let strokeDirectionLoadResult = strokeDirectionStats.load();
 if (!strokeDirectionLoadResult.ok) {
   console.warn(
     'Stroke-direction telemetry could not be loaded safely. Existing direction storage was left untouched; ' +
@@ -96,14 +116,14 @@ if (!strokeDirectionLoadResult.ok) {
 
 // Shape-variation telemetry is isolated from primitive counts and practice
 // telemetry. Existing lifetime counts are never backfilled or rewritten.
-const shapeVariationStats = ShapeVariationStats.create(localStorage, {
+const shapeVariationStats = ShapeVariationStats.create(appStorage, {
   debounceMs: 1500,
   onError: (error) => console.warn(
     'Shape variation telemetry could not be persisted. Recognition and existing counters will continue normally.',
     error
   )
 });
-const shapeVariationLoadResult = shapeVariationStats.load();
+let shapeVariationLoadResult = shapeVariationStats.load();
 if (!shapeVariationLoadResult.ok) {
   console.warn(
     'Shape variation telemetry could not be loaded safely. Existing variation storage was left untouched; ' +
@@ -115,11 +135,11 @@ if (!shapeVariationLoadResult.ok) {
 // Phase 8 relationship tracking is split into lifetime aggregate data and a
 // lightweight current-canvas instance registry. Old canvas shapes are not
 // backfilled; only shapes recognized by this build enter the registry.
-const shapeRelationshipStats = ShapeRelationshipStats.create(localStorage, {
+const shapeRelationshipStats = ShapeRelationshipStats.create(appStorage, {
   debounceMs: 1500,
   onError: (error) => console.warn('Shape relationship telemetry could not be persisted.', error)
 });
-const relationshipLoadResult = shapeRelationshipStats.load();
+let relationshipLoadResult = shapeRelationshipStats.load();
 if (!relationshipLoadResult.ok) {
   console.warn('Shape relationship data could not be loaded safely; unaffected telemetry will continue.', relationshipLoadResult.error);
 } else if (!persistenceLoadBlocked && strokes.length === 0 && shapeRelationshipStats.canvasSnapshot().instances.length > 0) {
@@ -134,22 +154,22 @@ if (!relationshipLoadResult.ok) {
 // Phase 9 Prompt Randomizer lifetime aggregates are independent from drawing
 // history. Active workflow state is persisted separately so a target can survive
 // reload without turning pre-reload strokes into fresh completion evidence.
-const promptStats = PromptStats.create(localStorage, {
+const promptStats = PromptStats.create(appStorage, {
   debounceMs: 1200,
   onError: (error) => console.warn('Prompt Randomizer statistics could not be persisted.', error)
 });
-const promptStatsLoadResult = promptStats.load();
+let promptStatsLoadResult = promptStats.load();
 if (!promptStatsLoadResult.ok) console.warn('Prompt Randomizer statistics could not be loaded safely.', promptStatsLoadResult.error);
 
-const formPracticeStats = FormPracticeStats.create(localStorage, {
+const formPracticeStats = FormPracticeStats.create(appStorage, {
   debounceMs: 1200,
   onError: (error) => console.warn('3D form-practice statistics could not be persisted.', error)
 });
-const formPracticeLoadResult = formPracticeStats.load();
+let formPracticeLoadResult = formPracticeStats.load();
 if (!formPracticeLoadResult.ok) console.warn('3D form-practice statistics could not be loaded safely.', formPracticeLoadResult.error);
 
-const promptSession = PromptSession.create(localStorage);
-const promptSessionLoadResult = promptSession.load();
+const promptSession = PromptSession.create(appStorage);
+let promptSessionLoadResult = promptSession.load();
 if (!promptSessionLoadResult.ok && !promptSessionLoadResult.recovered) {
   console.warn('Prompt workflow state could not be loaded safely.', promptSessionLoadResult.error);
 }
@@ -166,13 +186,51 @@ function currentTelemetrySnapshot() {
 
 // Historical statistics begin at a factual baseline on first Phase 8 load.
 // Existing lifetime totals are never assigned retroactively to today.
-const historyStats = HistoryStats.create(localStorage, {
+const historyStats = HistoryStats.create(appStorage, {
   debounceMs: 1500,
   onError: (error) => console.warn('Historical statistics could not be persisted.', error)
 });
-const historyLoadResult = historyStats.load(currentTelemetrySnapshot());
+let historyLoadResult = historyStats.load(currentTelemetrySnapshot());
 if (!historyLoadResult.ok) {
   console.warn('Historical statistics could not be loaded safely; lifetime telemetry will continue.', historyLoadResult.error);
+}
+
+let terminalAccountingMessage = '';
+const volatileTerminalIds = new Set();
+const sessionRecoverySnapshots = [];
+function settleTerminalEvent(event, endPrompt = false) {
+  if (!event || !event.terminalEventId) return { ok:false, durable:false, error:new Error('Pending terminal event is incomplete.') };
+  const applied = [];
+  try { applied.push(promptStats.applyTerminalEvent(event)); } catch (error) { applied.push({ ok:false, error }); }
+  try { applied.push(historyStats.applyTerminalEvent(event)); } catch (error) { applied.push({ ok:false, error }); }
+  const target = event.target || {};
+  if (target.family === 'form' || target.family === 'formComposition') {
+    try { applied.push(formPracticeStats.applyTerminalEvent(event)); } catch (error) { applied.push({ ok:false, error }); }
+  }
+  if (adaptivePracticeStats && event.adaptiveSummary) {
+    try { applied.push(adaptivePracticeStats.recordTerminal(event.adaptiveSummary)); } catch (error) { applied.push({ ok:false, error }); }
+  } else applied.push({ ok:false, error:new Error('Adaptive terminal summary is missing.') });
+  const appliedOk = applied.every(result => result && result.ok !== false);
+  const stores = [promptStats, historyStats];
+  if (target.family === 'form' || target.family === 'formComposition') stores.push(formPracticeStats);
+  if (adaptivePracticeStats) stores.push(adaptivePracticeStats);
+  const storesDurable = appliedOk && stores.every(store => { try { return store.flush() === true; } catch (_) { return false; } });
+  const status=appStorage.state?.()||{};
+  const durable=storesDurable&&status.writeAvailable!==false&&!status.sessionOnlyMode;
+  const durablyAcknowledged=durable&&promptSession.markTerminalAccounted(event.terminalEventId,endPrompt);
+  let accounted=durablyAcknowledged;
+  if(!accounted&&appliedOk){accounted=promptSession.markTerminalAccountedVolatile(event.terminalEventId,endPrompt);if(accounted)volatileTerminalIds.add(event.terminalEventId);}
+  const saved=!!durablyAcknowledged;
+  if(saved)terminalAccountingMessage='';
+  else if(accounted)terminalAccountingMessage='Session-only: this outcome and current practice are in memory. Export a backup before closing; retry storage in Settings to save them locally.';
+  else terminalAccountingMessage='This prompt outcome is held for recovery because its practice data could not be applied safely. Export recovery data before reloading.';
+  return { ok:appliedOk&&!!accounted, durable:saved, volatile:!!(accounted&&!saved), applied, error:applied.find(result => result && result.ok === false)?.error || null };
+}
+
+const startupTerminalEvent = promptSession.snapshot().pendingTerminal;
+if (startupTerminalEvent) {
+  const recovery = settleTerminalEvent(startupTerminalEvent, true);
+  if (!recovery.durable) console.warn('A pending prompt outcome remains available for recovery.', recovery.error || terminalAccountingMessage);
 }
 
 // Spatial point filtering is deliberately conservative. The world-space caps
@@ -211,6 +269,8 @@ spatialGrid.rebuild(strokes);
 
 function createRecognitionEngine(onResults) {
   const state = { impl: null, mode: 'fallback' };
+  let engineEpoch = 0;
+  let mirror = null;
 
   function cloneRecognitionMeta(meta) {
     return {
@@ -233,123 +293,136 @@ function createRecognitionEngine(onResults) {
     return cloud;
   }
 
-  function buildFallbackEngine() {
+  function buildFallbackEngine(initialPending = []) {
     const recognizer = ShapeClassifier.createPrimitiveRecognizer();
-    let buffer = [];
+    let localGeneration = 0;
     let timer = null;
     const DEBOUNCE_MS = 700;
     const MAX_EPS = 130;
-    const MAX_TIME_GAP_MS = 4000;
-
-    function process() {
-      if (buffer.length === 0) return;
-
-      const pending = buffer;
-      buffer = [];
-      timer = null;
-
-      const recognitionScale = pending.reduce((m, s) => Math.max(m, s.scale || 1), 1);
-      const run = () => {
-        const results = ShapeClassifier.classifyClusters(pending, {
-          recognizer,
-          maxEps: MAX_EPS,
-          minPts: 1,
-          maxTimeGapMs: MAX_TIME_GAP_MS,
-          scale: recognitionScale
+    const MAX_TIME_GAP_MS = 30000;
+    const core = RecognitionCore.create({
+      classifySingle(stroke) {
+        const result = ShapeClassifier.classifyShape(cloudFromFlat(stroke), recognizer, false, {
+          scale: stroke.scale || 1,
+          sourceScaleSummary: ShapeClassifier.summarizeSourceScales([stroke], stroke.scale || 1)
         });
-        if (results.length > 0) onResults(results);
-      };
+        return result && result.name ? result : null;
+      },
+      classifyClusters(pending) {
+        const recognitionScale = pending.reduce((m, s) => Math.max(m, s.scale || 1), 1);
+        return ShapeClassifier.classifyClusters(pending, {
+          recognizer, maxEps: MAX_EPS, minPts: 1, maxTimeGapMs: MAX_TIME_GAP_MS, scale: recognitionScale
+        });
+      }
+    });
+    if (initialPending.length) core.restorePending(initialPending);
 
+    function process(generation) {
+      timer = null;
+      const run = () => {
+        if (generation !== localGeneration) return;
+        const out = core.analyze();
+        if (out.results.length) deliver(out.results, engineEpoch);
+      };
       if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 500 });
       else setTimeout(run, 0);
+    }
+    function schedule() {
+      clearTimeout(timer);
+      const generation = localGeneration;
+      timer = setTimeout(() => process(generation), DEBOUNCE_MS);
     }
 
     return {
       addStroke(meta, sourceCoords) {
         const stroke = cloneRecognitionMeta(meta);
-        // The fallback keeps one flat numeric copy and only creates Point
-        // objects when classification actually runs.
         stroke.coords = sourceCoords.slice();
-        const cloud = cloudFromFlat(stroke);
-        const singleResult = ShapeClassifier.classifyShape(
-          cloud,
-          recognizer,
-          false,
-          {
-            scale: stroke.scale || 1,
-            sourceScaleSummary: ShapeClassifier.summarizeSourceScales([stroke], stroke.scale || 1)
-          }
-        );
-
-        if (singleResult && singleResult.name) {
-          onResults([{
-            name: singleResult.name,
-            score: singleResult.score,
-            variation: singleResult.variation || null,
-            relationship: singleResult.relationship || null,
-            sourceStrokeIds: [stroke.id]
-          }]);
-          return;
-        }
-
-        buffer.push(stroke);
-        clearTimeout(timer);
-        timer = setTimeout(process, DEBOUNCE_MS);
+        const added = core.addStroke(stroke);
+        if (added.results.length) deliver(added.results, engineEpoch);
+        if (!added.fastPath) schedule();
       },
       flushNow() {
         clearTimeout(timer);
         timer = null;
-        process();
+        process(localGeneration);
       },
       reset() {
         clearTimeout(timer);
         timer = null;
-        buffer = [];
+        localGeneration++;
+        core.clear();
       }
     };
+  }
+
+  mirror = RecognitionCore.create({ classifySingle: () => null, classifyClusters: () => [] });
+
+  function deliver(results, epoch) {
+    if (epoch !== engineEpoch) return;
+    for (const result of results || []) mirror.removePendingIds(result.sourceStrokeIds || []);
+    onResults(results || [], epoch);
   }
 
   try {
     const worker = new Worker('js/recognizer.worker.js');
     worker.onmessage = (e) => {
-      if (e.data.type === 'recognition-result') onResults(e.data.results);
+      const d = e.data || {};
+      if (d.type !== 'recognition-result' || d.epoch !== engineEpoch) return;
+      deliver(d.results || [], engineEpoch);
     };
     worker.onerror = (err) => {
       console.warn('Recognition worker crashed — switching to main-thread fallback.', err);
+      const recover = mirror.snapshotPending();
+      engineEpoch++;
+      mirror.clear();
+      try { worker.terminate(); } catch (_) {}
       state.mode = 'fallback';
-      state.impl = buildFallbackEngine();
+      state.impl = buildFallbackEngine(recover);
     };
     state.mode = 'worker';
     state.impl = {
       addStroke(meta, sourceCoords) {
         const stroke = cloneRecognitionMeta(meta);
+        const recoveryStroke = Object.assign({}, stroke, { coords: sourceCoords.slice() });
+        mirror.addStroke(recoveryStroke);
         if (sourceCoords.length >= RECOGNITION_TRANSFER_MIN_COORDS && typeof Float64Array !== 'undefined') {
           // Long strokes benefit from one contiguous copy whose buffer can be
           // transferred instead of structured-cloning hundreds of JS numbers.
           const coords = new Float64Array(sourceCoords);
           stroke.coords = coords;
-          worker.postMessage({ type: 'add-stroke', stroke }, [coords.buffer]);
+          worker.postMessage({ type: 'add-stroke', stroke, epoch: engineEpoch }, [coords.buffer]);
         } else {
           stroke.coords = sourceCoords.slice();
-          worker.postMessage({ type: 'add-stroke', stroke });
+          worker.postMessage({ type: 'add-stroke', stroke, epoch: engineEpoch });
         }
       },
-      flushNow: () => worker.postMessage({ type: 'flush-now' }),
-      reset: () => worker.postMessage({ type: 'reset' })
+      flushNow: () => worker.postMessage({ type: 'flush-now', epoch: engineEpoch }),
+      reset() {
+        engineEpoch++;
+        mirror.clear();
+        worker.postMessage({ type: 'reset', epoch: engineEpoch });
+      }
     };
   } catch (err) {
     console.warn(
-      'Web Workers unavailable (running via file://?). Using main-thread fallback. ' +
-      'Run "node server.js" to enable full off-thread recognition.', err
+      'Web Workers unavailable in this browser context. Using the offline main-thread recognizer.', err
     );
     state.mode = 'fallback';
     state.impl = buildFallbackEngine();
   }
 
   return {
-    addStroke: (meta, coords) => state.impl.addStroke(meta, coords),
+    addStroke(meta, coords) {
+      if (!state.impl) return;
+      if (state.mode === 'fallback') mirror.addStroke(Object.assign({}, cloneRecognitionMeta(meta), { coords: coords.slice() }));
+      state.impl.addStroke(meta, coords);
+    },
     flushNow: () => state.impl.flushNow(),
-    reset: () => state.impl.reset(),
+    reset() {
+      engineEpoch++;
+      mirror.clear();
+      state.impl.reset();
+    },
     mode: () => state.mode
   };
 }
@@ -360,9 +433,9 @@ function createFormRecognitionEngine(onResult) {
   function runFallback(payload) {
     const run = () => {
       let result;
-      try { result = FormAttemptMatcher.analyze(payload.target, payload.strokes || []); }
+      try { result = FormAttemptMatcher.analyze(payload.target, payload.strokes || [], payload); }
       catch (error) { result = { accepted: false, error: String(error && error.message || error) }; }
-      onResult({ promptId: payload.promptId, generation: payload.generation, revision: payload.revision, result });
+      onResult({ promptId: payload.promptId, generation: payload.generation, revision: payload.revision, targetRevision:payload.targetRevision, result });
     };
     if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 240 });
     else setTimeout(run, 0);
@@ -385,6 +458,7 @@ function createFormRecognitionEngine(onResult) {
   }
   return {
     analyze(payload) {
+      payload=Object.assign({targetRevision:0,assessmentMode:'translation-aligned'},payload||{});
       if (worker) worker.postMessage(Object.assign({ type: 'analyze-form' }, payload));
       else runFallback(payload);
     },
@@ -395,6 +469,9 @@ function createFormRecognitionEngine(onResult) {
 
 let promptFormStrokes = [];
 let promptShapeCandidates = [];
+let promptRawCandidates = [];
+let promptRawCoordinatePairs = 0;
+let promptAttemptTruncated = false;
 let promptDirectionCandidates = [];
 let promptCornerCandidates = [];
 let promptRelationshipEvents = [];
@@ -405,13 +482,15 @@ let promptApproximationResult = null;
 let promptFormDebounceTimer = null;
 let promptCompletionTimer = null;
 let promptCompletionAck = null;
+let promptCompletionDueAt = null;
+let promptCompletionResumeCallback = null;
 
-const formRecognitionEngine = createFormRecognitionEngine((message) => {
+function applyFormRecognitionResult(message) {
   const snap = promptSession.snapshot();
   if (snap.state !== 'active' || !snap.active) return;
   const target = snap.active.target;
   if (!['form','formComposition'].includes(target.family)) return;
-  if (message.promptId !== target.promptId || message.generation !== snap.generation || message.revision !== snap.active.candidateRevision) return;
+  if (message.promptId !== target.promptId || message.generation !== snap.generation || message.revision !== snap.active.candidateRevision || message.targetRevision !== snap.active.targetRevision) return;
   promptFormResult = message.result || null;
   if (promptFormResult) {
     promptBestFormResult = (typeof FormAttemptMatcher !== 'undefined' && FormAttemptMatcher && typeof FormAttemptMatcher.retainBest === 'function')
@@ -420,9 +499,13 @@ const formRecognitionEngine = createFormRecognitionEngine((message) => {
   }
   updatePromptApproximation();
   if (message.result && message.result.accepted) completeActivePrompt({ source: target.family, formResult: message.result });
+}
+const formRecognitionEngine = createFormRecognitionEngine((message) => {
+  if(dataOperationInProgress){if(dataOperationKind==='export')deferredFormResults.push(message);return;}
+  applyFormRecognitionResult(message);
 });
 
-const recognitionEngine = createRecognitionEngine((results) => {
+function applyRecognitionResults(results) {
   for (const result of results) {
     if (!ShapeCounts.SHAPES.includes(result.name)) continue;
     shapeCountsStore.record(result.name);
@@ -464,8 +547,8 @@ const recognitionEngine = createRecognitionEngine((results) => {
           if (promptRelationshipEvents.length > 48) promptRelationshipEvents.splice(0, promptRelationshipEvents.length - 48);
         }
         updatePromptApproximation();
-        if (target.family === 'primitive' && PromptMatcher.matchPrimitive(target, result, { recognitionBoundaryId: boundary }).matched) {
-          completeActivePrompt({ source: 'primitive', recognition: result });
+        if (target.family === 'primitive' && promptApproximationResult?.accepted) {
+          completeActivePrompt({ source: 'primitive-evaluator', recognition: result, evaluatorResult:promptApproximationResult });
         } else if (target.family === 'relationship' && relationshipResult && relationshipResult.ok) {
           const ids = new Set(promptSession.snapshot().active?.promptRelationshipInstanceIds || []);
           for (const event of relationshipResult.events || []) {
@@ -484,6 +567,10 @@ const recognitionEngine = createRecognitionEngine((results) => {
     else if (statsDrawerState.mode === 'history') renderStatsDrawer();
     flashHUDItem(result.name);
   }
+}
+const recognitionEngine = createRecognitionEngine((results) => {
+  if(dataOperationInProgress){if(dataOperationKind==='export')deferredRecognitionBatches.push(results);return;}
+  applyRecognitionResults(results);
 });
 
 // --- Shape HUD Logic ---
@@ -546,7 +633,10 @@ const statsDrawerState = {
   relationshipView: 'overview',
   relationshipPair: null,
   pendingResetDomain: null,
-  resetMessage: ''
+  resetMessage: '',
+  backupMessage: '',
+  importPreview: null,
+  importSelection: null
 };
 
 function buildCoverageSnapshot() {
@@ -601,15 +691,135 @@ function rememberPromptDescriptor(target) {
   while (recentPromptDescriptors.length > 16) recentPromptDescriptors.shift();
 }
 
+function compactPromptNoveltyDescriptor(target){
+  const d=window.PromptDiversity?.describe?.(target);if(!d)return null;
+  return{family:d.family||'',targetType:d.targetType||null,itemCount:d.itemCount||0,relation:d.relation||null,relationTopology:(d.relationTopology||[]).slice(0,3),formPair:(d.formPair||[]).slice(0,2),items:(d.items||[]).slice(0,3).map(x=>({type:x.type||'',size:Number.isFinite(x.size)?x.size:null,proportion:Number.isFinite(x.proportion)?x.proportion:null,rotation:Number.isFinite(x.rotation)?x.rotation:null,rotationPeriod:Number.isFinite(x.rotationPeriod)?x.rotationPeriod:null,formAxis:Number.isFinite(x.formAxis)?x.formAxis:null,scale:Number.isFinite(x.scale)?x.scale:null})),layoutVectors:(d.layoutVectors||[]).slice(0,3).map(x=>({angle:x.angle,dist:x.dist}))};
+}
+
+function featureKeyNovelty(descriptor,recent){
+  const keys=new Set(descriptor?.featureKeys||[]);if(!keys.size||!recent?.length)return 1;
+  let nearest=1;for(const prior of recent){const old=new Set(prior?.featureKeys||[]);if(!old.size)continue;let overlap=0;for(const key of keys)if(old.has(key))overlap++;const distance=1-overlap/Math.max(1,new Set([...keys,...old]).size);nearest=Math.min(nearest,distance);}return nearest;
+}
+
+function promptSeed() { if (window.crypto?.getRandomValues) { const value=new Uint32Array(1); window.crypto.getRandomValues(value); return value[0]>>>0; } return (Math.random()*0xffffffff)>>>0; }
+
+function adaptivePromptCells(category, mode, profile, seed, displayScale, recentDescriptors=[]) {
+  const candidates=[];
+  const recentNovelty=recentDescriptors.map(x=>x?.noveltyDescriptor).filter(Boolean);
+  const cell=(target,descriptor,factory=null)=>{const visual=target?.match||target?.items?.length?compactPromptNoveltyDescriptor(target):null;const novelty=visual&&recentNovelty.length?PromptDiversity.minRecentDistance(visual,recentNovelty):featureKeyNovelty(descriptor,recentDescriptors);candidates.push({target,descriptor,leafKey:descriptor.leafKey,factory,novelty});};
+  const effectiveMode=(category==='line'||category==='angle')?'2d':mode;
+  const lineAllowed=category==='line'||(category==='mixed'&&effectiveMode!=='3d');
+  const angleAllowed=category==='angle'||(category==='mixed'&&effectiveMode!=='3d');
+  const shapeAllowed=category==='shape'||category==='mixed'||mode==='3d';
+  if(lineAllowed){
+    for(let o=0;o<24;o++)for(let l=0;l<3;l++){
+      const descriptor={category:'line',family:'direction',orientationBin:o,lengthBin:l,featureKeys:[`line|orientation|${o}`,`line|length|${l}`],jointKey:`joint|line|orientation=${o}|length=${l}`,leafKey:`line|orientation|${o}|length|${l}`};
+      cell({category:'line',family:'direction'},descriptor,{kind:'line',orientationBin:o,lengthBin:l});
+    }
+  }
+  if(angleAllowed){
+    const sizeBins=profile==='simple'?[1,2]:[0,1,2];
+    const ratioBins=[0,1,2];
+    for(let o=0;o<24;o++)for(let a=0;a<10;a++)for(const r of ratioBins)for(const z of sizeBins){
+      const descriptor={category:'angle',family:'corner',orientationBin:o,angleBin:a,ratioBin:r,sizeBin:z,featureKeys:[`angle|interior|${a}`,`angle|orientation|${o}`,`angle|ratio|${r}`,`angle|size|${z}`],jointKey:`joint|angle|interior=${a}|orientation=${o}|ratio=${r}`,leafKey:`angle|interior|${a}|orientation|${o}|ratio|${r}|size|${z}`};
+      cell({category:'angle',family:'corner'},descriptor,{kind:'angle',orientationBin:o,angleBin:a,ratioBin:r,sizeBin:z});
+    }
+  }
+  if(shapeAllowed&&mode!=='3d'){
+    const sizeValues=[56,78,112];
+    const typeData={
+      Triangle:{proportions:[{key:'equilateral',subtype:'equilateral',period:120},{key:'narrow-tall',subtype:'narrow-tall',period:360},{key:'broad-flat',subtype:'broad-flat',period:360}]},
+      Square:{proportions:[{key:0,aspect:1.1,period:90},{key:1,aspect:1.45,period:180},{key:2,aspect:2.1,period:180},{key:3,aspect:2.8,period:180}]},
+      Circle:{proportions:[{key:0,aspect:1.1,period:null},{key:1,aspect:1.4,period:180},{key:2,aspect:2.1,period:180},{key:3,aspect:2.8,period:180}]}
+    };
+    for(const type of ['Triangle','Square','Circle'])for(let z=0;z<3;z++)for(const proportion of typeData[type].proportions){
+      if(type!=='Triangle'&&proportion.aspect>({simple:type==='Square'?1.8:1.7,varied:type==='Square'?2.8:2.3,full:type==='Square'?3.6:3.1}[profile]))continue;
+      const rotationBins=proportion.period?proportion.period/15:1;
+      for(let rb=0;rb<rotationBins;rb++){
+        const featureKeys=[`shape|${type}|size|${z}`];
+        if(type==='Triangle')featureKeys.push(`shape|Triangle|subtype|${proportion.key}`);else featureKeys.push(`shape|${type}|proportion|${proportion.key}`);
+        if(proportion.period)featureKeys.push(`shape|${type}|rotation|${proportion.period}|${rb}`);
+        const jointKey=`joint|shape|${type}|size=${z}${proportion.period?`|rotation=${proportion.period}:${rb}`:''}${type==='Triangle'?`|subtype=${proportion.key}`:`|proportion=${proportion.key}`}`;
+        const descriptor={category:'shape',family:'primitive',type,sizeBin:z,proportionBin:proportion.key,rotationPeriod:proportion.period,rotationBin:proportion.period?rb:null,featureKeys,jointKey,leafKey:featureKeys.slice().sort().join('|')};
+        const goal=sizeValues[z], rotationDeg=proportion.period?rb*15+7.5:0;
+        const features={sizeCssPx:goal,aspectRatio:proportion.aspect,rotationDeg,subtype:proportion.subtype,rotationPeriod:proportion.period,rotationBin:rb};
+        cell({category:'shape',family:'primitive',targetType:type},descriptor,{kind:'primitive',type,features});
+      }
+    }
+  }
+  if(shapeAllowed){
+    const rng=PromptGenerator.mulberry32((seed^0xA5A5A5A5)>>>0);
+    const count=mode==='3d'?96:48;
+    for(let i=0;i<count;i++){
+      const s=(seed+Math.imul(i+1,0x9e3779b1))>>>0;
+      const structure=PromptGenerator.chooseStructure({seed:s,mode,profile,category:'shape',telemetry:promptTelemetryContext()});
+      const target=PromptGenerator.realizeStructure(structure,{seed:s,rootSeed:seed,mode:structure.mode,profile});
+      const descriptor=PromptGeometry.descriptor(target,displayScale);
+      if(descriptor)cell(target,descriptor,{kind:'realized',target});
+    }
+    void rng;
+  }
+  return candidates;
+}
+
+function materializeAdaptiveCells(candidates,seed,profile){
+  const out=[];for(let index=0;index<candidates.length;index++){
+    const cell=candidates[index],factory=cell.factory;if(factory?.kind!=='primitive'){out.push(cell);continue;}
+    const type=factory.type,z=Number(cell.descriptor?.sizeBin)||0,targetSize=[56,78,112][z];let features=Object.assign({},factory.features||{});
+    if(type==='Circle')features.sizeCssPx=targetSize/(Math.sqrt(Math.PI)/2*.999);
+    else if(type==='Triangle')features.sizeCssPx=targetSize/({equilateral:.669,'narrow-tall':.47,'broad-flat':.53}[features.subtype]||.55);
+    else features.sizeCssPx=targetSize;
+    // Triangle target rotation describes its apex ray; local geometry starts
+    // with that ray at -90 degrees, so account for the quarter turn here.
+    features.rotationDeg=(Number(features.rotationDeg)||0)+(type==='Triangle'?90:0);
+    const expected=new Set(cell.descriptor.featureKeys||[]);
+    for(let attempt=0;attempt<16;attempt++){
+      const realizationSeed=(seed^Math.imul(index+1,0x9e3779b1)^Math.imul(attempt+1,0x85ebca6b))>>>0;
+      const target=PromptGenerator.realizeStructure({mode:'2d',family:'primitive',category:'shape',targetType:type,features},{seed:realizationSeed,rootSeed:realizationSeed,mode:'2d',profile});
+      const descriptor=PromptGeometry.descriptor(target,1);
+      if(descriptor&&descriptor.featureKeys.length===expected.size&&descriptor.featureKeys.every(key=>expected.has(key))){out.push({...cell,target,descriptor,leafKey:descriptor.leafKey,factory:{kind:'materialized',target}});break;}
+    }
+  }return out;
+}
+
 function generatePromptForCurrentMode() {
-  const state = promptSession.state(), mode = state.mode, profile = state.profile;
-  return PromptGenerator.generate({
-    mode,
-    profile,
-    telemetry: promptTelemetryContext(),
-    recentDescriptors: recentPromptDescriptors,
-    batchSize: 8
-  });
+  const state=promptSession.state(),mode=state.mode,profile=state.profile,category=state.category||'mixed';
+  const effectiveMode=(category==='line'||category==='angle')?'2d':mode;
+  const fallback=()=>{const fallbackSeed=promptSeed(),structure=PromptGenerator.chooseStructure({seed:fallbackSeed,mode:effectiveMode,profile,category,telemetry:promptTelemetryContext()});return PromptGenerator.realizeStructure(structure,{seed:fallbackSeed,rootSeed:fallbackSeed,mode:structure.mode,profile});};
+  if(!adaptivePracticeStats||typeof AdaptiveSelector==='undefined'||typeof PromptGeometry==='undefined')return fallback();
+  const preferences=practicePreferences?.snapshot(),traceExpected=!!(preferences?.trace.enabled&&preferences.trace.opacity>0),fit=traceExpected?TraceReference.fit(preferences.trace.widthCssPx,window.innerWidth,window.innerHeight):{displayScale:1};
+  const seed=promptSeed(),model=adaptivePracticeStats.snapshot(),cells=materializeAdaptiveCells(adaptivePromptCells(category,effectiveMode,profile,seed,fit.displayScale,model.recentDescriptors),seed,profile);
+  const selected=AdaptiveSelector.select({candidates:cells,model,assistance:traceExpected?'traced':'freehand',seed,category,recent:model.recentDescriptors});
+  if(!selected)return fallback();
+  const selectedCell=cells.find(c=>c.leafKey===selected.reasonDetails.leafKey);
+  let target;
+  if(selectedCell?.factory?.kind==='realized'||selectedCell?.factory?.kind==='materialized')target=selectedCell.factory.target||selected.target;
+  else if(selected.target.category==='line'){
+    const chosen=selectedCell?.factory||{};
+    const len=chosen.lengthBin===0?61:chosen.lengthBin===1?90:(profile==='simple'?110:profile==='varied'?118:129);
+    target=PromptGenerator.realizeStructure({mode:'2d',family:'direction',category:'line',features:{orientationBin:chosen.orientationBin,lengthCssPx:len}},{seed,rootSeed:seed,mode:'2d',profile});
+  } else if(selected.target.category==='angle'){
+    const chosen=selectedCell?.factory||{};
+    const targetSize=chosen.sizeBin===0?124:chosen.sizeBin===1?(profile==='simple'?147:145):(profile==='simple'?165:174);
+    target=PromptGenerator.realizeStructure({mode:'2d',family:'corner',category:'angle',features:{orientationBin:chosen.orientationBin,angleBin:chosen.angleBin,ratioBin:chosen.ratioBin,overallScaleCssPx:targetSize}},{seed,rootSeed:seed,mode:'2d',profile});
+  } else if(selected.target.family==='primitive'&&selected.target.targetType){
+    const chosen=selectedCell?.factory||{};
+    const feature=Object.assign({},chosen.features||{}),type=chosen.type||selected.target.targetType,z=selectedCell?.descriptor?.sizeBin??0;
+    const targetSize=[56,78,112][z];
+    if(type==='Circle')feature.sizeCssPx=targetSize/(Math.sqrt(Math.PI)/2*0.999);
+    else if(type==='Triangle')feature.sizeCssPx=targetSize/({equilateral:.669,'narrow-tall':.47,'broad-flat':.53}[feature.subtype]||.55);
+    else feature.sizeCssPx=targetSize;
+    if(Number.isFinite(feature.aspectRatio))feature.aspectRatio=feature.aspectRatio;
+    feature.rotationDeg=(Number.isFinite(feature.rotationDeg)?feature.rotationDeg:0)+(type==='Triangle'?90:0);
+    target=PromptGenerator.realizeStructure({mode:'2d',family:'primitive',category:'shape',targetType:type,features:feature},{seed,rootSeed:seed,mode,profile});
+  } else target=selected.target;
+  if(!target)return null;
+  if((category==='line'&&target.family!=='direction')||(category==='angle'&&target.family!=='corner'))return fallback();
+  const actualCategory=target.category||selected.target.category||'shape',selectedFactoryKind=selectedCell?.factory?.kind,descriptorScale=['materialized','line','angle'].includes(selectedFactoryKind)?1:fit.displayScale,descriptor=PromptGeometry.descriptor(target,descriptorScale);
+  const detail=Object.assign({},selected.reasonDetails,{category:actualCategory,leafKey:descriptor?.leafKey||selected.reasonDetails.leafKey,actualFeatureKeys:descriptor?.featureKeys||[]});
+  target.configuredCategory=category;target.configuredMode=mode;target.learningDescriptor=descriptor;target.selection={learnerVersion:1,reasonCode:selected.reasonCode,reason:AdaptiveSelector.reasonText({reasonCode:selected.reasonCode,reasonDetails:detail}),reasonDetails:detail,targetedLeafKey:selected.reasonDetails.leafKey,seed,selectionMetadata:selected.selectionMetadata,displayScale:fit.displayScale};
+  if(traceExpected)target.referenceScale=fit.displayScale;
+  return target;
 }
 
 function setPromptCardOpen(open) {
@@ -643,6 +853,64 @@ function renderPromptApproximation() {
   el.textContent = `Approximation: ${Number.isInteger(value) ? `${value}%` : '—'}`;
 }
 
+function traceTransformChanged(a,b){if(!a||!b)return true;return Math.abs(a.displayScale-b.displayScale)>1e-6||Math.abs(a.screenAnchor?.x-b.screenAnchor?.x)>0.5||Math.abs(a.screenAnchor?.y-b.screenAnchor?.y)>0.5;}
+
+function renderTraceReference(snapshot=promptSession.snapshot()){
+  const layer=document.getElementById('trace-reference-layer'),actual=document.getElementById('trace-actual-width'),prefs=practicePreferences?.snapshot();
+  if(!layer||!prefs||typeof TraceReference==='undefined')return null;
+  const active=snapshot.state==='active'?snapshot.active:null;
+  if(!active){layer.hidden=true;layer.replaceChildren();if(actual)actual.textContent='';return null;}
+  const visible=!!(prefs.trace.enabled&&prefs.trace.opacity>0),fit=visible?TraceReference.fit(prefs.trace.widthCssPx,window.innerWidth,window.innerHeight):null;
+  let targetChanged=false;
+  if(visible){targetChanged=traceTransformChanged(active.effectiveTransform,fit);const contextChanged=active.assessmentMode!=='fixed-screen'||targetChanged;const alreadyRebased=targetChanged&&!!active.effectiveTransform&&promptRawCandidates.length?interruptActivePromptAttempt(true):false;if(contextChanged)promptSession.setAssessmentContext({visibleTrace:true,effectiveTransform:{displayScale:fit.displayScale,screenAnchor:fit.screenAnchor,actualWidthCssPx:fit.actualWidthCssPx,preferredWidthCssPx:fit.preferredWidthCssPx},targetChanged:targetChanged&&!!active.effectiveTransform&&!alreadyRebased});}
+  else if(active.assessmentMode==='fixed-screen')promptSession.setAssessmentContext({visibleTrace:false,effectiveTransform:active.effectiveTransform});
+  const result=TraceReference.render(layer,active.target,prefs.trace,{width:window.innerWidth,height:window.innerHeight});
+  if(actual){const size=result?Math.round(result.actualWidthCssPx):0;actual.textContent=result&&Math.abs(size-prefs.trace.widthCssPx)>1?`Preferred ${prefs.trace.widthCssPx}px · shown ${size}px`:result?`Shown at ${size}px`:`Preferred ${prefs.trace.widthCssPx}px`;}
+  return result;
+}
+
+function interruptActivePromptAttempt(targetChanged=false){
+  const snap=promptSession.snapshot();if(snap.state!=='active'||!snap.active)return false;
+  const hasInk=promptRawCandidates.length>0||promptFormStrokes.length>0||!!(isDrawing&&currentStroke&&currentStroke.coords.length>2);
+  promptSession.recordInterruptedAttempt(hasInk);
+  if(hasInk)promptSession.beginAttempt(recognitionStrokeId,targetChanged);
+  clearPromptCandidateEvidence();
+  return hasInk;
+}
+
+function syncTracePreferenceControls(trace=practicePreferences?.snapshot().trace){
+  if(!trace)return;
+  for(const input of document.querySelectorAll?.('[data-trace-setting="opacity"]')||[]){input.value=String(trace.opacity);input.disabled=!!isDrawing;const output=input.parentElement?.querySelector?.('output');if(output)output.textContent=`${Math.round(trace.opacity*100)}%`;}
+  for(const input of document.querySelectorAll?.('[data-trace-setting="widthCssPx"]')||[]){input.value=String(trace.widthCssPx);input.disabled=!!isDrawing;const output=input.parentElement?.querySelector?.('output');if(output)output.textContent=`${trace.widthCssPx} px`;}
+}
+
+function changeTracePreferences(patch){
+  if(!practicePreferences||isDrawing||dataOperationInProgress)return false;
+  const before=practicePreferences.snapshot().trace,wasVisible=before.enabled&&before.opacity>0;
+  if(!practicePreferences.setTrace(patch))return false;
+  const after=practicePreferences.snapshot().trace,isVisible=after.enabled&&after.opacity>0,snap=promptSession.snapshot();
+  if(snap.state==='active'&&snap.active){
+    const modeChanged=wasVisible!==isVisible,widthChanged=before.widthCssPx!==after.widthCssPx;
+    const nextTransform=isVisible?TraceReference.fit(after.widthCssPx,window.innerWidth,window.innerHeight):snap.active.effectiveTransform;
+    const geometryChanged=widthChanged||(isVisible&&traceTransformChanged(snap.active.effectiveTransform,nextTransform));
+    if(modeChanged||geometryChanged){const interrupted=interruptActivePromptAttempt(geometryChanged);promptSession.setAssessmentContext({visibleTrace:isVisible,effectiveTransform:nextTransform?{displayScale:nextTransform.displayScale,screenAnchor:nextTransform.screenAnchor,actualWidthCssPx:nextTransform.actualWidthCssPx,preferredWidthCssPx:nextTransform.preferredWidthCssPx}:snap.active.effectiveTransform,targetChanged:geometryChanged&&!interrupted});}
+  }
+  renderPromptCard();
+  syncTracePreferenceControls(after);
+  return true;
+}
+
+let tracePreferenceFrame=null;
+let pendingTracePreferencePatch=null;
+function queueTracePreferenceChange(patch){pendingTracePreferencePatch=Object.assign(pendingTracePreferencePatch||{},patch);if(tracePreferenceFrame!==null)return;tracePreferenceFrame=requestAnimationFrame(()=>{tracePreferenceFrame=null;const next=pendingTracePreferencePatch;pendingTracePreferencePatch=null;if(next)changeTracePreferences(next);});}
+function drainPendingTracePreferenceChange(){
+  if(tracePreferenceFrame!==null){cancelAnimationFrame(tracePreferenceFrame);tracePreferenceFrame=null;}
+  const patch=pendingTracePreferencePatch;pendingTracePreferencePatch=null;
+  if(!patch)return true;
+  if(isDrawing||dataOperationInProgress){pendingTracePreferencePatch=Object.assign(pendingTracePreferencePatch||{},patch);return false;}
+  return changeTracePreferences(patch);
+}
+
 function renderPromptCard() {
   const card = document.getElementById('prompt-card');
   if (!card) return;
@@ -654,20 +922,29 @@ function renderPromptCard() {
   const title = document.getElementById('prompt-title');
   const reference = document.getElementById('prompt-reference');
   const instruction = document.getElementById('prompt-instruction');
+  const why = document.getElementById('prompt-why');
+  const terminalNotice=document.getElementById('prompt-terminal-notice');
+  const categorySelector = document.getElementById('prompt-category-selector');
+  const dimensionSelector = document.getElementById('prompt-mode-selector');
   const acknowledging = snap.state === 'completing' && !!promptCompletionAck;
   if (idle) idle.hidden = snap.state !== 'idle';
   if (active) active.hidden = snap.state !== 'active';
   if (complete) complete.hidden = !acknowledging;
+  if(terminalNotice){terminalNotice.hidden=!terminalAccountingMessage;terminalNotice.textContent=terminalAccountingMessage;}
   if (close) close.hidden = snap.state !== 'idle';
   const displayTarget = snap.active?.target || promptCompletionAck?.target || null;
   if (title) title.textContent = promptTitleText(displayTarget);
   if (snap.state === 'active' && snap.active) {
     if (reference) reference.innerHTML = snap.active.target.reference?.svg || '';
     if (instruction) instruction.textContent = snap.active.target.instruction || 'Draw the reference.';
+    if (why) why.textContent = snap.active.target.selection?.reason || 'Adding variety to your practice.';
   } else {
     if (reference) reference.textContent = '';
     if (instruction) instruction.textContent = '';
+    if (why) why.textContent = '';
   }
+  if(categorySelector)for(const category of PromptSession.CATEGORIES||['line','shape','angle','mixed']){const button=document.getElementById(`prompt-category-${category}`);if(button)button.setAttribute('aria-pressed',snap.category===category?'true':'false');}
+  if(dimensionSelector)dimensionSelector.hidden=snap.category==='line'||snap.category==='angle';
   for (const mode of PromptSession.MODES) {
     const b = document.getElementById(`prompt-mode-${mode}`);
     if (b) b.setAttribute('aria-pressed', snap.mode === mode ? 'true' : 'false');
@@ -676,6 +953,16 @@ function renderPromptCard() {
     const b = document.getElementById(`prompt-profile-${profile}`);
     if (b) b.setAttribute('aria-pressed', snap.profile === profile ? 'true' : 'false');
   }
+  const prefs=practicePreferences?.snapshot();
+  const traceButton=document.getElementById('prompt-trace-toggle');
+  if(traceButton){traceButton.setAttribute('aria-pressed',prefs?.trace.enabled?'true':'false');traceButton.disabled=!!isDrawing;}
+  const opacity=document.getElementById('trace-opacity'),width=document.getElementById('trace-width');
+  const opacityValue=document.getElementById('trace-opacity-value'),widthValue=document.getElementById('trace-width-value');
+  if(opacity&&prefs){opacity.value=String(prefs.trace.opacity);opacity.disabled=!!isDrawing;}
+  if(width&&prefs){width.value=String(prefs.trace.widthCssPx);width.disabled=!!isDrawing;}
+  if(opacityValue&&prefs)opacityValue.textContent=`${Math.round(prefs.trace.opacity*100)}%`;
+  if(widthValue&&prefs)widthValue.textContent=`${prefs.trace.widthCssPx} px`;
+  renderTraceReference(snap);
   renderPromptApproximation();
 }
 
@@ -696,9 +983,15 @@ function updatePromptApproximation() {
     renderPromptApproximation();
     return null;
   }
-  promptApproximationResult = (typeof PromptSimilarity !== 'undefined' && PromptSimilarity && typeof PromptSimilarity.score === 'function')
-    ? PromptSimilarity.score(snap.active.target, promptEvidenceSnapshot())
-    : null;
+  const active=snap.active,scaleValue=active.effectiveTransform?.displayScale||active.target.referenceScale||1;
+  const evaluatorTarget=typeof PromptGeometry!=='undefined'?PromptGeometry.scaleTarget(active.target,scaleValue):active.target;
+  const isForm=['form','formComposition'].includes(active.target.family),formResult=promptFormResult;
+  const rawResult=isForm&&typeof AttemptEvaluator!=='undefined'
+    ?AttemptEvaluator.adaptFormResult(formResult)
+    :typeof AttemptEvaluator!=='undefined'&&promptRawCandidates.length&&!promptAttemptTruncated
+      ?AttemptEvaluator.evaluate({target:evaluatorTarget,candidates:promptRawCandidates,assistance:active.assessmentMode==='fixed-screen'?'traced':'freehand',anchor:{x:window.innerWidth/2,y:window.innerHeight/2}}):null;
+  const rawEvaluatorSupported=isForm||['direction','corner','primitive','relationship','composition2d'].includes(active.target.family);
+  promptApproximationResult=rawEvaluatorSupported?rawResult:(typeof PromptSimilarity!=='undefined'&&PromptSimilarity&&typeof PromptSimilarity.score==='function'?PromptSimilarity.score(active.target,promptEvidenceSnapshot()):null);
   renderPromptApproximation();
   return promptApproximationResult;
 }
@@ -712,6 +1005,9 @@ function activePromptRuntimeSnapshot() {
 function clearPromptCandidateEvidence() {
   promptFormStrokes = [];
   promptShapeCandidates = [];
+  promptRawCandidates = [];
+  promptRawCoordinatePairs = 0;
+  promptAttemptTruncated = false;
   promptDirectionCandidates = [];
   promptCornerCandidates = [];
   promptRelationshipEvents = [];
@@ -725,18 +1021,59 @@ function clearPromptCandidateEvidence() {
   renderPromptApproximation();
 }
 
+function capturePromptRawEvidence(meta,practiceStroke){
+  const snap=promptSession.snapshot();if(snap.state!=='active'||!snap.active||!practiceStroke)return false;
+  const id=meta?.id??recognitionStrokeId,paths=practiceStroke.directionSubpaths||[],start=Number.isInteger(practiceStroke.promptBoundarySubpathIndex)?practiceStroke.promptBoundarySubpathIndex:0;
+  const usable=paths.slice(start).map(flat=>{const points=[];for(let i=0;i+1<flat.length;i+=2)if(Number.isFinite(flat[i])&&Number.isFinite(flat[i+1]))points.push({x:flat[i],y:flat[i+1]});return points;}).filter(points=>points.length>=2);
+  if(!usable.length)return false;
+  const pairCount=usable.reduce((n,p)=>n+p.length,0);
+  if(promptRawCandidates.length+usable.length>96||promptRawCoordinatePairs+pairCount>12288){promptAttemptTruncated=true;return false;}
+  for(const points of usable)promptRawCandidates.push({id:`${id}:${promptRawCandidates.length}`,sourceStrokeIds:[id],points});
+  promptRawCoordinatePairs+=pairCount;
+  return true;
+}
+
+function finalizeAdaptivePrompt(outcome,evaluation,terminalEventId,runtime={}){
+  if(!adaptivePracticeStats)return null;
+  const before=promptSession.snapshot();if(!before.active)return null;
+  if(promptRawCandidates.length){const measured=evaluation||promptApproximationResult,quality=Number.isFinite(measured?.quality)?measured.quality:(measured?.evidenceAvailable&&Number.isFinite(measured?.percent)?measured.percent/100:null);promptSession.recordFinalizedAttempt({quality,percent:measured?.percent??null,components:measured?.components||{},metrics:measured?.metrics||{},candidateId:measured?.candidateId||null,evidenceAvailable:!!measured?.evidenceAvailable,finalizedAtMs:Date.now(),attemptSequence:before.active.attemptSequence||0});}
+  const current=promptSession.snapshot(),active=current.active||before.active,first=active.firstFinalizedAttempt,best=active.bestFinalizedAttempt,measured=evaluation||promptApproximationResult,chosen=first||(measured?.evidenceAvailable?measured:null),occurredAtMs=Date.now(),now=new Date(occurredAtMs),eventDayKey=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+  const quality=chosen?(Number.isFinite(chosen.quality)?chosen.quality:(Number.isFinite(chosen.percent)?chosen.percent/100:null)):null;
+  const category=['line','angle','shape'].includes(active.target.category)?active.target.category:active.target.family==='direction'?'line':active.target.family==='corner'?'angle':'shape';
+  const qualityAvailable=!!chosen&&!promptAttemptTruncated&&Number.isFinite(quality);
+  return{terminalEventId,occurredAtMs,eventDayKey,eventUtcOffsetMinutes:-now.getTimezoneOffset(),promptId:active.target.promptId,category,family:active.target.family,dimension:['form','formComposition'].includes(active.target.family)?'3d':'2d',type:active.target.targetType||null,descriptor:active.target.learningDescriptor||PromptGeometry.descriptor(active.target,active.effectiveTransform?.displayScale||1),assistance:active.assistance||'freehand',mixedAssistance:!!active.mixedAssistance,outcome,quality,qualityAvailable,train:qualityAvailable&&!active.mixedAssistance,components:first?.components||chosen?.components||{},firstFinalizedAttempt:first||null,bestFinalizedAttempt:best||null,finalizedAttemptCount:active.attemptCount||0,interruptedAttemptCount:active.interruptedAttemptCount||0,totalStrokes:active.strokeCount||0,visibleMs:Math.max(0,Number(runtime.visibleMs)||0),drawingMs:Math.max(0,Number(runtime.drawingMs)||0),evaluatorVersion:1,learnerVersion:1,reasonCodes:measured?.reasonCodes||[]};
+}
+
+function finalizePrompt(outcome,detail={}){
+  const snap=promptSession.snapshot();if(snap.pendingTerminal)return snap.pendingTerminal.outcome===outcome?settleTerminalEvent(snap.pendingTerminal):{ok:false,durable:false,error:new Error('Another prompt outcome is awaiting recovery.')};
+  if(snap.state!=='active'||!snap.active)return{ok:false,durable:false,error:new Error('There is no active prompt to finalize.')};
+  const target=snap.active.target,runtime=activePromptRuntimeSnapshot()||{},eventId=promptSession.nextTerminalEventId(),evaluation=detail.evaluatorResult||promptApproximationResult,adaptiveSummary=finalizeAdaptivePrompt(outcome,evaluation,eventId,runtime),nowMs=adaptiveSummary?.occurredAtMs||Date.now(),now=new Date(nowMs),eventDayKey=adaptiveSummary?.eventDayKey||`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+  const formResults=[];
+  if(outcome==='completed'&&target.family==='form')formResults.push({form:target.targetType,actual:detail.formResult?.actual||{}});
+  else if(outcome==='completed'&&target.family==='formComposition')for(let i=0;i<(target.items||[]).length;i++){const item=target.items[i],form=item.form||item.targetType,result=(detail.formResult?.items||[])[i];if(form)formResults.push({form,actual:result?.actual||{}});}
+  const formPairs=outcome==='completed'&&target.family==='formComposition'&&target.items?.length===2?[[target.items[0].form||target.items[0].targetType,target.items[1].form||target.items[1].targetType]]:[];
+  const event={terminalEventId:eventId,outcome,target,active:snap.active,runtime:{visibleMs:Math.max(0,Number(runtime.visibleMs)||0),drawingMs:Math.max(0,Number(runtime.drawingMs)||0),strokeCount:Math.max(0,Number(runtime.strokeCount)||0)},dimension:['form','formComposition'].includes(target.family)?'3d':'2d',eventDayKey,eventUtcOffsetMinutes:-now.getTimezoneOffset(),occurredAtMs:nowMs,formResults,formPairs,adaptiveSummary,affectedDomains:['prompt-stats','history-stats','adaptive-practice'].concat(['form','formComposition'].includes(target.family)?['form-practice-stats']:[])};
+  const prepared=promptSession.prepareTerminal(event);if(!prepared.ok){terminalAccountingMessage=prepared.error?.message||'The prompt outcome could not be prepared safely.';return{ok:false,durable:false,error:prepared.error||new Error(terminalAccountingMessage)};}
+  return settleTerminalEvent(prepared.event);
+}
+
 function logPromptShown(target) {
   promptStats.shown(target);
   historyStats.recordPrompt({ kind:'shown', mode:target.mode, family:target.family });
   rememberPromptDescriptor(target);
+  if(adaptivePracticeStats){const active=promptSession.snapshot().active;adaptivePracticeStats.recordShown({assistance:active?.assistance||'freehand',category:target.category||'shape',descriptor:target.learningDescriptor||PromptGeometry.descriptor(target,active?.effectiveTransform?.displayScale||1),noveltyDescriptor:compactPromptNoveltyDescriptor(target)});}
 }
 
 function activateGeneratedPrompt(replaceExisting) {
+  if(dataOperationInProgress||promptSession.snapshot().pendingTerminal)return false;
   const target = generatePromptForCurrentMode();
   if (!target) return false;
   clearPromptCandidateEvidence();
-  const next = replaceExisting ? promptSession.replace(target, recognitionStrokeId) : promptSession.start(target, recognitionStrokeId);
+  const hasCurrent=!!promptSession.snapshot().active;
+  const next = replaceExisting&&hasCurrent ? promptSession.replace(target, recognitionStrokeId) : promptSession.start(target, recognitionStrokeId);
   if (!next) return false;
+  const prefs=practicePreferences?.snapshot(),visibleTrace=!!(prefs?.trace.enabled&&prefs.trace.opacity>0),traceFit=visibleTrace?TraceReference.fit(prefs.trace.widthCssPx,window.innerWidth,window.innerHeight):null;
+  promptSession.setAssessmentContext({visibleTrace,effectiveTransform:traceFit?{displayScale:traceFit.displayScale,screenAnchor:traceFit.screenAnchor,actualWidthCssPx:traceFit.actualWidthCssPx,preferredWidthCssPx:traceFit.preferredWidthCssPx}:null});
   logPromptShown(target);
   setPromptCardOpen(true);
   renderPromptCard();
@@ -745,54 +1082,48 @@ function activateGeneratedPrompt(replaceExisting) {
 }
 
 function startRandomPrompt() {
-  if (isDrawing || isPanning) return false;
-  if (promptSession.snapshot().state !== 'idle') return false;
+  if (isDrawing || isPanning || dataOperationInProgress) return false;
+  if (promptSession.snapshot().state !== 'idle'||promptSession.snapshot().pendingTerminal) return false;
   if (promptCompletionTimer !== null) clearTimeout(promptCompletionTimer);
   promptCompletionTimer = null; promptCompletionAck = null;
   return activateGeneratedPrompt(false);
 }
 
 function completeActivePrompt(detail = {}) {
+  if(dataOperationInProgress)return false;
   const before = promptSession.snapshot();
-  if (before.state !== 'active' || !before.active) return false;
-  const target = before.active.target, runtime = activePromptRuntimeSnapshot();
+  let replayedCompletion=false;
+  if (before.pendingTerminal) { if(before.pendingTerminal.outcome!=='completed')return false;const replay=settleTerminalEvent(before.pendingTerminal);if(!replay.ok)return false;replayedCompletion=true; }
+  const ready=promptSession.snapshot();
+  if ((!replayedCompletion&&ready.state !== 'active')||(replayedCompletion&&ready.state!=='completing')||!ready.active) return false;
+  const target = ready.active.target;
+  const accounting=replayedCompletion?{ok:true,durable:false,volatile:volatileTerminalIds.has(before.pendingTerminal.terminalEventId)}:finalizePrompt('completed',detail);
+  if(!accounting.ok)return false;
   if (!promptSession.beginComplete()) return false;
-  promptStats.terminal('completed', target, runtime || {});
-  historyStats.recordPrompt({ kind:'completed', mode:target.mode, family:target.family, visibleMs:runtime?.visibleMs || 0, drawingMs:runtime?.drawingMs || 0 });
-  if (target.family === 'form') {
-    const actual = detail.formResult && detail.formResult.actual || {};
-    formPracticeStats.record(target.targetType, actual);
-    historyStats.recordForm(target.targetType);
-  } else if (target.family === 'formComposition') {
-    const results = detail.formResult && detail.formResult.items || [];
-    for (let i = 0; i < (target.items || []).length; i++) {
-      const form = target.items[i].form || target.items[i].targetType;
-      formPracticeStats.record(form, results[i] && results[i].actual || {});
-      historyStats.recordForm(form);
-    }
-    if (target.items?.length === 2) formPracticeStats.recordPair(target.items[0].form, target.items[1].form);
-  }
   clearPromptCandidateEvidence();
   promptCompletionAck = { target, promptId:target.promptId };
   renderPromptCard();
   if (promptCompletionTimer !== null) clearTimeout(promptCompletionTimer);
-  promptCompletionTimer = setTimeout(() => {
+  promptCompletionResumeCallback = () => {
     promptCompletionTimer = null;
+    promptCompletionDueAt = null;
+    promptCompletionResumeCallback = null;
     const current = promptSession.snapshot();
     if (current.state !== 'completing' || !current.active || current.active.target.promptId !== target.promptId) return;
     promptCompletionAck = null;
     activateGeneratedPrompt(true);
-  }, 550);
+  };
+  promptCompletionDueAt = Date.now()+550;promptCompletionTimer = setTimeout(promptCompletionResumeCallback, 550);
   if (statsDrawerState.mode === 'history') renderStatsDrawer();
   return true;
 }
 
 function skipActivePrompt() {
-  const snap = promptSession.snapshot();
-  if (snap.state !== 'active' || !snap.active) return false;
-  const target = snap.active.target, runtime = activePromptRuntimeSnapshot();
-  promptStats.terminal('skipped', target, runtime || {});
-  historyStats.recordPrompt({ kind:'skipped', mode:target.mode, family:target.family, visibleMs:runtime?.visibleMs || 0, drawingMs:runtime?.drawingMs || 0 });
+  if(dataOperationInProgress)return false;
+  const snap = promptSession.snapshot();let alreadySkipped=false;
+  if (snap.pendingTerminal) { if(snap.pendingTerminal.outcome!=='skipped')return false;const replay=settleTerminalEvent(snap.pendingTerminal);if(!replay.ok)return false;alreadySkipped=true; }
+  const ready=promptSession.snapshot();if (ready.state !== 'active' || !ready.active) return false;
+  const accounting=alreadySkipped?{ok:true}:finalizePrompt('skipped',{});if(!accounting.ok){renderPromptCard();return false;}
   if (promptCompletionTimer !== null) clearTimeout(promptCompletionTimer);
   promptCompletionTimer = null; promptCompletionAck = null;
   const ok = activateGeneratedPrompt(true);
@@ -801,15 +1132,16 @@ function skipActivePrompt() {
 }
 
 function stopActivePrompt() {
-  const snap = promptSession.snapshot();
+  if(dataOperationInProgress)return false;
+  let snap = promptSession.snapshot();
   if (snap.state === 'idle') return false;
   if (promptCompletionTimer !== null) clearTimeout(promptCompletionTimer);
   promptCompletionTimer = null;
+  let replayedOutcome=false;
+  if(snap.pendingTerminal){const replay=settleTerminalEvent(snap.pendingTerminal);if(!replay.ok){renderPromptCard();return false;}replayedOutcome=true;snap=promptSession.snapshot();}
   if (snap.state === 'active' && snap.active) {
-    const target = snap.active.target, runtime = activePromptRuntimeSnapshot();
-    promptStats.terminal('stopped', target, runtime || {});
-    historyStats.recordPrompt({ kind:'stopped', mode:target.mode, family:target.family, visibleMs:runtime?.visibleMs || 0, drawingMs:runtime?.drawingMs || 0 });
-    promptSession.terminal('stopped');
+    if(replayedOutcome)promptSession.clearActive();
+    else {const accounting=finalizePrompt('stopped',{});if(!accounting.ok){renderPromptCard();return false;}}
   } else {
     // A recognized prompt was already accounted as completed. Stop only cancels auto-next.
     promptSession.clearActive();
@@ -820,6 +1152,20 @@ function stopActivePrompt() {
   renderPromptCard();
   if (statsDrawerState.mode === 'history') renderStatsDrawer();
   return true;
+}
+
+function tryAgainActivePrompt(){
+  if(dataOperationInProgress)return false;
+  const snap=promptSession.snapshot();if(snap.state!=='active'||!snap.active||isDrawing||isPanning)return false;
+  const evaluation=updatePromptApproximation();
+  if(promptRawCandidates.length){
+    const quality=Number.isFinite(evaluation?.quality)?evaluation.quality:(Number.isFinite(evaluation?.percent)?evaluation.percent/100:null);
+    promptSession.recordFinalizedAttempt({quality,percent:evaluation?.percent??null,components:evaluation?.components||{},metrics:evaluation?.metrics||{},candidateId:evaluation?.candidateId||null,finalizedAtMs:Date.now(),attemptSequence:snap.active.attemptSequence||0,evidenceAvailable:!!evaluation?.evidenceAvailable});
+  }
+  promptSession.beginAttempt(recognitionStrokeId,false);
+  clearPromptCandidateEvidence();
+  const note=document.getElementById('prompt-attempt-note');if(note)note.textContent='Attempt recorded. The next lines start a fresh attempt for this prompt.';
+  renderPromptCard();return true;
 }
 
 function queueFormPromptAnalysis() {
@@ -838,7 +1184,12 @@ function queueFormPromptAnalysis() {
     promptFormDebounceTimer = null;
     const latest = promptSession.snapshot();
     if (latest.state !== 'active' || !latest.active || latest.active.target.promptId !== fresh.active.target.promptId || latest.generation !== fresh.generation || latest.active.candidateRevision !== revision) return;
-    formRecognitionEngine.analyze({ promptId:latest.active.target.promptId, generation:latest.generation, revision, target:latest.active.target, strokes:promptFormStrokes.slice(-96) });
+    const transform=latest.active.effectiveTransform||{},scale=Number(transform.displayScale)||1,anchor=transform.screenAnchor||{x:window.innerWidth/2,y:window.innerHeight/2};
+    // Hiding the guide changes placement alignment, not the size the learner
+    // has already seen. Keep the retained scale in translation-aligned mode;
+    // only a visible guide fixes the target to its recorded screen anchor.
+    const analyzedTarget=latest.active.assessmentMode==='fixed-screen'?PromptGeometry.transformTarget(latest.active.target,scale,anchor):PromptGeometry.scaleTarget(latest.active.target,scale);
+    formRecognitionEngine.analyze({ promptId:latest.active.target.promptId, generation:latest.generation, revision, targetRevision:latest.active.targetRevision, assessmentMode:latest.active.assessmentMode, target:analyzedTarget, strokes:promptFormStrokes.slice(-96) });
   }, 120);
 }
 
@@ -866,9 +1217,11 @@ function initializePromptRandomizerUI() {
   });
   document.getElementById('prompt-close')?.addEventListener('click', () => { if (promptSession.snapshot().state === 'idle') setPromptCardOpen(false); });
   document.getElementById('prompt-randomize')?.addEventListener('click', startRandomPrompt);
+  document.getElementById('prompt-try-again')?.addEventListener('click',tryAgainActivePrompt);
   document.getElementById('prompt-skip')?.addEventListener('click', skipActivePrompt);
   document.getElementById('prompt-stop')?.addEventListener('click', stopActivePrompt);
   document.getElementById('prompt-stop-ack')?.addEventListener('click', stopActivePrompt);
+  for(const category of PromptSession.CATEGORIES||['line','shape','angle','mixed'])document.getElementById(`prompt-category-${category}`)?.addEventListener('click',()=>{if(promptSession.snapshot().state!=='idle')return;promptSession.setCategory(category);renderPromptCard();});
   for (const mode of PromptSession.MODES) {
     document.getElementById(`prompt-mode-${mode}`)?.addEventListener('click', () => {
       if (promptSession.snapshot().state !== 'idle') return;
@@ -881,6 +1234,9 @@ function initializePromptRandomizerUI() {
       promptSession.setProfile(profile); renderPromptCard();
     });
   }
+  document.getElementById('prompt-trace-toggle')?.addEventListener('click',()=>{if(isDrawing)return;const current=practicePreferences?.snapshot().trace;if(current)changeTracePreferences({enabled:!current.enabled});});
+  document.getElementById('trace-opacity')?.addEventListener('input',e=>{const value=Math.max(0,Math.min(1,Number(e.target.value)));const label=document.getElementById('trace-opacity-value');if(label)label.textContent=`${Math.round(value*100)}%`;queueTracePreferenceChange({opacity:value});});
+  document.getElementById('trace-width')?.addEventListener('input',e=>{const value=Math.max(64,Math.min(PracticePreferences.MAX_TRACE_WIDTH_CSS_PX,Math.round(Number(e.target.value))));const label=document.getElementById('trace-width-value');if(label)label.textContent=`${value} px`;queueTracePreferenceChange({widthCssPx:value});});
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') promptSession.commitVisible();
     else promptSession.resumeVisible();
@@ -1924,7 +2280,26 @@ function renderRelationshipsCanvas(container) {
 function renderRelationshipsView(container){if(statsDrawerState.relationshipView==='pairs')renderRelationshipsPairs(container);else if(statsDrawerState.relationshipView==='canvas')renderRelationshipsCanvas(container);else renderRelationshipsOverview(container);}
 
 function resetResultOk(result) { return result && result.ok === true; }
+function beginDataOperation(kind){
+  if(dataOperationInProgress)throw new Error('Another data operation is already running.');
+  const status=appStorage.state?.();let locked=false;
+  if(status?.readAvailable&&(status.writeAvailable||status.retryInProgress)){if(!appStorage.acquireLock?.(60000))throw new Error('Another Art Trainer tab is using the data store. Close it and retry.');locked=true;}
+  const pausedNext=promptCompletionTimer!==null&&!!promptCompletionResumeCallback,remaining=pausedNext?Math.max(0,(promptCompletionDueAt||Date.now())-Date.now()):0;
+  if(pausedNext){clearTimeout(promptCompletionTimer);promptCompletionTimer=null;}
+  dataOperationInProgress=true;dataOperationKind=kind;document.body.classList.add('is-data-operation');
+  let finished=false;
+  return({discard=false}={})=>{
+    if(finished)return;finished=true;dataOperationInProgress=false;dataOperationKind=null;document.body.classList.remove('is-data-operation');if(locked)appStorage.releaseLock?.();
+    if(pausedNext&&promptCompletionResumeCallback&&!discard){promptCompletionDueAt=Date.now()+remaining;promptCompletionTimer=setTimeout(promptCompletionResumeCallback,remaining);}
+    drainPendingTracePreferenceChange();
+    if(discard){deferredRecognitionBatches=[];deferredFormResults=[];return;}
+    const batches=deferredRecognitionBatches;deferredRecognitionBatches=[];for(const batch of batches)applyRecognitionResults(batch);
+    const forms=deferredFormResults;deferredFormResults=[];for(const message of forms)applyFormRecognitionResult(message);
+  };
+}
+
 function performResetDomain(domain) {
+  if(dataOperationInProgress){statsDrawerState.resetMessage='Wait for the current data operation to finish.';renderStatsDrawer();return{ok:false,error:new Error('Data operation is active.')};}
   let result = {ok:true};
   if (domain === 'triangle-count') result = shapeCountsStore.resetShape('Triangle');
   else if (domain === 'square-count') result = shapeCountsStore.resetShape('Square');
@@ -1949,18 +2324,39 @@ function performResetDomain(domain) {
     if (resetResultOk(result)) result = historyStats.resetDomain('forms', currentTelemetrySnapshot());
     if (resetResultOk(result) && ['form','formComposition'].includes(promptSession.snapshot().active?.target?.family)) rebaseActivePromptEvidence(false, false);
   } else if (domain === 'all-telemetry') {
-    const results = [shapeCountsStore.resetAll(), practiceStats.resetAll(), strokeDirectionStats.resetAll(), shapeVariationStats.resetAll(), shapeRelationshipStats.resetAll(), promptStats.reset(), formPracticeStats.reset()];
-    result = results.find(r => !resetResultOk(r)) || {ok:true};
+    const sessionClean=promptSession.discardPendingTerminal();
+    if(!sessionClean)result={ok:false,error:new Error('The pending prompt outcome could not be durably cleared; telemetry was not reset.')};
+    else {
+      adaptivePracticeStats?.cancelPendingWrites?.();
+      const results = [shapeCountsStore.resetAll(), practiceStats.resetAll(), strokeDirectionStats.resetAll(), shapeVariationStats.resetAll(), shapeRelationshipStats.resetAll(), promptStats.reset(), formPracticeStats.reset()];
+      if(adaptivePracticeStats)results.push({ok:adaptivePracticeStats.resetLearning()});
+      result = results.find(r => !resetResultOk(r)) || {ok:true};
+    }
     if (resetResultOk(result)) result = historyStats.resetAll(currentTelemetrySnapshot());
     if (resetResultOk(result) && promptSession.snapshot().state === 'active') rebaseActivePromptEvidence(true, true);
+  } else if (domain === 'adaptive-learning') {
+    result = adaptivePracticeStats ? { ok: adaptivePracticeStats.resetLearning() } : { ok:false, error:new Error('Adaptive practice is unavailable.') };
+    if (resetResultOk(result) && promptSession.snapshot().state === 'active') {
+      rebaseActivePromptEvidence(true, false);
+      const active=promptSession.snapshot().active;
+      adaptivePracticeStats.recordShown({assistance:active?.assistance||'freehand',category:active?.target?.category||'shape',descriptor:active?.target?.learningDescriptor||PromptGeometry.descriptor(active?.target,active?.effectiveTransform?.displayScale||1),noveltyDescriptor:compactPromptNoveltyDescriptor(active?.target)});
+    }
+  } else if (domain === 'trace-preferences') {
+    const wasVisible=!!practicePreferences?.snapshot().trace.enabled;
+    result = practicePreferences ? { ok: practicePreferences.resetTracePreferences() } : { ok:false, error:new Error('Tracing preferences are unavailable.') };
+    if (resetResultOk(result)) {
+      const active=promptSession.snapshot();
+      if(active.state==='active'&&active.active&&wasVisible){interruptActivePromptAttempt(false);promptSession.setAssessmentContext({visibleTrace:false,effectiveTransform:active.active.effectiveTransform});}
+      renderPromptCard();
+    }
   }
-  if (resetResultOk(result) && !['history','relationships','prompts','forms','all-telemetry'].includes(domain)) {
+  if (resetResultOk(result) && !['history','relationships','prompts','forms','all-telemetry','adaptive-learning','trace-preferences'].includes(domain)) {
     const historyResult = historyStats.resetDomain(domain, currentTelemetrySnapshot());
     if (!resetResultOk(historyResult)) result = historyResult;
   }
   if (resetResultOk(result)) {
     updateShapeHUD(); updatePracticeHUD();
-    statsDrawerState.resetMessage = domain === 'all-telemetry' ? 'All counters and telemetry reset. Drawing preserved.' : 'Reset complete.';
+    statsDrawerState.resetMessage = domain === 'all-telemetry' ? 'All counters and telemetry reset. Drawing preserved.' : domain==='adaptive-learning' ? 'Adaptive learning reset. Practice history and your drawing were preserved.' : domain==='trace-preferences' ? 'Tracing reset to off with the default opacity and size.' : 'Reset complete.';
   } else {
     statsDrawerState.resetMessage = 'Reset could not be fully saved. Check browser storage.';
     console.warn('Telemetry reset failed:', result && result.error);
@@ -1979,9 +2375,216 @@ function appendResetRow(container,labelText,domain,description='') {
   }else{const button=createStatsElement('button','settings-button','Reset');button.type='button';button.addEventListener('click',()=>{statsDrawerState.pendingResetDomain=domain;statsDrawerState.resetMessage='';renderStatsDrawer();});row.appendChild(button);}container.appendChild(row);
 }
 
+function flushAppDataForBackup(){
+  if(isDrawing||currentStroke)throw new Error('Finish the stroke to export or restore data.');
+  promptSession.commitVisible();
+  for(const store of [shapeCountsStore,practiceStats,strokeDirectionStats,shapeVariationStats,historyStats,shapeRelationshipStats,promptStats,formPracticeStats])if(store&&typeof store.flush==='function')try{store.flush();}catch(_){}
+  if(practicePreferences)practicePreferences.flush();
+  if(adaptivePracticeStats)adaptivePracticeStats.flush();
+  promptSession.persist();
+  try{window.saveSession();}catch(_){}
+}
+
+function currentBackupStores(){return{shapeCounts:shapeCountsStore.snapshot(),practice:practiceStats.snapshot(),direction:strokeDirectionStats.snapshot(),variation:shapeVariationStats.snapshot(),history:historyStats.snapshot(),relationships:shapeRelationshipStats.snapshot(),relationshipCanvas:shapeRelationshipStats.canvasSnapshot(),prompts:promptStats.snapshot(),forms:formPracticeStats.snapshot()};}
+function backupDiagnostics(){const diagnostics=[];for(const[name,result]of Object.entries({shapeCounts:shapeCountsLoadResult,practice:practiceLoadResult,direction:strokeDirectionLoadResult,variation:shapeVariationLoadResult,history:historyLoadResult,relationships:relationshipLoadResult,prompts:promptStatsLoadResult,forms:formPracticeLoadResult,preferences:practicePreferencesLoadResult,adaptive:adaptivePracticeLoadResult,promptSession:promptSessionLoadResult}))if(result&&!result.ok)diagnostics.push({domain:name,key:'',code:'load-blocked',message:String(result.error?.message||result.error||'Stored data could not be loaded safely.')});return diagnostics;}
+function makeLiveBackupSnapshot(includeDrawing){
+  const unavailable=backupDiagnostics();if(unavailable.length)throw new Error(`A complete ordinary backup is unavailable because these domains could not be trusted: ${unavailable.map(x=>x.domain).join(', ')}. Export recovery data to preserve their raw stored values.`);
+  if(includeDrawing&&persistenceLoadBlocked)throw new Error('The drawing store could not be loaded safely. Export recovery data instead of claiming a complete drawing backup.');
+  const session=promptSession.snapshot();
+  if(session.pendingTerminal){const id=session.pendingTerminal.terminalEventId;if(!volatileTerminalIds.has(id))throw new Error('A durable prompt outcome is still awaiting recovery. Resolve it before creating an ordinary backup; use Export recovery data to preserve current values.');session.pendingTerminal=null;}
+  if(session.active&&volatileTerminalIds.has(session.active.terminalEventId)){session.active.terminalEventId=null;session.active.terminalOutcome=null;}
+  return DataBackup.createSnapshot({stores:currentBackupStores(),adaptivePractice:adaptivePracticeStats.snapshot(),preferences:practicePreferences.snapshot(),session,strokes:includeDrawing?strokes.slice(0,completedStrokeCount()):[],includeDrawing});
+}
+function downloadJsonText(text,filename){const blob=new Blob([text],{type:'application/json;charset=utf-8'}),url=URL.createObjectURL(blob),anchor=document.createElement('a');anchor.href=url;anchor.download=filename;document.body.appendChild(anchor);anchor.click();document.body.removeChild(anchor);setTimeout(()=>URL.revokeObjectURL(url),60000);}
+
+async function exportArtTrainerBackup(){
+  let finishOperation=null;
+  try{
+    drainPendingTracePreferenceChange();
+    finishOperation=beginDataOperation('export');
+    flushAppDataForBackup();
+    const includeDrawing=!!practicePreferences?.snapshot().includeDrawingInBackup;
+    practicePreferences.setLastExportRequestedAt(Date.now());practicePreferences.flush();
+    const snapshot=await makeLiveBackupSnapshot(includeDrawing),text=await DataBackup.exportText(snapshot),env=JSON.parse(text);
+    downloadJsonText(text,DataBackup.filename('backup',env.createdAtMs,env.exportId));
+    statsDrawerState.backupMessage=`Backup download requested. ${includeDrawing?'Drawing and a resumable prompt were included where available.':'Drawing and the active prompt were excluded.'} Check browser downloads; Art Trainer cannot verify the save location.`;
+  }catch(error){statsDrawerState.backupMessage=`Backup could not be created: ${error.message||error}. Use Export recovery data to preserve readable raw values.`;}
+  finally{finishOperation?.();}
+  renderStatsDrawer();
+}
+
+function chooseAndRestoreBackup(){
+  const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.hidden=true;
+  input.addEventListener('change',async()=>{
+    const file=input.files&&input.files[0];if(!file)return;
+    try{
+      if(file.size>DataBackup.MAX_BYTES)throw new Error('Backup is larger than the 64 MiB import limit.');
+      const checked=await DataBackup.parse(await file.text(),{fileSize:file.size});
+      statsDrawerState.importPreview=checked;const inc=checked.normalized.included,valid=checked.normalized.validSections;
+      statsDrawerState.importSelection={telemetry:!!inc.telemetry&&valid.telemetry,learning:!!inc.learning&&valid.learning,preferences:!!inc.preferences&&valid.preferences,drawing:!!inc.drawing&&valid.drawing,activePrompt:!!inc.activePrompt&&valid.activePrompt&&valid.drawing&&valid.preferences};
+      statsDrawerState.backupMessage=checked.errors.length?`Some sections are invalid and will need to be deselected: ${checked.errors.join(' ')}`:'';renderStatsDrawer();
+    }catch(error){statsDrawerState.backupMessage=`Restore failed: ${error.message||error}`;renderStatsDrawer();}
+    finally{input.remove?.();}
+  });
+  document.body.appendChild(input);input.click();
+}
+
+async function exportRecoveryData(){
+  try{const text=await DataBackup.exportRecoveryText(appStorage,{diagnostics:backupDiagnostics(),liveSnapshots:{telemetry:currentBackupStores(),adaptivePractice:adaptivePracticeStats.snapshot(),preferences:practicePreferences.snapshot(),activePrompt:promptSession.snapshot(),sessionRecoverySnapshots}}),env=JSON.parse(text);downloadJsonText(text,DataBackup.filename('recovery',env.createdAtMs,env.exportId));statsDrawerState.backupMessage='Recovery data download requested. It preserves allowlisted raw values for diagnosis and cannot be imported as an ordinary backup.';}
+  catch(error){statsDrawerState.backupMessage=`Recovery export failed: ${error.message||error}`;}
+  renderStatsDrawer();
+}
+
+async function preserveSessionRecoverySnapshot(){
+  const allow=new Set([...TelemetryCodecs.FIXED_KEYS,DataTransaction.JOURNAL]);
+  for(const key of appStorage.keys?.()||[])if(TelemetryCodecs.chunkIndex(key)!==null)allow.add(key);
+  const raw=Object.create(null);for(const key of allow)try{raw[key]=appStorage.getItem(key);}catch(error){raw[key]={readError:String(error?.message||error)};}
+  const snapshot={capturedAtMs:Date.now(),storageStatus:appStorage.state?.()||{},raw,liveSnapshots:{telemetry:currentBackupStores(),adaptivePractice:adaptivePracticeStats.snapshot(),preferences:practicePreferences.snapshot(),promptSession:promptSession.snapshot(),strokes:strokes.slice(0,completedStrokeCount())},coherentBackup:null};
+  let coherent=Promise.resolve(null);
+  if(!backupDiagnostics().length)try{coherent=makeLiveBackupSnapshot(true).catch(()=>null);}catch(_){}
+  appStorage.enableSessionOnlyMode();
+  try{snapshot.coherentBackup=await coherent;}catch(_){}
+  sessionRecoverySnapshots.push(snapshot);
+}
+
+function reloadSessionSectionsFromStorage(selection,promptSelection=null){
+  if(selection.telemetry){
+    shapeCountsLoadResult=shapeCountsStore.load();practiceLoadResult=practiceStats.load();strokeDirectionLoadResult=strokeDirectionStats.load();shapeVariationLoadResult=shapeVariationStats.load();
+    promptStatsLoadResult=promptStats.load();formPracticeLoadResult=formPracticeStats.load();
+    if(shapeCountsLoadResult.ok===false||practiceLoadResult.ok===false||strokeDirectionLoadResult.ok===false||shapeVariationLoadResult.ok===false||promptStatsLoadResult.ok===false||formPracticeLoadResult.ok===false)throw new Error('A selected telemetry section could not be loaded into the live stores.');
+    historyLoadResult=historyStats.load(currentTelemetrySnapshot());
+    if(!historyLoadResult.ok)throw new Error('The selected history section could not be loaded into the live store.');
+  }
+  if(selection.learning){adaptivePracticeLoadResult=adaptivePracticeStats.load();if(!adaptivePracticeLoadResult.ok)throw new Error('The selected learning section could not be loaded into the live store.');}
+  if(selection.preferences){practicePreferencesLoadResult=practicePreferences.load();if(!practicePreferencesLoadResult.ok)throw new Error('The selected preferences section could not be loaded into the live store.');}
+  if(selection.drawing||selection.telemetry&&!selection.drawing){
+    relationshipLoadResult=shapeRelationshipStats.load();
+    if(selection.drawing&&shapeRelationshipStats.state().blockedCanvas)throw new Error('The selected drawing relationship registry could not be loaded.');
+    if(selection.telemetry&&shapeRelationshipStats.state().blockedStats)throw new Error('The selected relationship telemetry could not be loaded.');
+  }
+  if(selection.drawing){
+    initialLoadResult=strokePersistence.load();if(!initialLoadResult.ok)throw new Error(`The selected drawing could not be loaded: ${initialLoadResult.error||'invalid drawing data'}`);
+    strokes=initialLoadResult.strokes;persistenceLoadBlocked=false;hasUnsavedChanges=false;isStorageFull=false;hideStorageWarning();spatialGrid.rebuild(strokes);
+  }
+  if(selection.activePrompt){
+    if(promptCompletionTimer!==null)clearTimeout(promptCompletionTimer);promptCompletionTimer=null;promptCompletionDueAt=null;promptCompletionResumeCallback=null;promptCompletionAck=null;
+    promptSessionLoadResult=promptSession.load();if(!promptSessionLoadResult.ok)throw new Error('The selected active prompt could not be loaded into the live session.');
+  }else if(selection.preferences&&promptSelection){
+    const selected=promptSelection;
+    promptSession.setMode(selected.mode);promptSession.setProfile(selected.profile);promptSession.setCategory(selected.category);
+  }
+  if(selection.drawing||selection.activePrompt){
+    recognitionStrokeId++;recognitionEngine.reset();formRecognitionEngine.reset();clearPromptCandidateEvidence();
+    if(promptSession.snapshot().state==='active')promptSession.rebase(recognitionStrokeId,false);
+  }
+  renderFullScene();renderTraceReference();renderPromptCard();
+}
+
+async function loadSelectedBackupForSession(){
+  const preview=statsDrawerState.importPreview,selection=statsDrawerState.importSelection;if(!preview||!selection)return;
+  let finishOperation=null;
+  try{
+    if(!Object.values(selection).some(Boolean))throw new Error('Select at least one valid section.');
+    if(selection.activePrompt&&(!selection.drawing||!selection.preferences))throw new Error('Resuming an active prompt requires Drawing and Preferences & practice selection.');
+    const next=TelemetryCodecs.encodeSelected(preview.normalized.payload,selection,{}, {includePromptSession:!!selection.activePrompt});
+    const checked=TelemetryCodecs.validateEntries(next,{includeDrawing:!!selection.drawing});if(!checked.ok)throw new Error(`The selected data failed a final validation check: ${checked.error}`);
+    const targets=new Set(Object.keys(next));
+    if(selection.drawing)for(const key of appStorage.keys?.()||[])if(TelemetryCodecs.chunkIndex(key)!==null)targets.add(key);
+    drainPendingTracePreferenceChange();
+    if(!window.confirm('Load the selected sections for this session only? They will replace those sections in this tab. Export a backup before closing to keep them.'))return;
+    finishOperation=beginDataOperation('session-import');
+    await preserveSessionRecoverySnapshot();
+    appStorage.enableSessionOnlyMode();
+    for(const key of targets)appStorage.stageSessionItem(key,Object.prototype.hasOwnProperty.call(next,key)?next[key]:null);
+    reloadSessionSectionsFromStorage(selection,preview.normalized.payload.promptSelection);
+    statsDrawerState.importPreview=null;statsDrawerState.importSelection=null;
+    statsDrawerState.backupMessage='Selected sections are loaded for this session only. Previous session data is retained in recovery snapshots; export a backup before closing.';
+    finishOperation();finishOperation=null;
+  }catch(error){statsDrawerState.backupMessage=`Session-only import did not complete: ${error.message||error}`;}
+  finally{finishOperation?.();renderStatsDrawer();}
+}
+
+async function retryStoragePersistence(){
+  let finishOperation=null,retryPrepared=false,retryCommitted=false;
+  try{
+    if(dataOperationInProgress)throw new Error('Another data operation is already running.');
+    if(isDrawing||currentStroke)throw new Error('Finish the active stroke before retrying storage.');
+    drainPendingTracePreferenceChange();
+    const access=appStorage.prepareDurableRetry?.();if(!access?.ok)throw access?.error||new Error('Native browser storage is still unavailable.');
+    retryPrepared=true;
+    finishOperation=beginDataOperation('retry-storage');
+    const snapshot=await makeLiveBackupSnapshot(true);
+    const result=dataTransaction.persistCurrent(snapshot,{pause:()=>document.body.classList.add('is-restoring'),resume:()=>document.body.classList.remove('is-restoring')},promptSession.snapshot());
+    if(!result.ok){if(result.status==='recovery-required')throw new Error('The durable journal needs recovery before retry can continue.');throw result.error||new Error('Current session data could not be saved durably.');}
+    retryCommitted=true;
+    reloadSessionSectionsFromStorage({telemetry:true,learning:true,preferences:true,drawing:true,activePrompt:false});
+    statsDrawerState.backupMessage='Current session data was validated and saved to browser storage.';
+  }catch(error){statsDrawerState.backupMessage=`Storage retry did not complete: ${error.message||error}`;}
+  finally{try{finishOperation?.();}finally{if(retryPrepared&&!retryCommitted)appStorage.endDurableRetry?.();renderStatsDrawer();}}
+}
+
+async function replaceSelectedBackupData(){
+  const preview=statsDrawerState.importPreview,selection=statsDrawerState.importSelection;if(!preview||!selection)return;
+  let finishOperation=null;
+  try{
+    const storage=appStorage.state?.()||{};if(!storage.readAvailable||!storage.writeAvailable||storage.sessionOnlyMode)throw new Error('Durable import is unavailable until readable and writable browser storage is restored. Use Load for this session only to practice from the selected sections.');
+    drainPendingTracePreferenceChange();
+    if(!Object.values(selection).some(Boolean))throw new Error('Select at least one valid section.');
+    if(selection.activePrompt&&(!selection.drawing||!selection.preferences))throw new Error('Resuming an active prompt requires Drawing and Preferences & practice selection.');
+    finishOperation=beginDataOperation('restore');
+    flushAppDataForBackup();
+    try{const current=await makeLiveBackupSnapshot(selection.drawing),text=await DataBackup.exportText(current),env=JSON.parse(text);downloadJsonText(text,DataBackup.filename('recovery',env.createdAtMs,env.exportId));}
+    catch(_){const recovery=await DataBackup.exportRecoveryText(appStorage,{diagnostics:backupDiagnostics(),liveSnapshots:{telemetry:currentBackupStores(),adaptivePractice:adaptivePracticeStats.snapshot(),preferences:practicePreferences.snapshot()}}),env=JSON.parse(recovery);downloadJsonText(recovery,DataBackup.filename('recovery',env.createdAtMs,env.exportId));}
+    const yes=window.confirm('Replace the selected data with this backup? Existing selected counters and learning data will be replaced. Close other Art Trainer tabs before restoring. Current practice will end; selected data will be replaced.');if(!yes)return;
+    const result=dataTransaction.restore(preview.normalized,selection,{pause:()=>document.body.classList.add('is-restoring'),resume:()=>document.body.classList.remove('is-restoring')});
+    if(!result.ok){if(result.status==='recovery-required'){window.alert('Restore needs recovery. Art Trainer will reload and replay its restore journal.');finishOperation({discard:true});finishOperation=null;window.location.reload();return;}throw result.error||new Error('Restore failed.');}
+    finishOperation({discard:true});finishOperation=null;promptCompletionTimer=null;promptCompletionDueAt=null;promptCompletionResumeCallback=null;recognitionEngine.reset();formRecognitionEngine.reset();clearPromptCandidateEvidence();
+    window.alert('Backup restored. Art Trainer will reload now.');window.location.reload();
+  }catch(error){statsDrawerState.backupMessage=`Restore did not complete: ${error.message||error}`;renderStatsDrawer();}
+  finally{finishOperation?.();}
+}
+
+function renderImportPreview(section){
+  const preview=statsDrawerState.importPreview,selected=statsDrawerState.importSelection;if(!preview||!selected)return;
+  const env=preview.normalized,details=preview.preview,valid=env.validSections;
+  section.appendChild(createStatsElement('div','settings-reset-description',`Backup from ${new Date(details.createdAtIso).toLocaleString()} (${details.timezone}) · format v${details.backupVersion}. Current practice will end; selected data will be replaced.`));
+  const addChoice=(key,label,enabled,description)=>{const row=createStatsElement('label','settings-option-row'),box=createStatsElement('input','settings-option-checkbox');box.type='checkbox';box.checked=!!selected[key];box.disabled=!enabled;box.addEventListener('change',()=>{selected[key]=!!box.checked;if(key==='drawing'&&!box.checked)selected.activePrompt=false;if(key==='preferences'&&!box.checked)selected.activePrompt=false;renderStatsDrawer();});row.appendChild(box);row.appendChild(createStatsElement('span','',`${label}${description?` · ${description}`:''}`));section.appendChild(row);};
+  const incoming=details.shapeCounts||{},current=shapeCountsStore.snapshot();
+  addChoice('telemetry','Telemetry',valid.telemetry,`shapes T/S/C ${current.Triangle}/${current.Square}/${current.Circle} → ${incoming.Triangle}/${incoming.Square}/${incoming.Circle}; prompts ${promptStats.snapshot().shown} → ${details.promptTotals?.shown??'—'}`);
+  addChoice('learning','Adaptive learning',valid.learning,`quality samples ${adaptivePracticeStats.snapshot().qualityObservationCount} → ${details.learning?.qualityObservationCount??'—'} (freehand ${details.learning?.freehand??'—'}, traced ${details.learning?.traced??'—'})`);
+  addChoice('preferences','Preferences & practice selection',valid.preferences,`trace ${practicePreferences.snapshot().trace.enabled?'on':'off'} → ${details.tracePreferences?.enabled?'on':'off'}; mode/category are included`);
+  addChoice('drawing','Drawing & matching canvas relationships',valid.drawing,`strokes ${strokes.length} → ${details.drawingStrokeCount??'—'}; registry restores with drawing`);
+  addChoice('activePrompt','Active prompt',valid.activePrompt&&selected.drawing&&selected.preferences,details.activePromptCanResume?'Resumes with a fresh recognition boundary.':'No resumable active prompt is available.');
+  for(const message of preview.errors.concat(preview.warnings))section.appendChild(createStatsElement('div','settings-message',message));
+  const storage=appStorage.state?.()||{},durableImportAvailable=storage.readAvailable&&storage.writeAvailable&&!storage.sessionOnlyMode&&!storage.retryFence;
+  const actions=createStatsElement('div','settings-backup-actions'),cancel=createStatsElement('button','settings-button','Cancel');cancel.type='button';cancel.addEventListener('click',()=>{statsDrawerState.importPreview=null;statsDrawerState.importSelection=null;statsDrawerState.backupMessage='Import canceled. No stored data was changed.';renderStatsDrawer();});const replace=createStatsElement('button','settings-button is-danger','Replace selected data');replace.type='button';replace.disabled=!Object.values(selected).some(Boolean)||!durableImportAvailable;replace.title=durableImportAvailable?'':'Durable import requires readable and writable browser storage.';replace.addEventListener('click',replaceSelectedBackupData);const sessionLoad=createStatsElement('button','settings-button','Load for this session only');sessionLoad.type='button';sessionLoad.disabled=!Object.values(selected).some(Boolean);sessionLoad.addEventListener('click',loadSelectedBackupForSession);actions.appendChild(cancel);actions.appendChild(replace);actions.appendChild(sessionLoad);section.appendChild(actions);
+}
+
 function renderSettingsView(container) {
   if(statsDrawerState.resetMessage)container.appendChild(createStatsElement('div','settings-message',statsDrawerState.resetMessage));
-  let section=createStatsSection('Primitive counts','Independent lifetime counters');
+  if(statsDrawerState.backupMessage)container.appendChild(createStatsElement('div','settings-message',statsDrawerState.backupMessage));
+  const status=appStorage.state?.()||{},storageLabel=!status.readAvailable||status.sessionOnlyMode?'Session-only: export a backup before closing':status.status==='unsaved-changes'?'Unsaved changes · export a backup before closing':status.readAvailable&&status.writeAvailable?'Saved locally':'Storage error';
+  let section=createStatsSection('Backups & restore',storageLabel);
+  const option=createStatsElement('label','settings-option-row');
+  const checkbox=createStatsElement('input','settings-option-checkbox');checkbox.type='checkbox';checkbox.checked=!!practicePreferences?.snapshot().includeDrawingInBackup;
+  checkbox.addEventListener('change',()=>{if(practicePreferences)practicePreferences.setBackupDefault(!!checkbox.checked);statsDrawerState.backupMessage=checkbox.checked?'Future backups will include your drawing and an active prompt when one is resumable.':'Future backups will exclude drawing and the active prompt.';renderStatsDrawer();});
+  option.appendChild(checkbox);option.appendChild(createStatsElement('span','','Include drawing and resumable active prompt'));section.appendChild(option);
+  section.appendChild(createStatsElement('div','settings-reset-description','Telemetry, lifetime learning aggregates, and preferences are included. Recent learning summaries are bounded. No raw attempt drawings are stored in the learning model. Drawing and prompt inclusion is off by default.'));
+  appendStatsTotal(section,'Storage status',storageLabel);
+  const lastExport=practicePreferences?.snapshot().lastExportRequestedAtMs;appendStatsTotal(section,'Last export request',lastExport?`${new Date(lastExport).toLocaleString()} · request only`:'Not requested');
+  const actions=createStatsElement('div','settings-backup-actions');const exportButton=createStatsElement('button','settings-button','Export backup');exportButton.type='button';exportButton.disabled=!!statsDrawerState.importPreview;exportButton.addEventListener('click',exportArtTrainerBackup);const importButton=createStatsElement('button','settings-button','Import backup');importButton.type='button';importButton.disabled=!!statsDrawerState.importPreview;importButton.addEventListener('click',chooseAndRestoreBackup);const recoveryButton=createStatsElement('button','settings-button','Export recovery data');recoveryButton.type='button';recoveryButton.disabled=!!statsDrawerState.importPreview;recoveryButton.addEventListener('click',exportRecoveryData);actions.appendChild(exportButton);actions.appendChild(importButton);if(!status.readAvailable||!status.writeAvailable||status.sessionOnlyMode||status.retryFence||status.dirtyKeyCount>0){const retry=createStatsElement('button','settings-button','Retry storage');retry.type='button';retry.disabled=!!statsDrawerState.importPreview;retry.addEventListener('click',retryStoragePersistence);actions.appendChild(retry);}actions.appendChild(recoveryButton);section.appendChild(actions);
+  section.appendChild(createStatsElement('div','settings-reset-description','Repository copy: export a backup, review it, then manually save it under docs/telemetry/backups/. Keep another copy outside this repository. The browser does not save to Git automatically.'));
+  if(statsDrawerState.importPreview)renderImportPreview(section);container.appendChild(section);
+  section=createStatsSection('Tracing','Reference assistance');
+  const trace=practicePreferences?.snapshot().trace||{enabled:false,opacity:0.25,widthCssPx:320};
+  const traceOption=createStatsElement('label','settings-option-row');const traceToggle=createStatsElement('input','settings-option-checkbox');traceToggle.type='checkbox';traceToggle.checked=!!trace.enabled;traceToggle.addEventListener('change',()=>{changeTracePreferences({enabled:!!traceToggle.checked});statsDrawerState.backupMessage='Tracing preference updated. Storage status is shown above.';renderStatsDrawer();});traceOption.appendChild(traceToggle);traceOption.appendChild(createStatsElement('span','','Enable tracing by default'));section.appendChild(traceOption);
+  const addTraceSlider=(key,title,min,max,step,value,text)=>{const row=createStatsElement('label','settings-trace-slider-row'),copy=createStatsElement('span','settings-trace-slider-copy',title),output=createStatsElement('output','',text),input=createStatsElement('input','settings-trace-slider');input.type='range';input.min=String(min);input.max=String(max);input.step=String(step);input.value=String(value);input.setAttribute('data-trace-setting',key);input.setAttribute('aria-label',title);input.disabled=!!isDrawing;input.addEventListener('input',()=>{const n=Number(input.value);output.textContent=key==='opacity'?`${Math.round(n*100)}%`:`${n} px`;queueTracePreferenceChange({[key]:n});});copy.appendChild(output);row.appendChild(copy);row.appendChild(input);section.appendChild(row);};
+  addTraceSlider('opacity','Guide opacity',0,1,0.01,trace.opacity,`${Math.round(trace.opacity*100)}%`);addTraceSlider('widthCssPx','Preferred guide width',64,PracticePreferences.MAX_TRACE_WIDTH_CSS_PX,1,trace.widthCssPx,`${trace.widthCssPx} px`);
+  appendResetRow(section,'Reset tracing preferences','trace-preferences','Returns tracing to off, 25% opacity, and 320 px.');container.appendChild(section);
+  section=createStatsSection('Adaptive practice','Learning is separate for freehand and traced prompts');
+  if(adaptivePracticeStats){const learner=adaptivePracticeStats.snapshot();appendStatsTotal(section,'Prompts shown',Number(learner.totals.shown||0).toLocaleString());appendStatsTotal(section,'Completed / skipped / stopped',`${learner.totals.completed||0} / ${learner.totals.skipped||0} / ${learner.totals.stopped||0}`);appendStatsTotal(section,'Freehand quality observations',Number(learner.totals.observationsByAssistance.freehand||0).toLocaleString());appendStatsTotal(section,'Traced quality observations',Number(learner.totals.observationsByAssistance.traced||0).toLocaleString());appendStatsTotal(section,'Quality unavailable',Number(learner.totals.unavailableQuality||0).toLocaleString());appendStatsTotal(section,'Interrupted attempts',Number(learner.totals.interruptedAttempts||0).toLocaleString());}
+  appendResetRow(section,'Reset adaptive learning','adaptive-learning','Clears the adaptive model and summaries; keeps history, telemetry, settings, and drawing.');container.appendChild(section);
+  section=createStatsSection('Primitive counts','Independent lifetime counters');
   appendResetRow(section,'Triangle count','triangle-count');appendResetRow(section,'Square count','square-count');appendResetRow(section,'Circle count','circle-count');container.appendChild(section);
   section=createStatsSection('Practice telemetry','Observed drawing gestures');appendResetRow(section,'Stroke count','stroke-count');appendResetRow(section,'Stroke distance','stroke-distance');appendResetRow(section,'Corners & angle distribution','corners');appendResetRow(section,'Stroke direction','direction');container.appendChild(section);
   section=createStatsSection('Shape variation','Size, rotation, proportion and maps');appendResetRow(section,'Triangle variation','triangle-variation');appendResetRow(section,'Square variation','square-variation');appendResetRow(section,'Circle variation','circle-variation');container.appendChild(section);
@@ -2256,7 +2859,9 @@ function beginPracticeStroke(clientX, clientY) {
     pathDistanceCssPx: 0,
     directionSubpaths: hasPoint ? [[clientX, clientY]] : [],
     directionCurrentSubpath: hasPoint ? 0 : -1,
-    gestureStartMs: performance.now()
+    gestureStartMs: performance.now(),
+    promptBoundarySubpathIndex:0,
+    promptCameraInterrupted:false
   };
 }
 
@@ -2362,9 +2967,8 @@ function renderFullScene() {
   const renderStartedAt = performance.now();
 
   ctx.save();
-  ctx.setTransform(devicePixelRatioValue, 0, 0, devicePixelRatioValue, 0, 0);
-  ctx.fillStyle = canvasBackgroundColor();
-  ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.restore();
 
   const worldViewport = viewportWorldBounds(committedCameraX, committedCameraY, committedScale);
@@ -2614,6 +3218,7 @@ function applyResize() {
   committedCameraY = cameraY;
   committedScale = scale;
   if (backingChanged || cssSizeChanged || !canvasViewIsValid) scheduleFullRedraw();
+  renderTraceReference();
 }
 
 function scheduleResize() {
@@ -2719,6 +3324,7 @@ function finishStroke(clientX, clientY) {
       const drawingMs = activePracticeStroke && Number.isFinite(activePracticeStroke.gestureStartMs)
         ? Math.max(0, performance.now() - activePracticeStroke.gestureStartMs) : 0;
       promptSession.recordStroke(drawingMs);
+      capturePromptRawEvidence(recognitionMeta,activePracticeStroke);
     }
   }
   if (recognitionMeta) recognitionEngine.addStroke(recognitionMeta, currentStroke.coords);
@@ -2764,19 +3370,18 @@ function finishStroke(clientX, clientY) {
       const livePrompt = promptSession.snapshot();
       const target = livePrompt.active && livePrompt.active.target;
       if (target && ['form','formComposition'].includes(target.family)) {
-        const cssCoords = promptStrokeRawCoords.map(value => value * captureScale);
-        const formStrokeBase = { id: recognitionMeta ? recognitionMeta.id : recognitionStrokeId, coords: cssCoords, scale: captureScale, sequence: ++promptFormStrokeSequence, endedAtMs: Date.now() };
-        if (typeof FormAttemptMatcher !== 'undefined' && FormAttemptMatcher && typeof FormAttemptMatcher.boundsOfStroke === 'function') formStrokeBase.bounds = FormAttemptMatcher.boundsOfStroke(formStrokeBase);
-        promptFormStrokes.push(formStrokeBase);
+        const practicePaths=activePracticeStroke?.directionSubpaths||[],boundary=Number.isInteger(activePracticeStroke?.promptBoundarySubpathIndex)?activePracticeStroke.promptBoundarySubpathIndex:0,endedAtMs=Date.now();
+        for(const [pathIndex,path] of practicePaths.slice(boundary).entries()){
+          const cssCoords=Array.from(path||[]);if(cssCoords.length<4)continue;
+          const formStrokeBase={id:`${recognitionMeta?recognitionMeta.id:recognitionStrokeId}:${pathIndex}`,coords:cssCoords,scale:1,sequence:++promptFormStrokeSequence,endedAtMs};
+          if(typeof FormAttemptMatcher!=='undefined'&&FormAttemptMatcher&&typeof FormAttemptMatcher.boundsOfStroke==='function')formStrokeBase.bounds=FormAttemptMatcher.boundsOfStroke(formStrokeBase);
+          promptFormStrokes.push(formStrokeBase);
+        }
         if (promptFormStrokes.length > 96) promptFormStrokes.splice(0, promptFormStrokes.length - 96);
         queueFormPromptAnalysis();
       }
       updatePromptApproximation();
-      if (target && target.family === 'direction' && PromptMatcher.matchDirection(target, directionAnalysis.runs)) {
-        completeActivePrompt({ source: 'direction' });
-      } else if (target && target.family === 'corner' && PromptMatcher.matchCorner(target, cornerAnalysis.anglesDeg)) {
-        completeActivePrompt({ source: 'corner' });
-      }
+      if(target&&['direction','corner','primitive'].includes(target.family)&&promptApproximationResult?.accepted)completeActivePrompt({source:'attempt-evaluator',evaluatorResult:promptApproximationResult});
     }
   }
   if (statsDrawerState.mode === 'stroke-direction' && directionAnalysis.runs.length > 0) {
@@ -2804,6 +3409,7 @@ brushSizeInput.addEventListener('input', (e) => {
 const toolGroup = document.querySelector('.tool-group');
 toolGroup.addEventListener('wheel', (e) => {
   e.preventDefault();
+  if(dataOperationInProgress)return;
   const step = e.deltaY < 0 ? 1 : -1;
   const currentValue = parseInt(brushSizeInput.value, 10);
   const min = parseInt(brushSizeInput.min, 10);
@@ -2823,6 +3429,7 @@ inputSurface.addEventListener('contextmenu', e => e.preventDefault());
 
 inputSurface.addEventListener('wheel', (e) => {
   e.preventDefault();
+  if(dataOperationInProgress)return;
   const zoomFactor = 1.1;
   const oldScale = scale;
   const proposedScale = e.deltaY > 0 ? oldScale / zoomFactor : oldScale * zoomFactor;
@@ -2830,6 +3437,7 @@ inputSurface.addEventListener('wheel', (e) => {
 
   const zoomed = ViewportMath.zoomAroundPoint(cameraX, cameraY, oldScale, proposedScale, e.clientX, e.clientY);
   if (!zoomed) return;
+  if(promptRawCandidates.length||(isDrawing&&!activePracticeStroke?.promptCameraInterrupted)){interruptActivePromptAttempt(false);if(isDrawing&&activePracticeStroke){activePracticeStroke.promptBoundarySubpathIndex=activePracticeStroke.directionSubpaths.length;activePracticeStroke.promptCameraInterrupted=true;}}
   cameraX = zoomed.cameraX;
   cameraY = zoomed.cameraY;
   scale = zoomed.scale;
@@ -2850,7 +3458,9 @@ inputSurface.addEventListener('wheel', (e) => {
 }, { passive: false });
 
 inputSurface.addEventListener('mousedown', (e) => {
+  if(dataOperationInProgress){e.preventDefault();return;}
   if (e.button === 1) {
+    if(promptRawCandidates.length||(isDrawing&&!activePracticeStroke?.promptCameraInterrupted)){interruptActivePromptAttempt(false);if(isDrawing&&activePracticeStroke){activePracticeStroke.promptBoundarySubpathIndex=activePracticeStroke.directionSubpaths.length;activePracticeStroke.promptCameraInterrupted=true;}}
     isPanning = true;
     document.body.classList.add('is-panning');
     e.preventDefault();
@@ -2909,6 +3519,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (e.code === 'Space' && !isSpacePressed) {
+    if(dataOperationInProgress)return;
     if (isInteractiveKeyboardTarget(e.target)) return;
     e.preventDefault();
     isSpacePressed = true;
@@ -3032,14 +3643,21 @@ window.saveSession = function () {
   if (err && err.name === 'QuotaExceededError') {
     isStorageFull = true;
     clearAutosaveTimers();
-    showStorageWarning('Local storage full. Session will not auto-save. Use the Download button to export your work, or Clear Canvas to free drawing storage.');
+    showStorageWarning('Browser storage is full. Drawing autosave is paused. Use Settings → Export backup to save practice data, or Clear Canvas to free drawing storage.');
   }
   console.error('Failed to auto-save session locally:', err);
   return false;
 };
 
-window.addEventListener('pagehide', () => { promptSession.commitVisible(); shapeCountsStore.flush(); practiceStats.flush(); strokeDirectionStats.flush(); shapeVariationStats.flush(); historyStats.flush(); shapeRelationshipStats.flush(); promptStats.flush(); formPracticeStats.flush(); promptSession.persist(); window.saveSession(); });
-window.addEventListener('beforeunload', () => { promptSession.commitVisible(); shapeCountsStore.flush(); practiceStats.flush(); strokeDirectionStats.flush(); shapeVariationStats.flush(); historyStats.flush(); shapeRelationshipStats.flush(); promptStats.flush(); formPracticeStats.flush(); promptSession.persist(); window.saveSession(); });
+function flushSessionDataForLifecycle(){
+  drainPendingTracePreferenceChange();
+  promptSession.commitVisible();
+  for(const store of [shapeCountsStore,practiceStats,strokeDirectionStats,shapeVariationStats,historyStats,shapeRelationshipStats,promptStats,formPracticeStats,adaptivePracticeStats,practicePreferences])try{store?.flush?.();}catch(_){}
+  promptSession.persist();
+  window.saveSession();
+}
+window.addEventListener('pagehide', flushSessionDataForLifecycle);
+window.addEventListener('beforeunload', flushSessionDataForLifecycle);
 
 // --- Download PNG Logic ---
 
@@ -3056,7 +3674,7 @@ function currentDrawingBounds() {
   return bounds;
 }
 
-document.getElementById('download-btn')?.addEventListener('click', (e) => {
+document.getElementById('download-btn')?.addEventListener('click', () => {
   const drawingBounds = currentDrawingBounds();
   if (!drawingBounds || strokes.length === 0) {
     alert('Nothing to download yet!');
@@ -3085,46 +3703,18 @@ document.getElementById('download-btn')?.addEventListener('click', (e) => {
   octx.lineJoin = 'round';
   for (const stroke of strokes) drawStrokePath(octx, stroke);
 
-  const dataUrl = offscreen.toDataURL('image/png');
-  if (!e.ctrlKey) {
-    const a = document.createElement('a');
-    a.href = dataUrl;
-    a.download = `art-trainer-${Date.now()}.png`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-  } else {
-    offscreen.toBlob(async (blob) => {
-      try {
-        if (typeof window.showDirectoryPicker !== 'function') {
-          alert(
-            'Direct folder access is blocked by your browser when running offline (file://).\n\n' +
-            'To save files:\n- Use a normal Click for standard downloads.\n' +
-            '- OR run "node server.js" to unlock direct folder saving.'
-          );
-          return;
-        }
-        if (!window.dirHandle) window.dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-        const filename = `art-trainer-${Date.now()}.png`;
-        const fileHandle = await window.dirHandle.getFileHandle(filename, { create: true });
-        const writable = await fileHandle.createWritable();
-        await writable.write(blob);
-        await writable.close();
-
-        const btn = document.getElementById('download-btn');
-        const originalColor = btn.style.color;
-        btn.style.color = '#4ade80';
-        setTimeout(() => { btn.style.color = originalColor; }, 1000);
-      } catch (err) {
-        console.error('Save failed or cancelled:', err);
-      }
-    });
-  }
+  const a = document.createElement('a');
+  a.href = offscreen.toDataURL('image/png');
+  a.download = `art-trainer-${Date.now()}.png`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
 });
 
 // --- Clear Canvas Logic ---
 
 document.getElementById('clear-btn')?.addEventListener('click', () => {
+  if(dataOperationInProgress)return;
   // Persist lifetime telemetry before deleting disposable canvas history.
   shapeCountsStore.flush();
   practiceStats.flush();

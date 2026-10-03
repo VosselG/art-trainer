@@ -131,13 +131,16 @@
         const widthIsLong = w >= h;
         const longAxisAngleDeg = normalizeAngleDeg(edgeAngleDeg + (widthIsLong ? 0 : 90), 180);
         const shortAxisAngleDeg = normalizeAngleDeg(longAxisAngleDeg + 90, 180);
+        const ux=Math.cos(th),uy=Math.sin(th),vx=-uy,vy=ux;
+        const corners=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]].map(([u,v])=>({x:u*ux+v*vx,y:u*uy+v*vy}));
         best = {
           area,
           long: Math.max(w, h),
           short: Math.min(w, h),
           edgeAngleDeg: normalizeAngleDeg(edgeAngleDeg, 180),
           longAxisAngleDeg,
-          shortAxisAngleDeg
+          shortAxisAngleDeg,
+          corners
         };
       }
     }
@@ -357,6 +360,31 @@
     return total;
   }
 
+  // Estimate intended pen-path length after removing high-frequency pointer
+  // noise. Samples are first placed on a fixed CSS arc-length grid, then a
+  // short triangular moving average suppresses jitter whose spatial scale is
+  // below the grid window. Unlike a permissive raw-length threshold, this
+  // leaves real retracing and oversketch loops in the measured path.
+  function smoothPathForMeasurement(path) {
+    if(!Array.isArray(path)||path.length<4)return path||[];
+    const rawLength=inkPathLength([path]);if(!(rawLength>0))return path;
+    const count=Math.max(5,Math.min(4096,Math.ceil(rawLength/TUNING.INK_LENGTH_SAMPLE_SPACING_CSS)+1));
+    const sampled=resampleOpenPath(path,count),radius=TUNING.INK_LENGTH_SMOOTHING_RADIUS_SAMPLES;
+    if(sampled.length<radius*2+3)return sampled;
+    const smoothed=sampled.map((_,i)=>{let x=0,y=0,wSum=0;for(let k=-radius;k<=radius;k++){const at=Math.max(0,Math.min(sampled.length-1,i+k)),w=radius+1-Math.abs(k);x+=sampled[at].x*w;y+=sampled[at].y*w;wSum+=w;}return{x:x/wSum,y:y/wSum};});
+    // Preserve actual start/end positions for closure and path accounting.
+    smoothed[0]=sampled[0];smoothed[smoothed.length-1]=sampled[sampled.length-1];
+    return smoothed;
+  }
+
+  function measurementPoints(strokePaths) {
+    return (strokePaths||[]).flatMap(path=>smoothPathForMeasurement(path));
+  }
+
+  function estimatedInkPathLength(strokePaths) {
+    return (strokePaths||[]).reduce((total,path)=>total+inkPathLength([smoothPathForMeasurement(path)]),0);
+  }
+
   // Splits a merged $P-style point cloud back into per-stroke arrays by ID.
   function splitByStrokeId(points) {
     const out = [];
@@ -370,6 +398,53 @@
       current.push({ x: p.X, y: p.Y });
     }
     return out;
+  }
+
+  function resampleOpenPath(path, count) {
+    if (path.length <= 2 || count <= 2) return path.length ? [path[0], path[path.length - 1]] : [];
+    const cumulative=[0];for(let i=1;i<path.length;i++)cumulative.push(cumulative[i-1]+Math.hypot(path[i].x-path[i-1].x,path[i].y-path[i-1].y));
+    const total=cumulative[cumulative.length-1];if(!(total>0))return[path[0],path[path.length-1]];
+    const out=[];let segment=1;for(let i=0;i<count;i++){const target=total*i/(count-1);while(segment<cumulative.length-1&&cumulative[segment]<target)segment++;const a=path[Math.max(0,segment-1)],b=path[segment],span=cumulative[segment]-cumulative[segment-1],t=span>0?(target-cumulative[segment-1])/span:0;out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});}return out;
+  }
+
+  function resampleInkPaths(paths,maxPoints=256){
+    const lengths=paths.map(path=>path.reduce((sum,p,i)=>i?sum+Math.hypot(p.x-path[i-1].x,p.y-path[i-1].y):0,0)),total=lengths.reduce((a,b)=>a+b,0);
+    if(!paths.length||!total)return[];
+    const minTotal=Math.min(maxPoints,paths.reduce((n,p)=>n+(p.length>1?2:1),0));
+    const remaining=Math.max(0,maxPoints-minTotal),counts=paths.map((path,i)=>path.length>1?2:1);
+    if(remaining){for(let i=0;i<paths.length;i++)counts[i]+=Math.floor(remaining*lengths[i]/total);let left=maxPoints-counts.reduce((a,b)=>a+b,0);for(let i=0;left>0&&i<paths.length;i=(i+1)%paths.length)if(lengths[i]>0){counts[i]++;left--;}}
+    while(counts.reduce((a,b)=>a+b,0)>maxPoints){let longest=-1;for(let i=0;i<counts.length;i++)if(counts[i]>2&&(longest<0||counts[i]>counts[longest]))longest=i;if(longest<0)break;counts[longest]--;}
+    return paths.flatMap((path,i)=>resampleOpenPath(path,counts[i]));
+  }
+
+  function ellipseModel(hull){
+    const n=hull.length;if(n<3)return null;let cx=0,cy=0;for(const p of hull){cx+=p.x;cy+=p.y;}cx/=n;cy/=n;
+    let sxx=0,syy=0,sxy=0;for(const p of hull){const x=p.x-cx,y=p.y-cy;sxx+=x*x;syy+=y*y;sxy+=x*y;}sxx/=n;syy/=n;sxy/=n;
+    const trace=sxx+syy,det=sxx*syy-sxy*sxy,disc=Math.sqrt(Math.max(0,trace*trace/4-det)),a=Math.sqrt(Math.max(1e-9,trace/2+disc))*Math.SQRT2,b=Math.sqrt(Math.max(1e-9,trace/2-disc))*Math.SQRT2;
+    return{cx,cy,a,b,theta:.5*Math.atan2(2*sxy,sxx-syy)};
+  }
+
+  function outlineFit(name,hull,strokePaths,diagonal,scaleSummary){
+    const points=resampleInkPaths(strokePaths,TUNING.MAX_FIT_POINTS);if(points.length<8)return{accepted:false,reason:'too-few-fit-points',pointCount:points.length};
+    const scale=Number.isFinite(scaleSummary&&scaleSummary.median)&&scaleSummary.median>0?scaleSummary.median:1,diagonalCss=diagonal*scale,small=diagonalCss<TUNING.SMALL_SHAPE_DIAGONAL_CSS,rmsRatio=small?TUNING.SMALL_MAX_BOUNDARY_RMS_DIAGONAL:name==='Circle'?TUNING.CIRCLE_MAX_BOUNDARY_RMS_DIAGONAL:TUNING.MAX_BOUNDARY_RMS_DIAGONAL,p90Ratio=small?TUNING.SMALL_MAX_BOUNDARY_P90_DIAGONAL:name==='Circle'?TUNING.CIRCLE_MAX_BOUNDARY_P90_DIAGONAL:TUNING.MAX_BOUNDARY_P90_DIAGONAL,toleranceCss=Math.max(1.5,rmsRatio*diagonalCss),toleranceWorld=toleranceCss/scale,p90LimitCss=Math.max(3,p90Ratio*diagonalCss),distances=[],coveredBins=new Set();let edgeCovered=[],boundaryLength=0;
+    if(name==='Circle'){
+      const model=ellipseModel(measurementPoints(strokePaths));if(!model)return{accepted:false,reason:'incompatible-topology'};
+      const c=Math.cos(model.theta),s=Math.sin(model.theta),bins=64;
+      boundaryLength=2*Math.PI*Math.sqrt((model.a*model.a+model.b*model.b)/2);
+      const supportRadius=Math.max(1,Math.ceil(toleranceWorld/boundaryLength*bins));
+      for(const p of points){const dx=p.x-model.cx,dy=p.y-model.cy,u=dx*c+dy*s,v=-dx*s+dy*c,q=Math.sqrt((u/model.a)**2+(v/model.b)**2),nx=u/(model.a*model.a),ny=v/(model.b*model.b),gradient=Math.hypot(nx,ny),distance=gradient>1e-9?Math.abs(q-1)/gradient:Infinity;distances.push(distance);if(distance<=toleranceWorld){const angle=Math.atan2(v/model.b,u/model.a),idx=Math.floor((((angle/(2*Math.PI))+1)%1)*bins);for(let delta=-supportRadius;delta<=supportRadius;delta++)coveredBins.add((idx+delta+bins)%bins);}}
+    }else{
+      let vertices;
+      if(name==='Triangle')vertices=triangleVerticesFromHull(hull,diagonal);
+      else vertices=minAreaRect(hull).corners;
+      if(!vertices||vertices.length!==(name==='Triangle'?3:4))return{accepted:false,reason:'incompatible-topology',vertexCount:vertices&&vertices.length};
+      const segments=vertices.map((a,i)=>({a,b:vertices[(i+1)%vertices.length],bins:new Set()}));boundaryLength=segments.reduce((sum,e)=>sum+Math.hypot(e.b.x-e.a.x,e.b.y-e.a.y),0);
+      for(const p of points){let best=Infinity,bestSegment=-1,bestT=0;for(let i=0;i<segments.length;i++){const e=segments[i],dx=e.b.x-e.a.x,dy=e.b.y-e.a.y,len2=dx*dx+dy*dy,t=len2>0?Math.max(0,Math.min(1,((p.x-e.a.x)*dx+(p.y-e.a.y)*dy)/len2)):0,d=Math.hypot(p.x-(e.a.x+t*dx),p.y-(e.a.y+t*dy));if(d<best){best=d;bestSegment=i;bestT=t;}}distances.push(best);if(best<=toleranceWorld&&bestSegment>=0){const bins=segments[bestSegment].bins,len=Math.sqrt((segments[bestSegment].b.x-segments[bestSegment].a.x)**2+(segments[bestSegment].b.y-segments[bestSegment].a.y)**2),idx=Math.min(63,Math.floor(bestT*64)),support=Math.max(1,Math.ceil(toleranceWorld/Math.max(1,len)*64));for(let delta=-support;delta<=support;delta++)bins.add(Math.max(0,Math.min(63,idx+delta)));}}
+      edgeCovered=segments.map(e=>e.bins.size/64);for(let i=0;i<segments.length;i++)for(const bin of segments[i].bins)coveredBins.add(i*64+bin);
+    }
+    const sorted=distances.slice().sort((a,b)=>a-b),rmsCss=Math.sqrt(distances.reduce((sum,d)=>sum+d*d,0)/Math.max(1,distances.length))*scale,p90Css=(sorted[Math.min(sorted.length-1,Math.floor(.9*sorted.length))]||0)*scale,coverage=name==='Circle'?coveredBins.size/64:coveredBins.size/(edgeCovered.length*64),minEdgeCoverage=edgeCovered.length?Math.min(...edgeCovered):coverage,inkPerimeterRatio=estimatedInkPathLength(strokePaths)/Math.max(1e-9,boundaryLength),rawInkPerimeterRatio=inkPathLength(strokePaths)/Math.max(1e-9,boundaryLength);
+    const reason=rmsCss>toleranceCss?'excessive-boundary-error':p90Css>p90LimitCss?'excessive-boundary-error':coverage<TUNING.MIN_OUTLINE_COVERAGE?'insufficient-outline-coverage':minEdgeCoverage<TUNING.MIN_EDGE_COVERAGE?'insufficient-edge-coverage':inkPerimeterRatio<TUNING.MIN_INK_RATIO||inkPerimeterRatio>TUNING.MAX_INK_RATIO?'incompatible-topology':null;
+    return{accepted:!reason,reason,pointCount:points.length,boundaryRmsCss:rmsCss,boundaryP90Css:p90Css,coverage,minEdgeCoverage,inkPerimeterRatio,rawInkPerimeterRatio,toleranceCss,p90LimitCss};
   }
 
   // ---------------- $P ensemble (fallback only) ----------------
@@ -705,8 +780,24 @@
 
   const TUNING = {
     MIN_POINTS: 8,
-    MIN_AREA: 150,          // px^2 - rejects accidental click-drags
-    MIN_DIAGONAL: 34,       // px   - below this, pen noise exceeds signal
+    MIN_AREA: 60,
+    MIN_DIAGONAL: 24,
+    TINY_MARK_DIAGONAL: 8,
+    MAX_FIT_POINTS: 256,
+    INK_LENGTH_SAMPLE_SPACING_CSS: 2,
+    INK_LENGTH_SMOOTHING_RADIUS_SAMPLES: 2,
+    POLYGON_SIMPLIFY_DIAGONAL: .07,
+    SMALL_SHAPE_DIAGONAL_CSS: 64,
+    SMALL_POLYGON_SIMPLIFY_DIAGONAL: .055,
+    MAX_BOUNDARY_RMS_DIAGONAL: .035,
+    CIRCLE_MAX_BOUNDARY_RMS_DIAGONAL: .06,
+    SMALL_MAX_BOUNDARY_RMS_DIAGONAL: .055,
+    MAX_BOUNDARY_P90_DIAGONAL: .07,
+    CIRCLE_MAX_BOUNDARY_P90_DIAGONAL: .14,
+    SMALL_MAX_BOUNDARY_P90_DIAGONAL: .10,
+    MIN_OUTLINE_COVERAGE: .80,
+    MIN_EDGE_COVERAGE: .65,
+    MIN_FIT_MARGIN: .08,
     MAX_CLOSURE: 0.50,      // gap between first/last point / bbox diagonal
     MIN_INK_RATIO: 0.78,    // ink length / hull perimeter
     MAX_INK_RATIO: 1.45,
@@ -715,8 +806,9 @@
     // pentagon (~0.70), which the old circularity test counted as circles.
     CIRCLE_FILL_MIN: 0.77,
     CIRCLE_FILL_MAX: 0.83,
-    CIRCLE_MAX_ELLIPSE_RMS: 0.15, // rejects lumpy closed scribbles
-    MAX_ROUND_STRAIGHTNESS: 0.90, // above this the outline is polygonal, not round
+    CIRCLE_MAX_ELLIPSE_RMS: 0.18, // allows ordinary jitter while the full-boundary fit rejects lumpy loops
+    SMALL_CIRCLE_MAX_ELLIPSE_RMS: 0.18,
+    MAX_ROUND_STRAIGHTNESS: 0.65, // Rejects lumpy round-fill blobs while retaining jittered true circles.
     TRIANGLE_FILL_MAX: 0.70,
     RECT_FILL_MIN: 0.84,
     RECT_MIN_ELONGATION: 4  // a very long rect resolves to 2 dominant sides
@@ -752,6 +844,7 @@
     }
     const diagonal = Math.hypot(maxX - minX, maxY - minY);
     if (area < minArea || diagonal < minDiagonal) return reject('too-small', { area, diagonal });
+    if (diagonal * zoom < T.TINY_MARK_DIAGONAL) return reject('too-small', { area, diagonal, tinyMark:true });
 
     const strokePoints = splitByStrokeId(points);
 
@@ -767,10 +860,10 @@
 
     // --- Gate 2: ink coverage. Does the ink actually trace the hull it claims? ---
     // An X or an L encloses a large hull the pen never travelled around.
-    const inkLength = inkPathLength(strokePoints);
+    const rawInkLength=inkPathLength(strokePoints),inkLength=estimatedInkPathLength(strokePoints);
     const inkRatio = inkLength / perimeter;
     if (inkRatio < T.MIN_INK_RATIO || inkRatio > T.MAX_INK_RATIO) {
-      return reject('ink-hull-mismatch', { inkRatio });
+      return reject('ink-hull-mismatch', { inkRatio,rawInkRatio:rawInkLength/perimeter });
     }
 
     // --- Discriminate on rotation-invariant fill ratio + outline structure ---
@@ -782,7 +875,7 @@
     const ellipseRms = ellipseResidual(hull);
 
     const metrics = {
-      fillRatio, corners, inkRatio, area, diagonal, elongation, ellipseRms,
+      fillRatio, corners, inkRatio, rawInkRatio:rawInkLength/perimeter, area, diagonal, elongation, ellipseRms,
       straightFraction: structure.straightFraction, sides: structure.sides
     };
 
@@ -805,7 +898,7 @@
       score = Math.max(0.5, 1 - Math.abs(fillRatio - 0.5) * 2);
 
     } else if (fillRatio > T.CIRCLE_FILL_MIN && fillRatio < T.CIRCLE_FILL_MAX &&
-               ellipseRms < T.CIRCLE_MAX_ELLIPSE_RMS &&
+               ellipseRms < (diagonal * zoom < T.SMALL_SHAPE_DIAGONAL_CSS ? T.SMALL_CIRCLE_MAX_ELLIPSE_RMS : T.CIRCLE_MAX_ELLIPSE_RMS) &&
                structure.straightFraction < T.MAX_ROUND_STRAIGHTNESS) {
       name = 'Circle';
       score = Math.max(0.5, 1 - Math.abs(fillRatio - Math.PI / 4) * 4);
@@ -816,6 +909,10 @@
       // three buckets. This rejection stage is the core precision fix.
       return reject('no-primitive-match', metrics);
     }
+
+    const scaleSummary=normalizeScaleSummary(o.sourceScaleSummary,zoom),fit=outlineFit(name,hull,strokePoints,diagonal,scaleSummary);
+    metrics.outlineFit=fit;
+    if(!fit.accepted)return reject(fit.reason||'incompatible-topology',metrics);
 
     const variation = shapeVariation(name, hull, area, mar, diagonal, o);
     const relationship = relationshipGeometry(hull, points);
@@ -959,7 +1056,7 @@
     computeInteriorAngles, createPrimitiveRecognizer, classifyShape,
     clusterStrokes, bboxDistance,
     minAreaRect, resampleClosed, smoothClosed, simplifyRDP, outlineStructure,
-    mergeCollinear, ellipseResidual, countCorners, inkPathLength, splitByStrokeId,
+    mergeCollinear, ellipseResidual, countCorners, inkPathLength, splitByStrokeId, outlineFit, resampleInkPaths,
     adaptiveEps, classifyClusterEnsemble, classifyClusters, TUNING,
     VARIATION_TUNING, normalizeAngleDeg, summarizeSourceScales,
     triangleVerticesFromHull, triangleRotationAndRatio, shapeVariation,

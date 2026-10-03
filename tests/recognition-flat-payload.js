@@ -46,7 +46,7 @@ function add(id, coords, start=0, end=100) {
 
 add(1, new Float64Array(circle(100,100,60)));
 assert(messages.some(m => m.type === 'recognition-result' && m.results.some(r => r.name === 'Circle')));
-assert.strictEqual(vm.runInContext('strokeBuffer.length', sandbox), 0, 'fast-path shape must never enter slow buffer');
+assert.strictEqual(vm.runInContext('core.state().pendingStrokes', sandbox), 0, 'fast-path shape must never enter pending state');
 console.log('PASS worker fast path accepts Float64Array flat coordinates');
 
 messages.length = 0;
@@ -60,8 +60,21 @@ console.log('PASS slow-path cluster classifies flat-coordinate multi-stroke squa
 
 messages.length = 0;
 for (let i = 0; i < 1000; i++) add(1000 + i, circle(i * 200, 0, 50, 40), i * 10, i * 10 + 5);
-assert.strictEqual(vm.runInContext('strokeBuffer.length', sandbox), 0);
-assert.strictEqual(vm.runInContext('typeof consumedIds', sandbox), 'undefined', 'worker must not retain lifetime consumed-id bookkeeping');
+assert.strictEqual(vm.runInContext('core.state().pendingStrokes', sandbox), 0);
+assert(vm.runInContext('core.state().consumedCount', sandbox) <= 128, 'duplicate guard must remain bounded');
 console.log('PASS 1000 fast-path primitives leave no lifetime ID set/buffer growth');
+
+function fireTimers() { for (const [id, fn] of Array.from(timers.entries())) { timers.delete(id); fn(); } }
+for (const gap of [5000, 15000]) {
+  messages.length = 0;
+  const startId = 3000 + gap;
+  const edges = [line(0,0,100,0),line(100,0,100,100),line(100,100,0,100),line(0,100,0,0)];
+  edges.forEach((coords,i)=>{add(startId+i,coords,i*gap,i*gap+500);fireTimers();});
+  assert.strictEqual(vm.runInContext('core.state().pendingStrokes', sandbox), 0);
+  const squares=messages.flatMap(m=>m.results||[]).filter(r=>r.name==='Square');
+  assert.strictEqual(squares.length,1,`completed square with ${gap/1000}s pauses should be recognized once`);
+  assert.strictEqual(JSON.stringify(squares[0].sourceStrokeIds),JSON.stringify([startId,startId+1,startId+2,startId+3]));
+}
+console.log('PASS slow multi-stroke constructions survive repeated debounce analysis');
 
 console.log('All flat recognition payload tests passed.');

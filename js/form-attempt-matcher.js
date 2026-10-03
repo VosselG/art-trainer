@@ -1,10 +1,11 @@
 (function(root,factory){
   let fd=root&&root.FormDetector;
-  if(typeof module==='object'&&module.exports){try{fd=fd||require('./form-detector');}catch(_){}}
-  const api=factory(fd);
+  let geometry=root&&root.PromptGeometry;
+  if(typeof module==='object'&&module.exports){try{fd=fd||require('./form-detector');geometry=geometry||require('./prompt-geometry');}catch(_){}}
+  const api=factory(fd,geometry);
   if(typeof module==='object'&&module.exports)module.exports=api;
   if(root)root.FormAttemptMatcher=api;
-})(typeof self!=='undefined'?self:this,function(FormDetector){'use strict';
+})(typeof self!=='undefined'?self:this,function(FormDetector,PromptGeometry){'use strict';
   const MAX_PROMPT_STROKES=96;
   const SINGLE_LIMITS=Object.freeze({Box:28,TriangularPrism:26,Pyramid:24,Cylinder:16,Cone:14,Sphere:10});
   const COMPOSITION_LIMIT=36;
@@ -29,6 +30,13 @@
     if(!strokes.length)return null;let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
     for(const s of strokes){const b=boundsOfStroke(s);minX=Math.min(minX,b.minX);minY=Math.min(minY,b.minY);maxX=Math.max(maxX,b.maxX);maxY=Math.max(maxY,b.maxY);}
     const width=maxX-minX,height=maxY-minY;return{minX,minY,maxX,maxY,width,height,diagonal:Math.hypot(width,height),centerX:(minX+maxX)/2,centerY:(minY+maxY)/2};
+  }
+  function targetBounds(target){const contours=PromptGeometry?.targetContours(target);return contours?.length?PromptGeometry.bounds(contours):null;}
+  function placementScore(actual,expected){
+    if(!actual||!expected)return{available:false,accepted:true,quality:1,error:0,tolerance:Infinity};
+    const width=expected.width??(expected.maxX-expected.minX),height=expected.height??(expected.maxY-expected.minY),centerX=expected.centerX??(expected.minX+expected.maxX)/2,centerY=expected.centerY??(expected.minY+expected.maxY)/2;
+    const error=Math.hypot(actual.centerX-centerX,actual.centerY-centerY),diagonal=Math.max(1,Math.hypot(width,height)),tolerance=Math.max(4,.06*diagonal);
+    return{available:true,accepted:error<=tolerance,quality:Math.exp(-error/Math.max(1,tolerance)),error,tolerance};
   }
   function boxGap(a,b){const dx=Math.max(0,a.minX-b.maxX,b.minX-a.maxX),dy=Math.max(0,a.minY-b.maxY,b.minY-a.maxY);return Math.hypot(dx,dy);}
   function connected(a,b){
@@ -80,18 +88,18 @@
     addUnique(out,seen,recent,'recent',maxCandidates);
     return out.slice(0,maxCandidates);
   }
-  function scoreSingle(target,candidates){
+  function scoreSingle(target,candidates,fixedScreen=false){
     const form=target.targetType||target.match&&target.match.form,template=target.match&&target.match.template||target.reference&&target.reference.template;
     let best=null,bestAccepted=null;
     for(const c of candidates){
-      const r=FormDetector.analyzeSingle(form,template,c.strokes),entry={candidate:c,result:r,similarity:Number(r&&r.similarity)||0};
+      const r=FormDetector.analyzeSingle(form,template,c.strokes),placement=fixedScreen?placementScore(c.bounds,targetBounds(target)):{available:false,accepted:true,quality:1,error:0,tolerance:Infinity},similarity=Math.round((Number(r&&r.similarity)||0)*placement.quality),entry={candidate:c,result:r,placement,similarity,accepted:!!r?.accepted&&placement.accepted};
       if(!best||entry.similarity>best.similarity)best=entry;
-      if(r&&r.accepted&&(!bestAccepted||entry.similarity>bestAccepted.similarity))bestAccepted=entry;
+      if(entry.accepted&&(!bestAccepted||entry.similarity>bestAccepted.similarity))bestAccepted=entry;
     }
-    const display=best||null,completion=bestAccepted||null;
+    const display=bestAccepted||best||null,completion=bestAccepted||null;
     const base=display&&display.result?Object.assign({},display.result):{accepted:false,similarity:0,form};
-    base.form=form;base.accepted=!!completion;base.similarity=display?Math.round(display.similarity):0;
-    base.approximation=display?{similarity:Math.round(display.similarity),strokeIds:display.candidate.ids.slice(),source:display.candidate.source,result:display.result}:null;
+    base.form=form;base.accepted=!!(display&&display.accepted);base.similarity=display?Math.round(display.similarity):0;
+    base.approximation=display?{similarity:Math.round(display.similarity),strokeIds:display.candidate.ids.slice(),source:display.candidate.source,result:display.result,placement:display.placement}:null;
     base.completion=completion?{similarity:Math.round(completion.similarity),strokeIds:completion.candidate.ids.slice(),source:completion.candidate.source,result:completion.result}:null;
     base.candidateCount=candidates.length;base.groups=display?[display.candidate.ids.slice()]:[];
     if(completion&&completion.result&&completion.result.actual)base.actual=completion.result.actual;
@@ -124,9 +132,9 @@
     const ra=candidateSequenceRange(a,all),rb=candidateSequenceRange(b,all),min=Math.min(ra.min,rb.min),max=Math.max(ra.max,rb.max),count=new Set(a.ids.concat(b.ids)).size,span=Math.max(1,max-min+1),density=count/span;
     return Math.max(0,Math.min(1,density/.62));
   }
-  function topSingleCandidates(item,all){
+  function topSingleCandidates(item,all,fixedScreen=false){
     const form=item.form||item.targetType,template=item.match&&item.match.template||item.template,cands=buildCandidates(all,{form}),scored=[];
-    for(const c of cands){const r=FormDetector.analyzeSingle(form,template,c.strokes),similarity=Number(r&&r.similarity)||0;if(similarity>=8)scored.push({candidate:c,result:r,similarity});}
+    for(const c of cands){const r=FormDetector.analyzeSingle(form,template,c.strokes),placement=fixedScreen?placementScore(c.bounds,targetBounds({family:'form',targetType:form,match:{template}})):{available:false,accepted:true,quality:1,error:0,tolerance:Infinity},similarity=Math.round((Number(r&&r.similarity)||0)*placement.quality);if(similarity>=8)scored.push({candidate:c,result:r,placement,similarity,accepted:!!r?.accepted&&placement.accepted});}
     scored.sort((a,b)=>b.similarity-a.similarity);
     return scored.slice(0,10);
   }
@@ -137,24 +145,26 @@
     for(const s of temporalGapStarts(recent).reverse()){addUnique(out,seen,recent.slice(s),'scene-gap',10);if(out.length>=10)break;}
     return out.slice(0,10);
   }
-  function scoreComposition(target,candidates,allStrokes){
+  function scoreComposition(target,candidates,allStrokes,fixedScreen=false){
     const items=target.items||[];if(items.length!==2)return{form:'formComposition',accepted:false,similarity:0,items:[],candidateCount:0};
-    const all=(Array.isArray(allStrokes)?allStrokes:[]).slice(-MAX_PROMPT_STROKES),left=topSingleCandidates(items[0],all),right=topSingleCandidates(items[1],all);
+    const all=(Array.isArray(allStrokes)?allStrokes:[]).slice(-MAX_PROMPT_STROKES),left=topSingleCandidates(items[0],all,fixedScreen),right=topSingleCandidates(items[1],all,fixedScreen);
     let best=null,bestAccepted=null,evaluated=0;
     for(const a of left)for(const b of right){
       if(!idsDisjoint(a.candidate,b.candidate))continue;evaluated++;
-      const layout=targetLayoutScore(target,a.candidate,b.candidate),coherence=temporalCoherence(a.candidate,b.candidate,all),sim=Math.round(.35*a.similarity+.35*b.similarity+30*layout*coherence),accepted=!!(a.result.accepted&&b.result.accepted&&layout>=.38&&coherence>=.45),entry={similarity:sim,accepted,items:[a.result,b.result],groups:[a.candidate.ids.slice(),b.candidate.ids.slice()],layoutScore:layout,coherence,strokeIds:a.candidate.ids.concat(b.candidate.ids)};
+      const layout=targetLayoutScore(target,a.candidate,b.candidate),coherence=temporalCoherence(a.candidate,b.candidate,all),sim=Math.round(.35*a.similarity+.35*b.similarity+30*layout*coherence),accepted=!!(a.accepted&&b.accepted&&layout>=.38&&coherence>=.45),entry={similarity:sim,accepted,items:[a.result,b.result],groups:[a.candidate.ids.slice(),b.candidate.ids.slice()],layoutScore:layout,coherence,strokeIds:a.candidate.ids.concat(b.candidate.ids)};
       if(!best||entry.similarity>best.similarity)best=entry;if(entry.accepted&&(!bestAccepted||entry.similarity>bestAccepted.similarity))bestAccepted=entry;
     }
     // Detector-safe fallback for touching/overlapping forms. Crucially, partition
     // only a small plausible recent scene, never the whole prompt history.
     for(const scene of fallbackSceneCandidates(target,all)){
-      const r=FormDetector.analyze(target,scene.strokes);evaluated++;const entry={similarity:Number(r.similarity)||0,accepted:!!r.accepted,items:r.items||[],groups:r.groups||[],layoutScore:r.layoutScore,coherence:1,strokeIds:scene.ids.slice(),raw:r};
+      const r=FormDetector.analyze(target,scene.strokes);evaluated++;let placement={accepted:true,quality:1,items:[]};
+      if(fixedScreen){const byId=new Map(scene.strokes.map(st=>[String(st.id),st]));placement.items=items.map((item,index)=>{const ids=r.groups?.[index]||[],chosen=ids.map(id=>byId.get(String(id))).filter(Boolean),actual=unionBounds(chosen),expected=targetBounds({family:'form',targetType:item.form||item.targetType,match:{template:item.match?.template}});return placementScore(actual,expected);});placement.accepted=placement.items.length===items.length&&placement.items.every(p=>p.available&&p.accepted);placement.quality=placement.items.length?placement.items.reduce((n,p)=>n*p.quality,1):0;}
+      const similarity=Math.round((Number(r.similarity)||0)*placement.quality),entry={similarity,accepted:!!r.accepted&&placement.accepted,items:r.items||[],groups:r.groups||[],layoutScore:r.layoutScore,coherence:1,strokeIds:scene.ids.slice(),placement,raw:r};
       if(!best||entry.similarity>best.similarity)best=entry;if(entry.accepted&&(!bestAccepted||entry.similarity>bestAccepted.similarity))bestAccepted=entry;
     }
     const display=best,completion=bestAccepted,chosen=completion||display;
     const base=chosen&&chosen.raw?Object.assign({},chosen.raw):{form:'formComposition',accepted:false,similarity:0,items:[]};
-    base.form='formComposition';base.accepted=!!completion;base.similarity=display?Math.round(display.similarity):0;base.candidateCount=evaluated;
+    base.form='formComposition';base.accepted=!!completion;base.similarity=chosen?Math.round(chosen.similarity):0;base.candidateCount=evaluated;
     base.approximation=display?{similarity:Math.round(display.similarity),strokeIds:display.strokeIds.slice(),source:display.raw?'scene-fallback':'pair-assignment'}:null;
     base.completion=completion?{similarity:Math.round(completion.similarity),strokeIds:completion.strokeIds.slice(),source:completion.raw?'scene-fallback':'pair-assignment'}:null;
     if(completion){base.items=completion.items||[];base.groups=completion.groups||[];base.layoutScore=completion.layoutScore;}
@@ -165,11 +175,12 @@
     if(!current)return previous||null;if(!previous)return current;
     return Number(current.similarity||0)>=Number(previous.similarity||0)?current:previous;
   }
-  function analyze(target,strokes){
+  function analyze(target,strokes,options={}){
     if(!FormDetector||!target)return{accepted:false,similarity:0,candidateCount:0};
-    if(target.family==='form')return scoreSingle(target,buildCandidates(strokes,{form:target.targetType||target.match&&target.match.form}));
-    if(target.family==='formComposition')return scoreComposition(target,buildCandidates(strokes,{composition:true}),strokes);
+    const fixedScreen=options.assessmentMode==='fixed-screen';
+    if(target.family==='form')return scoreSingle(target,buildCandidates(strokes,{form:target.targetType||target.match&&target.match.form}),fixedScreen);
+    if(target.family==='formComposition')return scoreComposition(target,buildCandidates(strokes,{composition:true}),strokes,fixedScreen);
     return{accepted:false,similarity:0,candidateCount:0,reason:'not-form'};
   }
-  return{MAX_PROMPT_STROKES,SINGLE_LIMITS,COMPOSITION_LIMIT,boundsOfStroke,unionBounds,boxGap,connected,spatialComponents,buildCandidates,retainBest,analyze};
+  return{MAX_PROMPT_STROKES,SINGLE_LIMITS,COMPOSITION_LIMIT,boundsOfStroke,unionBounds,targetBounds,placementScore,boxGap,connected,spatialComponents,buildCandidates,retainBest,analyze};
 });

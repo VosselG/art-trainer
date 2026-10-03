@@ -1,17 +1,15 @@
 // js/recognizer.worker.js
 // Off-main-thread stroke clustering + classification.
 
-importScripts('../lib/pdollar.js', './shape-classifier.js');
+importScripts('../lib/pdollar.js', './shape-classifier.js', './recognition-core.js');
 
 const recognizer = ShapeClassifier.createPrimitiveRecognizer();
 
 const DEBOUNCE_MS = 700;
 const MAX_EPS = 130;
 const DBSCAN_MIN_PTS = 1;
-const MAX_TIME_GAP_MS = 4000;
-const MAX_BUFFER_SIZE = 50;
+const MAX_TIME_GAP_MS = 30000;
 
-let strokeBuffer = [];
 let debounceTimer = null;
 
 function cloudFromFlat(stroke) {
@@ -24,66 +22,45 @@ function cloudFromFlat(stroke) {
   return cloud;
 }
 
-function resetDebounce() {
+let engineEpoch = 0;
+const core = RecognitionCore.create({
+  classifySingle(stroke) {
+    const result = ShapeClassifier.classifyShape(cloudFromFlat(stroke), recognizer, false, {
+      scale: stroke.scale || 1,
+      sourceScaleSummary: ShapeClassifier.summarizeSourceScales([stroke], stroke.scale || 1)
+    });
+    return result && result.name ? result : null;
+  },
+  classifyClusters(strokes, context) {
+    return ShapeClassifier.classifyClusters(strokes, {
+      recognizer,
+      maxEps: MAX_EPS,
+      minPts: DBSCAN_MIN_PTS,
+      maxTimeGapMs: MAX_TIME_GAP_MS,
+      scale: context.scale
+    });
+  }
+});
+
+function scheduleAnalysis() {
   clearTimeout(debounceTimer);
   debounceTimer = setTimeout(processBuffer, DEBOUNCE_MS);
 }
 
 function processBuffer() {
-  if (strokeBuffer.length === 0) return;
-
-  const pendingStrokes = strokeBuffer;
-  strokeBuffer = [];
   debounceTimer = null;
-
-  const scale = pendingStrokes.reduce((m, s) => Math.max(m, s.scale || 1), 1);
-  const results = ShapeClassifier.classifyClusters(pendingStrokes, {
-    recognizer,
-    maxEps: MAX_EPS,
-    minPts: DBSCAN_MIN_PTS,
-    maxTimeGapMs: MAX_TIME_GAP_MS,
-    scale
-  });
-
-  if (results.length > 0) {
-    self.postMessage({ type: 'recognition-result', results });
+  const result = core.analyze();
+  if (result.results.length > 0) {
+    self.postMessage({ type: 'recognition-result', results: result.results, epoch: engineEpoch });
   }
 }
 
 self.onmessage = function (e) {
   const msg = e.data;
   if (msg.type === 'add-stroke') {
-    const stroke = msg.stroke;
-
-    // FAST PATH: successful strokes return immediately and are never inserted
-    // into the slow buffer, so no lifetime "consumed id" bookkeeping is needed.
-    const cloud = cloudFromFlat(stroke);
-    const singleResult = ShapeClassifier.classifyShape(
-      cloud,
-      recognizer,
-      false,
-      {
-        scale: stroke.scale || 1,
-        sourceScaleSummary: ShapeClassifier.summarizeSourceScales([stroke], stroke.scale || 1)
-      }
-    );
-
-    if (singleResult && singleResult.name) {
-      self.postMessage({
-        type: 'recognition-result',
-        results: [{ name: singleResult.name, score: singleResult.score, variation: singleResult.variation || null, relationship: singleResult.relationship || null, sourceStrokeIds: [stroke.id] }]
-      });
-      return;
-    }
-
-    strokeBuffer.push(stroke);
-    if (strokeBuffer.length >= MAX_BUFFER_SIZE) {
-      clearTimeout(debounceTimer);
-      debounceTimer = null;
-      processBuffer();
-    } else {
-      resetDebounce();
-    }
+    const added = core.addStroke(msg.stroke);
+    if (added.results.length) self.postMessage({ type: 'recognition-result', results: added.results, epoch: engineEpoch });
+    if (!added.fastPath) scheduleAnalysis();
   } else if (msg.type === 'flush-now') {
     clearTimeout(debounceTimer);
     debounceTimer = null;
@@ -91,6 +68,7 @@ self.onmessage = function (e) {
   } else if (msg.type === 'reset') {
     clearTimeout(debounceTimer);
     debounceTimer = null;
-    strokeBuffer = [];
+    core.clear();
+    engineEpoch = Number.isSafeInteger(msg.epoch) ? msg.epoch : engineEpoch + 1;
   }
 };

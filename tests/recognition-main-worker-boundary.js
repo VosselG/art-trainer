@@ -19,6 +19,7 @@ class MockWorker {
 const sandbox = {
   console,
   Worker: MockWorker,
+  RecognitionCore: require('../js/recognition-core.js'),
   Float64Array,
   Point: function Point(x,y,id){this.X=x;this.Y=y;this.ID=id;},
   ShapeClassifier: {

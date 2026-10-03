@@ -5,7 +5,7 @@ const assert = require('assert');
 
 const root = path.join(__dirname, '..');
 const messages = [];
-const sandbox = { console,Math,JSON,Array,Number,Infinity,Float64Array,Uint8Array,Uint32Array,setTimeout,clearTimeout,postMessage(msg){messages.push(msg);},importScripts(){} };
+const sandbox = { console,Math,JSON,Array,Number,Infinity,Float64Array,Uint8Array,Uint32Array,setTimeout,clearTimeout,RecognitionCore:require('../js/recognition-core'),postMessage(msg){messages.push(msg);},importScripts(){} };
 sandbox.self=sandbox; sandbox.global=sandbox; vm.createContext(sandbox);
 for(const file of ['lib/pdollar.js','js/shape-classifier.js','js/recognizer.worker.js']) vm.runInContext(fs.readFileSync(path.join(root,file),'utf8'),sandbox,{filename:file});
 

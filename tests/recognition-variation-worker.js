@@ -15,6 +15,7 @@ const sandbox = {
   Float64Array,
   Uint8Array,
   Uint32Array,
+  RecognitionCore: require('../js/recognition-core'),
   setTimeout,
   clearTimeout,
   postMessage(msg) { messages.push(msg); },
