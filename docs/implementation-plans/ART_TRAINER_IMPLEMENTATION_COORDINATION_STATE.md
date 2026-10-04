@@ -1,18 +1,25 @@
 # Art Trainer implementation coordination state
 
-Updated: October 3, 2026, after final independent F6/F7 verification (America/Toronto)
+Updated: October 4, 2026, after user-authorized line/corner scoring dispatch (America/Toronto)
 
 The user is away and authorized this chat to check Luna's work and make sure implementation gets finished, including continued correction messages to the existing **Implementation Coding** chat.
 
 - Luna thread: `01a0fbc2-684b-7c52-acfd-e436fd5f2191`, host `local`.
 - Prior reviewed turn: `01a0ffa3-c865-7f81-ad69-631a38178699` (finished).
-- Last completed and independently reviewed correction turn: `01a0ffe9-c54a-74e1-a433-0da36750c2a2`; Luna is idle.
-- Last delivered wait cursor: `9663fcd9-8938-4a2f-85b4-64711c261c5d:22`.
-- Current state: all identified code-verifiable gates are accepted. The coordinator reproduced F6/F7 on finished code, confirmed F4/F5, and reran all 73 JavaScript programs: 73 passed, zero failed. No further correction was dispatched. Do not repeat repairs or unchanged tests without new evidence.
+- Last independently reviewed storage correction turn: `01a0ffe9-c54a-74e1-a433-0da36750c2a2`. Its earlier code acceptance is historical evidence, not acceptance of subsequent edits.
+- Current line/corner implementation turn: `01a108c0-c131-7b72-9879-f141e864af8b`; Luna is active.
+- Last delivered wait cursor: `9175d1d2-5e40-4a99-b67f-e06fb873cef7:1`.
+- Current state: the user authorized a new scoring plan and immediate dispatch. ART_TRAINER_LINE_AND_CORNER_SCORING_IMPLEMENTATION_PLAN.md was written and sent to Implementation Coding; a compact snapshot confirms implementation is running. Do not dispatch a duplicate or test the moving checkout. Prior R1–R8/F1–F7 acceptance must be preserved.
 - Supervision heartbeat: `finish-art-trainer-review`, PAUSED through automation_update after verified code acceptance. Real browser file:// acceptance remains separately unverified.
 - No commits/pushes, personal data changes, new chats, subagents, implicit skills/workflows, or browser permission/security bypasses authorized.
 
 ## Already dispatched in this supervision pass
+
+### October 4: line and corner scoring implementation
+
+The user requested a plan for Luna and immediate implementation. The plan specifies bidirectional corner correspondence, CSS-pixel wobble calibration, modest bounded endpoint allowances, directed lines with clear start-dot feedback, deterministic per-group positive/negative tests, runtime/learning consistency and final full-suite verification. The dispatch also requires preserving the later single-target sizing and one-point line-marker fixes from Luna turn `01a10021-606d-71c1-a54d-30e861a2a2b8`, which was read before preparing this plan and whose report says those edits were not tested. A completion report is required at ART_TRAINER_LINE_AND_CORNER_SCORING_IMPLEMENTATION_REPORT.md. No heartbeat was resumed by this dispatch; the previous monitor remains paused.
+
+The sections below record the earlier supervision pass and acceptance history. They do not certify the new line/corner patch or later sizing edits.
 
 1. F1 detector measurement repair: circle raw path length inflates under dense jitter; four-sided rectangles can produce a false fifth fitted vertex. Preserve gates and both inspected corpora as validation; qualify frozen code on fresh independent data with first-run results/hash recorded.
 2. F4 storage fallback: implement the existing plan Section 16.5. Session-only/read-only practice and learning must continue with exactly-once volatile accounting and importable ordinary backups; add explicit selected-section session-only import and coherent durable transactional retry while preserving journals/native pending outcomes.

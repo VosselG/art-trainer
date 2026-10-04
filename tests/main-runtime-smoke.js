@@ -68,7 +68,7 @@ const canvas = eventTarget({
   toBlob: fn => fn({})
 });
 const inputSurface = eventTarget();
-const brush = eventTarget({ value: '5', min: '1', max: '100' });
+const brush = eventTarget({ value: '1', min: '1', max: '100' });
 const sizeDisplay = eventTarget({ textContent: '' });
 const cursor = eventTarget();
 const toolGroup = eventTarget();
@@ -108,7 +108,13 @@ const promptActive = eventTarget({ hidden: true });
 const promptComplete = eventTarget({ hidden: true });
 const promptTitle = eventTarget({ textContent: '' });
 const promptReference = eventTarget({ innerHTML: '', textContent: '' });
+const promptReferenceSvg = eventTarget({ viewBox: '0 0 220 180' });
+promptReference.querySelector = selector => selector === 'svg.prompt-reference-svg' ? promptReferenceSvg : null;
 const promptInstruction = eventTarget({ textContent: '' });
+const promptApproximation = eventTarget({ textContent: '' });
+const promptWhy = eventTarget({ textContent: '' });
+const traceReferenceLayer = eventTarget({ hidden: true, ownerDocument: null, replaceChildren(...children) { this.children = children; for (const child of children) child.parentElement = this; } });
+const traceActualWidth = eventTarget({ textContent: '' });
 const promptRandomize = eventTarget();
 const promptSkip = eventTarget();
 const promptMode2d = eventTarget();
@@ -153,6 +159,10 @@ const elements = {
   'prompt-title': promptTitle,
   'prompt-reference': promptReference,
   'prompt-instruction': promptInstruction,
+  'prompt-approximation': promptApproximation,
+  'prompt-why': promptWhy,
+  'trace-reference-layer': traceReferenceLayer,
+  'trace-actual-width': traceActualWidth,
   'prompt-randomize': promptRandomize,
   'prompt-skip': promptSkip,
   'prompt-mode-2d': promptMode2d,
@@ -241,8 +251,8 @@ const sandbox = {
       if (tag === 'canvas') return eventTarget({ width: 0, height: 0, getContext: () => ctx, toDataURL: () => 'data:', toBlob: fn => fn({}) });
       return eventTarget({ click() {}, textContent: '', tabIndex: -1 });
     },
-    createElementNS() {
-      const el = eventTarget({ textContent: '', tabIndex: -1 });
+    createElementNS(_namespace, tagName) {
+      const el = eventTarget({ textContent: '', tabIndex: -1, tagName, ownerDocument: sandbox.document });
       el.setAttribute = function(name, value) { this[name] = String(value); };
       el.querySelectorAll = () => [];
       return el;
@@ -277,6 +287,7 @@ const sandbox = {
   devicePixelRatio: 2,
   showDirectoryPicker: undefined
 };
+traceReferenceLayer.ownerDocument = sandbox.document;
 Object.assign(sandbox, windowTarget);
 sandbox.addEventListener = windowTarget.addEventListener.bind(windowTarget);
 sandbox.dispatchWindow = windowTarget.dispatch.bind(windowTarget);
@@ -359,6 +370,7 @@ assert.strictEqual(intervalCalls, 0, 'autosave should not use a permanent pollin
 assert.strictEqual(String(triangle.innerText), '850');
 assert.strictEqual(String(square.innerText), '876');
 assert.strictEqual(String(circle.innerText), '1002');
+assert.strictEqual(brush.value, '1', 'the default brush control should start at 1px');
 assert.strictEqual(String(strokeCountHud.innerText), '0');
 assert.strictEqual(String(strokeDistanceHud.innerText), '0 cm');
 assert.strictEqual(String(cornerCountHud.innerText), '0');
@@ -391,6 +403,80 @@ const materializedTriangles=vm.runInContext('__materialized.filter(x=>x.target.t
 assert(materializedTriangles.some(x=>x.descriptor.subtype==='narrow-tall'),'adaptive shape candidates must include a realizable narrow triangle leaf');
 assert(vm.runInContext(`__materialized.filter(x=>x.target.targetType==='Triangle').every(x=>PromptGeometry.descriptor(x.target,1).leafKey===x.leafKey)`,sandbox),'candidate key must describe its realized target');
 assert(materializedTriangles.every(x=>x.descriptor.featureKeys.includes(`shape|Triangle|subtype|${x.descriptor.subtype}`)),'triangle candidate subtype comes from side geometry');
+
+// A selected single shape keeps its native size descriptor when tracing is
+// zoomed to the 2400px control limit. The guide scale is applied at render time.
+vm.runInContext(`(()=>{
+  const originalSelect=AdaptiveSelector.select,oldTrace=practicePreferences.snapshot().trace;
+  promptSession.setMode('2d');promptSession.setCategory('shape');
+  practicePreferences.setTrace({enabled:true,opacity:.25,widthCssPx:2400});
+  const selectSize=sizeBin=>({candidates})=>{const cell=candidates.find(c=>c.factory?.kind==='materialized'&&c.target.targetType==='Triangle'&&c.descriptor.sizeBin===sizeBin&&c.descriptor.subtype==='equilateral');if(!cell)throw new Error('materialized triangle size candidate is missing');return{target:cell.target,reasonCode:'collecting-sample',reasonDetails:{leafKey:cell.leafKey},selectionMetadata:{}};};
+  AdaptiveSelector.select=selectSize(0);globalThis.__zoomSmallShape=generatePromptForCurrentMode();
+  AdaptiveSelector.select=selectSize(2);globalThis.__zoomLargeShape=generatePromptForCurrentMode();
+  AdaptiveSelector.select=originalSelect;practicePreferences.setTrace(oldTrace);
+})()`,sandbox);
+assert.strictEqual(vm.runInContext('__zoomSmallShape.targetType',sandbox),'Triangle');
+assert.strictEqual(vm.runInContext('__zoomSmallShape.learningDescriptor.sizeBin',sandbox),0,'fitting a single target to its view must preserve its selected small learning size');
+assert(vm.runInContext('TraceReference.contentScale(__zoomSmallShape)>1.5',sandbox),'a small single target should be enlarged to use the reference stage');
+assert(vm.runInContext('Number(TraceReference.targetViewBox(__zoomSmallShape).split(" ")[2])<220',sandbox),'single-target preview should use a content-fitted viewBox');
+assert(Math.abs(vm.runInContext('__zoomSmallShape.referenceScale/(2400/220)-TraceReference.contentScale(__zoomSmallShape)',sandbox))<1e-9,'trace scoring scale should include the same content-fit transform as the overlay');
+assert.strictEqual(vm.runInContext('PromptGeometry.descriptor(__zoomSmallShape,1).sizeBin',sandbox),0,'display fitting must not inflate the learned feature size');
+assert.strictEqual(vm.runInContext('__zoomLargeShape.learningDescriptor.sizeBin',sandbox),2,'large single-shape geometry must retain its selected large learning size at maximum trace zoom');
+
+// Exercise generated line and angle prompts through the runtime path. Reverse
+// lines get directional coaching while remaining active; reversed corners are
+// accepted and produce one completion and one adaptive-quality observation.
+vm.runInContext(`(()=>{
+  const originalSelect=AdaptiveSelector.select,oldTrace=practicePreferences.snapshot().trace;
+  const force=(category,predicate)=>{AdaptiveSelector.select=({candidates})=>{const cell=candidates.find(c=>c.target.category===category&&predicate(c));if(!cell)throw new Error('missing '+category+' prompt candidate');return{target:cell.target,reasonCode:'collecting-sample',reasonDetails:{leafKey:cell.leafKey},selectionMetadata:{}};};};
+  promptSession.clearActive();promptSession.setMode('2d');promptSession.setCategory('line');
+  practicePreferences.setTrace({enabled:true,opacity:.25,widthCssPx:320});force('line',c=>c.factory?.kind==='line'&&c.factory.orientationBin===6&&c.factory.lengthBin===1);
+  if(!startRandomPrompt())throw new Error('could not activate generated line prompt');
+  globalThis.__runtimeLine=promptSession.snapshot().active;
+  if(__runtimeLine.target.family!=='direction'||__runtimeLine.assessmentMode!=='fixed-screen')throw new Error('line prompt did not activate with the visible trace transform');
+  if(document.getElementById('prompt-instruction').textContent!=='Draw this line from the dot outward.')throw new Error('line instruction did not identify the dot direction');
+  if(document.getElementById('prompt-reference').querySelector('svg.prompt-reference-svg').viewBox!==TraceReference.targetViewBox(__runtimeLine.target))throw new Error('line preview did not fit its target bounds');
+  const scaledLine=PromptGeometry.scaleTarget(__runtimeLine.target,__runtimeLine.effectiveTransform.displayScale),line=PromptGeometry.targetContours(scaledLine).find(c=>!c.marker).points.slice().reverse();
+  const screenLine=line.map(p=>({x:innerWidth/2+p.x-110,y:innerHeight/2+p.y-90})),flatLine=screenLine.flatMap(p=>[p.x,p.y]);
+  if(!capturePromptRawEvidence({id:'runtime-reversed-line'},{directionSubpaths:[flatLine],promptBoundarySubpathIndex:0}))throw new Error('line trace evidence was not captured');
+  globalThis.__runtimeLineResult=updatePromptApproximation();
+  if(!__runtimeLineResult.reasonCodes.includes('line-direction'))throw new Error('reversed line was not rejected by its direction gate');
+  if(document.getElementById('prompt-why').textContent!=='Start at the dot and draw outward.')throw new Error('reverse-line coaching did not identify the start-dot error');
+  if(document.getElementById('prompt-approximation').textContent!==('Approximation: '+__runtimeLineResult.percent+'%'))throw new Error('live approximation does not show the evaluator percent');
+  if(promptSession.snapshot().state!=='active')throw new Error('a reversed line must remain active');
+  const guideLayer=document.getElementById('trace-reference-layer');
+  if(!guideLayer.children.length||!guideLayer.children[0].querySelectorAll)throw new Error('the line guide was not rendered');
+  globalThis.__runtimeLineGuide=guideLayer.children[0];
+  if(!__runtimeLineGuide.children.some(node=>node.tagName==='g'&&node.children.some(child=>child.tagName==='circle')))throw new Error('the rendered line guide must show its start dot');
+
+  promptSession.clearActive();promptSession.setCategory('angle');practicePreferences.setTrace({enabled:false,opacity:.25,widthCssPx:320});
+  force('angle',c=>c.factory?.kind==='angle'&&c.factory.orientationBin===5&&c.factory.angleBin===3&&c.factory.ratioBin===1&&c.factory.sizeBin===1);
+  if(!startRandomPrompt())throw new Error('could not activate generated corner prompt');
+  const corner=promptSession.snapshot().active;globalThis.__runtimeCornerTarget=corner.target;
+  corner.target.instruction='Draw the old restored wording';renderPromptCard();
+  if(document.getElementById('prompt-instruction').textContent!=='Draw this corner in one continuous stroke, starting at either end.')throw new Error('legacy corner instruction was not normalized to either-end guidance');
+  const reverseCorner=PromptGeometry.targetContours(corner.target).find(c=>!c.marker).points.slice().reverse().map(p=>({x:p.x+31,y:p.y-17}));
+  if(!capturePromptRawEvidence({id:'runtime-reversed-corner'},{directionSubpaths:[reverseCorner.flatMap(p=>[p.x,p.y])],promptBoundarySubpathIndex:0}))throw new Error('corner evidence was not captured');
+  globalThis.__runtimeCornerResult=updatePromptApproximation();
+  if(!__runtimeCornerResult.accepted)throw new Error('the runtime rejected a reversed exact corner');
+  globalThis.__runtimeQualityBefore=adaptivePracticeStats.snapshot().qualityObservationCount;
+  globalThis.__runtimeCompletedBefore=promptStats.snapshot().completed;
+  if(!completeActivePrompt({source:'runtime-corner-evaluator',evaluatorResult:__runtimeCornerResult}))throw new Error('accepted reversed corner did not complete');
+  globalThis.__runtimeQualityAfter=adaptivePracticeStats.snapshot().qualityObservationCount;
+  globalThis.__runtimeCompletedAfter=promptStats.snapshot().completed;
+  if(completeActivePrompt({source:'duplicate-runtime-completion',evaluatorResult:__runtimeCornerResult}))throw new Error('duplicate completion should not emit a second terminal event');
+  globalThis.__runtimeQualityAfterDuplicate=adaptivePracticeStats.snapshot().qualityObservationCount;
+  globalThis.__runtimeCompletedAfterDuplicate=promptStats.snapshot().completed;
+  AdaptiveSelector.select=originalSelect;practicePreferences.setTrace(oldTrace);
+})()`,sandbox);
+assert.strictEqual(vm.runInContext('__runtimeLine.assessmentMode',sandbox),'fixed-screen');
+assert.strictEqual(vm.runInContext('__runtimeLineResult.accepted',sandbox),false);
+assert.strictEqual(vm.runInContext('__runtimeCornerResult.accepted',sandbox),true);
+assert.strictEqual(vm.runInContext('__runtimeCompletedAfter-__runtimeCompletedBefore',sandbox),1,'accepted reverse corner must record one terminal completion');
+assert.strictEqual(vm.runInContext('__runtimeQualityAfter-__runtimeQualityBefore',sandbox),1,'accepted reverse corner must emit one adaptive quality observation');
+assert.strictEqual(vm.runInContext('__runtimeQualityAfterDuplicate',sandbox),vm.runInContext('__runtimeQualityAfter',sandbox),'duplicate completion must not retrain adaptive quality');
+assert.strictEqual(vm.runInContext('__runtimeCompletedAfterDuplicate',sandbox),vm.runInContext('__runtimeCompletedAfter',sandbox),'duplicate completion must not double-count terminal telemetry');
+vm.runInContext(`(()=>{if(promptCompletionTimer!==null){clearTimeout(promptCompletionTimer);promptCompletionTimer=null;}promptCompletionAck=null;promptSession.clearActive();renderPromptCard();})()`,sandbox);
 
 // Phase 9 form completion must reject stale async tokens and briefly show a
 // completion acknowledgement before automatically advancing to the next prompt.

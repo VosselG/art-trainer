@@ -817,8 +817,9 @@ function generatePromptForCurrentMode() {
   if((category==='line'&&target.family!=='direction')||(category==='angle'&&target.family!=='corner'))return fallback();
   const actualCategory=target.category||selected.target.category||'shape',selectedFactoryKind=selectedCell?.factory?.kind,descriptorScale=['materialized','line','angle'].includes(selectedFactoryKind)?1:fit.displayScale,descriptor=PromptGeometry.descriptor(target,descriptorScale);
   const detail=Object.assign({},selected.reasonDetails,{category:actualCategory,leafKey:descriptor?.leafKey||selected.reasonDetails.leafKey,actualFeatureKeys:descriptor?.featureKeys||[]});
-  target.configuredCategory=category;target.configuredMode=mode;target.learningDescriptor=descriptor;target.selection={learnerVersion:1,reasonCode:selected.reasonCode,reason:AdaptiveSelector.reasonText({reasonCode:selected.reasonCode,reasonDetails:detail}),reasonDetails:detail,targetedLeafKey:selected.reasonDetails.leafKey,seed,selectionMetadata:selected.selectionMetadata,displayScale:fit.displayScale};
-  if(traceExpected)target.referenceScale=fit.displayScale;
+  const targetDisplayScale=traceExpected?TraceReference.fit(preferences.trace.widthCssPx,window.innerWidth,window.innerHeight,target).displayScale:fit.displayScale;
+  target.configuredCategory=category;target.configuredMode=mode;target.learningDescriptor=descriptor;target.selection={learnerVersion:1,reasonCode:selected.reasonCode,reason:AdaptiveSelector.reasonText({reasonCode:selected.reasonCode,reasonDetails:detail}),reasonDetails:detail,targetedLeafKey:selected.reasonDetails.leafKey,seed,selectionMetadata:selected.selectionMetadata,displayScale:targetDisplayScale};
+  if(traceExpected)target.referenceScale=targetDisplayScale;
   return target;
 }
 
@@ -846,8 +847,37 @@ function promptTitleText(target) {
   return String(target.targetType || 'Prompt').replace(/\+/g, ' + ');
 }
 
+function promptInstructionText(target) {
+  if (target?.family === 'corner') return 'Draw this corner in one continuous stroke, starting at either end.';
+  if (target?.family === 'direction') return 'Draw this line from the dot outward.';
+  return target?.instruction || 'Draw the reference.';
+}
+
+function promptAttemptFeedback(target, result) {
+  if (!result) return null;
+  const codes = result.reasonCodes || [];
+  if (target?.family === 'corner' && codes.includes('corner-leg-support')) return 'Draw both legs together in one continuous stroke.';
+  if (!result.evidenceAvailable) return null;
+  if (target?.family === 'direction' && codes.includes('line-direction')) {
+    const reverse = Number(result.metrics?.angleError) >= 150 && result.gates?.length && result.gates?.straightness && result.gates?.pathEfficiency;
+    return reverse ? 'Start at the dot and draw outward.' : 'Follow the line from the dot in the shown direction.';
+  }
+  if (codes.includes('line-length')) return 'Match the guide’s length.';
+  if (codes.includes('line-straightness') || codes.includes('line-path-efficiency')) return 'Keep the line straight.';
+  if (codes.includes('line-traced-placement') || codes.includes('corner-traced-placement')) return 'Keep the stroke aligned with the guide.';
+  if (codes.includes('corner-angle')) return 'Match the guide’s corner angle.';
+  if (codes.includes('corner-orientation')) return 'Match the guide’s orientation.';
+  if (codes.includes('corner-leg-ratio')) return 'Match the two leg lengths.';
+  if (codes.includes('corner-size')) return 'Match the guide’s overall size.';
+  if (codes.includes('corner-straightness')) return 'Keep both corner legs straight.';
+  return null;
+}
+
 function renderPromptApproximation() {
   const el = document.getElementById('prompt-approximation');
+  const why = document.getElementById('prompt-why');
+  const active = promptSession.snapshot().active;
+  if (why && active) why.textContent = promptAttemptFeedback(active.target, promptApproximationResult) || active.target.selection?.reason || 'Adding variety to your practice.';
   if (!el) return;
   const value = promptApproximationResult && promptApproximationResult.evidenceAvailable ? promptApproximationResult.percent : null;
   el.textContent = `Approximation: ${Number.isInteger(value) ? `${value}%` : '—'}`;
@@ -860,7 +890,7 @@ function renderTraceReference(snapshot=promptSession.snapshot()){
   if(!layer||!prefs||typeof TraceReference==='undefined')return null;
   const active=snapshot.state==='active'?snapshot.active:null;
   if(!active){layer.hidden=true;layer.replaceChildren();if(actual)actual.textContent='';return null;}
-  const visible=!!(prefs.trace.enabled&&prefs.trace.opacity>0),fit=visible?TraceReference.fit(prefs.trace.widthCssPx,window.innerWidth,window.innerHeight):null;
+  const visible=!!(prefs.trace.enabled&&prefs.trace.opacity>0),fit=visible?TraceReference.fit(prefs.trace.widthCssPx,window.innerWidth,window.innerHeight,active?.target):null;
   let targetChanged=false;
   if(visible){targetChanged=traceTransformChanged(active.effectiveTransform,fit);const contextChanged=active.assessmentMode!=='fixed-screen'||targetChanged;const alreadyRebased=targetChanged&&!!active.effectiveTransform&&promptRawCandidates.length?interruptActivePromptAttempt(true):false;if(contextChanged)promptSession.setAssessmentContext({visibleTrace:true,effectiveTransform:{displayScale:fit.displayScale,screenAnchor:fit.screenAnchor,actualWidthCssPx:fit.actualWidthCssPx,preferredWidthCssPx:fit.preferredWidthCssPx},targetChanged:targetChanged&&!!active.effectiveTransform&&!alreadyRebased});}
   else if(active.assessmentMode==='fixed-screen')promptSession.setAssessmentContext({visibleTrace:false,effectiveTransform:active.effectiveTransform});
@@ -891,7 +921,7 @@ function changeTracePreferences(patch){
   const after=practicePreferences.snapshot().trace,isVisible=after.enabled&&after.opacity>0,snap=promptSession.snapshot();
   if(snap.state==='active'&&snap.active){
     const modeChanged=wasVisible!==isVisible,widthChanged=before.widthCssPx!==after.widthCssPx;
-    const nextTransform=isVisible?TraceReference.fit(after.widthCssPx,window.innerWidth,window.innerHeight):snap.active.effectiveTransform;
+    const nextTransform=isVisible?TraceReference.fit(after.widthCssPx,window.innerWidth,window.innerHeight,snap.active.target):snap.active.effectiveTransform;
     const geometryChanged=widthChanged||(isVisible&&traceTransformChanged(snap.active.effectiveTransform,nextTransform));
     if(modeChanged||geometryChanged){const interrupted=interruptActivePromptAttempt(geometryChanged);promptSession.setAssessmentContext({visibleTrace:isVisible,effectiveTransform:nextTransform?{displayScale:nextTransform.displayScale,screenAnchor:nextTransform.screenAnchor,actualWidthCssPx:nextTransform.actualWidthCssPx,preferredWidthCssPx:nextTransform.preferredWidthCssPx}:snap.active.effectiveTransform,targetChanged:geometryChanged&&!interrupted});}
   }
@@ -935,8 +965,12 @@ function renderPromptCard() {
   const displayTarget = snap.active?.target || promptCompletionAck?.target || null;
   if (title) title.textContent = promptTitleText(displayTarget);
   if (snap.state === 'active' && snap.active) {
-    if (reference) reference.innerHTML = snap.active.target.reference?.svg || '';
-    if (instruction) instruction.textContent = snap.active.target.instruction || 'Draw the reference.';
+    if (reference) {
+      reference.innerHTML = snap.active.target.reference?.svg || '';
+      const svg=reference.querySelector?.('svg.prompt-reference-svg');
+      if(svg&&typeof TraceReference?.targetViewBox==='function')svg.setAttribute('viewBox',TraceReference.targetViewBox(snap.active.target));
+    }
+    if (instruction) instruction.textContent = promptInstructionText(snap.active.target);
     if (why) why.textContent = snap.active.target.selection?.reason || 'Adding variety to your practice.';
   } else {
     if (reference) reference.textContent = '';
@@ -1072,7 +1106,7 @@ function activateGeneratedPrompt(replaceExisting) {
   const hasCurrent=!!promptSession.snapshot().active;
   const next = replaceExisting&&hasCurrent ? promptSession.replace(target, recognitionStrokeId) : promptSession.start(target, recognitionStrokeId);
   if (!next) return false;
-  const prefs=practicePreferences?.snapshot(),visibleTrace=!!(prefs?.trace.enabled&&prefs.trace.opacity>0),traceFit=visibleTrace?TraceReference.fit(prefs.trace.widthCssPx,window.innerWidth,window.innerHeight):null;
+  const prefs=practicePreferences?.snapshot(),visibleTrace=!!(prefs?.trace.enabled&&prefs.trace.opacity>0),traceFit=visibleTrace?TraceReference.fit(prefs.trace.widthCssPx,window.innerWidth,window.innerHeight,target):null;
   promptSession.setAssessmentContext({visibleTrace,effectiveTransform:traceFit?{displayScale:traceFit.displayScale,screenAnchor:traceFit.screenAnchor,actualWidthCssPx:traceFit.actualWidthCssPx,preferredWidthCssPx:traceFit.preferredWidthCssPx}:null});
   logPromptShown(target);
   setPromptCardOpen(true);

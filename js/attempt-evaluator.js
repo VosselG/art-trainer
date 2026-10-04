@@ -1,87 +1,439 @@
 (function (root, factory) {
-  let geometry=root.PromptGeometry;if(typeof module==='object'&&module.exports){try{geometry=geometry||require('./prompt-geometry');}catch(_){}}
-  const api=factory(geometry); if(typeof module==='object'&&module.exports)module.exports=api; if(root)root.AttemptEvaluator=api;
-})(typeof self!=='undefined'?self:this,function(PromptGeometry){
+  let geometry = root.PromptGeometry;
+  if (typeof module === 'object' && module.exports) {
+    try { geometry = geometry || require('./prompt-geometry'); } catch (_) {}
+  }
+  const api = factory(geometry);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.AttemptEvaluator = api;
+})(typeof self !== 'undefined' ? self : this, function (PromptGeometry) {
   'use strict';
-  const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x)),dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-  const angle=(a,b)=>Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI,norm=(x,p=360)=>((x%p)+p)%p;
-  const angular=(a,b,p)=>{const d=Math.abs(norm(a,p)-norm(b,p));return Math.min(d,p-d);},exp=(e,t)=>Math.exp(-Math.max(0,e)/Math.max(1e-8,t));
-  function pointsOf(c){if(Array.isArray(c?.points))return c.points;if(Array.isArray(c))return c;return[];}
-  function flatten(candidates){const out=[];for(const c of candidates||[]){const ps=pointsOf(c);if(ps.length>=2)out.push({id:c.id??out.length,points:ps.filter(p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.y)).map(p=>({x:p.x,y:p.y})),sourceStrokeIds:c.sourceStrokeIds||[]});}return out;}
-  function pathMetrics(strokes){const pts=strokes.flatMap(s=>s.points);let span=0,path=0;if(pts.length)span=Math.hypot(Math.max(...pts.map(p=>p.x))-Math.min(...pts.map(p=>p.x)),Math.max(...pts.map(p=>p.y))-Math.min(...pts.map(p=>p.y)));for(const s of strokes)for(let i=1;i<s.points.length;i++)path+=dist(s.points[i-1],s.points[i]);return{pts,span,path};}
-  function pointSegmentDistance(p,a,b){const dx=b.x-a.x,dy=b.y-a.y,l=dx*dx+dy*dy;if(!l)return dist(p,a);const t=clamp(((p.x-a.x)*dx+(p.y-a.y)*dy)/l);return dist(p,{x:a.x+t*dx,y:a.y+t*dy});}
-  function segmentsOf(strokes){const out=[];for(const s of strokes)for(let i=1;i<s.points.length;i++)out.push([s.points[i-1],s.points[i]]);return out;}
-  function nearestDistance(p,segs){let best=Infinity;for(const s of segs)best=Math.min(best,pointSegmentDistance(p,s[0],s[1]));return best;}
-  function samplePolyline(points,step=4,closed=false){
-    if(!points?.length)return[];const ps=points.slice();if(closed&&dist(ps[0],ps[ps.length-1])>1e-6)ps.push(ps[0]);
-    const out=[ps[0]];let carry=0;
-    for(let i=1;i<ps.length;i++){const a=ps[i-1],b=ps[i],d=dist(a,b);if(d<=1e-8)continue;let at=step-carry;while(at<d){const t=at/d;out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});at+=step;}carry=(carry+d)%step;}
-    const last=ps[ps.length-1];if(dist(out[out.length-1],last)>step*.35)out.push(last);return out;
+
+  const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+  const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const angle = (a, b) => Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+  const norm = (x, p = 360) => ((x % p) + p) % p;
+  const angular = (a, b, p) => {
+    const d = Math.abs(norm(a, p) - norm(b, p));
+    return Math.min(d, p - d);
+  };
+  const exp = (error, scale) => Math.exp(-Math.max(0, error) / Math.max(1e-8, scale));
+  const deadband = (error, allowance) => Math.max(0, error - allowance);
+  const LINE_SAMPLE_STEP = 2.5;
+  const CORNER_SAMPLE_STEP = 2.5;
+  const CORNER_SPLIT_GAP = 2.75;
+
+  function pointsOf(candidate) {
+    if (Array.isArray(candidate?.points)) return candidate.points;
+    if (Array.isArray(candidate)) return candidate;
+    return [];
   }
-  function translateContours(contours,dx,dy){return contours.map(c=>({closed:c.closed,points:c.points.map(p=>({x:p.x+dx,y:p.y+dy}))}));}
-  function boundsOf(points){return{minX:Math.min(...points.map(p=>p.x)),minY:Math.min(...points.map(p=>p.y)),maxX:Math.max(...points.map(p=>p.x)),maxY:Math.max(...points.map(p=>p.y))};}
-  function bestLine(target,strokes,assistance,anchor){
-    const m=target.match||{},length=Number(m.lengthCssPx)||0,orientation=Number(m.angleDeg)||0;if(length<=0)return null;
-    const targetA={x:110-Math.cos(orientation*Math.PI/180)*length/2,y:90-Math.sin(orientation*Math.PI/180)*length/2},targetB={x:110+Math.cos(orientation*Math.PI/180)*length/2,y:90+Math.sin(orientation*Math.PI/180)*length/2};let best=null;
-    for(const s of strokes){const p=s.points,first=p[0],last=p[p.length-1],chord=dist(first,last),path=p.reduce((sum,x,i)=>sum+(i?dist(p[i-1],x):0),0),actual=angle(first,last),deviations=p.map(q=>Math.abs((last.y-first.y)*q.x-(last.x-first.x)*q.y+last.x*first.y-last.y*first.x)/Math.max(1e-9,chord)),rms=Math.sqrt(deviations.reduce((a,b)=>a+b*b,0)/Math.max(1,deviations.length));let aerr=angular(actual,orientation,360),endError=0;
-      if(assistance==='fixed-screen'){const ta={x:anchor.x+targetA.x-110,y:anchor.y+targetA.y-90},tb={x:anchor.x+targetB.x-110,y:anchor.y+targetB.y-90};endError=(dist(first,ta)+dist(last,tb))/2;}
-      else endError=dist(last,{x:first.x+targetB.x-targetA.x,y:first.y+targetB.y-targetA.y});
-      const lenQ=exp(Math.abs(Math.log(Math.max(1,chord)/length)),.30),dirQ=exp(aerr,20),straightQ=exp(rms/length,.025),endQ=exp(endError/length,.1),q=.35*dirQ+.25*lenQ+.30*straightQ+.10*endQ;
-      const accepted=aerr<=10&&chord/length>=.75&&chord/length<=1.25&&rms<=Math.max(2,.035*length)&&path/Math.max(1,chord)<=1.12&&(assistance!=='fixed-screen'||(dist(first,{x:anchor.x+targetA.x-110,y:anchor.y+targetA.y-90})<=Math.max(4,.06*length)&&dist(last,{x:anchor.x+targetB.x-110,y:anchor.y+targetB.y-90})<=Math.max(4,.06*length)))&&q>=.8;
-      if(!best||q>best.quality)best={quality:q,accepted,components:{direction:dirQ,length:lenQ,straightness:straightQ,endpoints:endQ},metrics:{angleError:aerr,chordLength:chord,targetLength:length,rmsDeviation:rms,pathLength:path}};
-    }return best;
+
+  function flatten(candidates) {
+    const out = [];
+    for (let i = 0; i < (candidates || []).length; i++) {
+      const candidate = candidates[i], points = pointsOf(candidate)
+        .filter(point => point && Number.isFinite(point.x) && Number.isFinite(point.y))
+        .map(point => ({ x:point.x, y:point.y }));
+      if (points.length >= 2) out.push({ id:candidate?.id ?? i, points, sourceStrokeIds:candidate?.sourceStrokeIds || [] });
+    }
+    return out;
   }
-  function outlineMetrics(target,strokes,assistance,anchor){
-    const source=PromptGeometry?.targetContours(target);if(!source?.length)return null;
-    const userStrokes=strokes.filter(s=>s.points.length>=2),userPoints=userStrokes.flatMap(s=>s.points);if(userPoints.length<3)return null;
-    const sourcePoints=source.flatMap(c=>c.points);let dx=0,dy=0;
-    if(assistance!=='fixed-screen'){const ux=userPoints.reduce((n,p)=>n+p.x,0)/userPoints.length,uy=userPoints.reduce((n,p)=>n+p.y,0)/userPoints.length,tx=sourcePoints.reduce((n,p)=>n+p.x,0)/sourcePoints.length,ty=sourcePoints.reduce((n,p)=>n+p.y,0)/sourcePoints.length;dx=ux-tx;dy=uy-ty;}
-    else{dx=anchor.x-110;dy=anchor.y-90;}
-    const contours=translateContours(source,dx,dy),targetSamples=contours.map(c=>samplePolyline(c.points,4,c.closed)),targetSegs=segmentsOf(targetSamples.map((points,i)=>({points:targetSamples[i],id:i,sourceStrokeIds:[]}))),userSamples=userStrokes.flatMap(s=>samplePolyline(s.points,3,false)),userSegs=segmentsOf(userStrokes);
-    if(!targetSegs.length||!userSegs.length)return null;
-    const targetFlat=targetSamples.flat(),targetBounds=PromptGeometry.bounds(contours),diag=Math.max(1,Math.hypot(targetBounds.maxX-targetBounds.minX,targetBounds.maxY-targetBounds.minY)),tol=Math.max(3,.035*diag);
-    const targetCovered=targetFlat.filter(p=>nearestDistance(p,userSegs)<=tol).length/Math.max(1,targetFlat.length),userCovered=userSamples.filter(p=>nearestDistance(p,targetSegs)<=tol).length/Math.max(1,userSamples.length);
-    const eachCoverage=targetSamples.map(samples=>samples.filter(p=>nearestDistance(p,userSegs)<=tol).length/Math.max(1,samples.length)),minContourCoverage=Math.min(...eachCoverage);
-    const distances=targetFlat.map(p=>nearestDistance(p,userSegs)).concat(userSamples.map(p=>nearestDistance(p,targetSegs))),rms=Math.sqrt(distances.reduce((a,b)=>a+b*b,0)/Math.max(1,distances.length));
-    const targetLength=contours.reduce((sum,c)=>sum+c.points.reduce((n,p,i)=>n+(i?dist(c.points[i-1],p):0),0)+(c.closed?dist(c.points[c.points.length-1],c.points[0]):0),0),userLength=pathMetrics(userStrokes).path,lengthRatio=userLength/Math.max(1,targetLength);
-    const coverage=.58*targetCovered+.42*userCovered,boundaryQ=exp(rms/diag,.035),coverageQ=clamp(coverage),lengthQ=exp(Math.abs(Math.log(Math.max(.01,lengthRatio))),.34),quality=.45*boundaryQ+.35*coverageQ+.20*lengthQ;
-    const accepted=targetCovered>=.82&&userCovered>=.78&&minContourCoverage>=.72&&lengthRatio>=.70&&lengthRatio<=1.35&&rms<=.045*diag&&quality>=.78;
-    return{quality,accepted,components:{boundary:boundaryQ,coverage:coverageQ,targetCoverage:targetCovered,userCoverage:userCovered,perContourCoverage:eachCoverage,length:lengthQ},metrics:{boundaryRms:rms,targetCoverage:targetCovered,userCoverage:userCovered,minContourCoverage,lengthRatio,targetLength,userLength,span:pathMetrics(userStrokes).span}};
+
+  function pathMetrics(strokes) {
+    const points = strokes.flatMap(stroke => stroke.points);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, pathLength = 0;
+    for (const point of points) {
+      minX = Math.min(minX, point.x); minY = Math.min(minY, point.y);
+      maxX = Math.max(maxX, point.x); maxY = Math.max(maxY, point.y);
+    }
+    for (const stroke of strokes) for (let i = 1; i < stroke.points.length; i++) pathLength += dist(stroke.points[i - 1], stroke.points[i]);
+    const span = points.length ? Math.hypot(maxX - minX, maxY - minY) : 0;
+    return { points, span, path:pathLength };
   }
-  function arcSample(points,step=2.5){
-    const raw=samplePolyline(points,step,false);if(raw.length>2048){const stride=Math.ceil(raw.length/2048);return raw.filter((_,i)=>i%stride===0||i===raw.length-1);}return raw;
+
+  function pointSegmentDistance(point, a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, lengthSquared = dx * dx + dy * dy;
+    if (!lengthSquared) return dist(point, a);
+    const t = clamp(((point.x - a.x) * dx + (point.y - a.y) * dy) / lengthSquared);
+    return dist(point, { x:a.x + t * dx, y:a.y + t * dy });
   }
-  function fitLine(points){if(points.length<2)return null;let mx=0,my=0;for(const p of points){mx+=p.x;my+=p.y;}mx/=points.length;my/=points.length;let xx=0,yy=0,xy=0;for(const p of points){const x=p.x-mx,y=p.y-my;xx+=x*x;yy+=y*y;xy+=x*y;}const theta=.5*Math.atan2(2*xy,xx-yy),vx=Math.cos(theta),vy=Math.sin(theta),rms=Math.sqrt(points.reduce((sum,p)=>{const d=(p.x-mx)*(-vy)+(p.y-my)*vx;return sum+d*d;},0)/points.length);return{mx,my,vx,vy,rms};}
-  function orientFit(fit,from,to){let vx=fit.vx,vy=fit.vy;if(vx*(to.x-from.x)+vy*(to.y-from.y)<0){vx=-vx;vy=-vy;}return norm(Math.atan2(vy,vx)*180/Math.PI);}
-  function pathPoint(points,at){let used=0;for(let i=1;i<points.length;i++){const d=dist(points[i-1],points[i]);if(used+d>=at){const t=(at-used)/Math.max(d,1e-9);return{x:points[i-1].x+(points[i].x-points[i-1].x)*t,y:points[i-1].y+(points[i].y-points[i-1].y)*t};}used+=d;}return points[points.length-1];}
-  function bestCorner(target,strokes,assistance,anchor){
-    const m=target.match||{},expected=Number(m.angleDeg)||90,orientation=Number(m.orientationDeg)||0,lengths=Array.isArray(m.legLengths)?m.legLengths:[m.leftLegCssPx,m.rightLegCssPx],leftTarget=Number(lengths[0])||0,rightTarget=Number(lengths[1])||0,sum=leftTarget+rightTarget,reference=PromptGeometry?.targetContours(target)?.[0]?.points;if(!leftTarget||!rightTarget)return null;
-    let best=null;
-    for(const stroke of strokes){const p=arcSample(stroke.points),cum=[0];for(let i=1;i<p.length;i++)cum.push(cum[i-1]+dist(p[i-1],p[i]));
-      for(let i=1;i<p.length-1;i++){
-        const at=cum[i],before=at-cum[0],after=cum[cum.length-1]-at,windowA=Math.min(leftTarget*.85,before),windowB=Math.min(rightTarget*.85,after);
-        if(windowA<leftTarget*.72||windowB<rightTarget*.72)continue;
-        const a=pathPoint(p,at-windowA),v=p[i],b=pathPoint(p,at+windowB),prior=p.filter((_,j)=>cum[j]>=at-windowA&&cum[j]<=at),post=p.filter((_,j)=>cum[j]>=at&&cum[j]<=at+windowB),fitA=fitLine(prior),fitB=fitLine(post);if(!fitA||!fitB)continue;
-        // Fit only local windows for direction, but retain the actual stroke
-        // endpoints for leg size, placement, and score. Using the window ends
-        // here cropped long strokes to roughly the target size and made exact
-        // traced endpoints look too short.
-        const actualA=p[0],actualB=p[p.length-1],inAngle=orientFit(fitA,a,v),outAngle=orientFit(fitB,v,b),interior=angular(inAngle+180,outAngle,360),aLen=dist(actualA,v),bLen=dist(v,actualB),ratio=Math.min(aLen,bLen)/Math.max(aLen,bLen),targetRatio=Math.min(leftTarget,rightTarget)/Math.max(leftTarget,rightTarget),size=aLen+bLen,angleError=Math.abs(interior-expected),orientationError=angular(inAngle,orientation,180);
-        const angleQ=exp(angleError,22),orientQ=exp(orientationError,22),ratioQ=exp(Math.abs(Math.log(Math.max(.01,ratio/targetRatio))),.34),sizeQ=exp(Math.abs(Math.log(Math.max(1,size)/sum)),.30),straightQ=exp((fitA.rms+fitB.rms)/2,.035),endpointErrors=[];
-        if(assistance==='fixed-screen'&&reference?.length===3){const expectedPoints=reference.map(q=>({x:anchor.x+q.x-110,y:anchor.y+q.y-90}));endpointErrors.push(dist(actualA,expectedPoints[0]),dist(v,expectedPoints[1]),dist(actualB,expectedPoints[2]));}
-        const q=.30*angleQ+.20*orientQ+.17*ratioQ+.15*sizeQ+.12*straightQ+.06*(endpointErrors.length?exp(Math.max(...endpointErrors),8):1),endpointGate=!endpointErrors.length||endpointErrors.every(e=>e<=Math.max(4,.06*Math.min(leftTarget,rightTarget)));
-        const accepted=angleError<=12&&orientationError<=15&&ratio/targetRatio>=1/1.35&&ratio/targetRatio<=1.35&&size/sum>=.70&&size/sum<=1.30&&aLen>=12&&bLen>=12&&(fitA.rms+fitB.rms)/2<=Math.max(2,.04*sum)&&endpointGate&&q>=.78;
-        if(!best||q>best.quality)best={quality:q,accepted,components:{interiorAngle:angleQ,orientation:orientQ,legRatio:ratioQ,size:sizeQ,straightness:straightQ,...(endpointErrors.length?{tracedEndpoints:exp(Math.max(...endpointErrors),8)}:{})},metrics:{interiorAngle:interior,angleError,orientationError,legRatio:ratio,totalSize:size,legLengths:[aLen,bLen],actualEndpoints:[actualA,actualB],fitRms:(fitA.rms+fitB.rms)/2,endpointErrors}};
+
+  function segmentsOf(strokes) {
+    const out = [];
+    for (const stroke of strokes) for (let i = 1; i < stroke.points.length; i++) out.push([stroke.points[i - 1], stroke.points[i]]);
+    return out;
+  }
+
+  function nearestDistance(point, segments) {
+    let best = Infinity;
+    for (const segment of segments) best = Math.min(best, pointSegmentDistance(point, segment[0], segment[1]));
+    return best;
+  }
+
+  function appendDistinct(points, point) {
+    if (!points.length || dist(points[points.length - 1], point) > 1e-8) points.push({ x:point.x, y:point.y });
+  }
+
+  // Samples at uniform arc-length intervals while retaining both physical ends.
+  // Zero-length input segments are harmless and never become fabricated distance.
+  function samplePolyline(points, step = 4, closed = false) {
+    if (!points?.length) return [];
+    const source = points.slice();
+    if (closed && dist(source[0], source[source.length - 1]) > 1e-8) source.push(source[0]);
+    if (source.length === 1) return [{ x:source[0].x, y:source[0].y }];
+    const spacing = Math.max(1e-6, Number(step) || 4), out = [{ x:source[0].x, y:source[0].y }];
+    let walked = 0, nextAt = spacing;
+    for (let i = 1; i < source.length; i++) {
+      const a = source[i - 1], b = source[i], segmentLength = dist(a, b);
+      if (segmentLength <= 1e-8) continue;
+      const segmentEnd = walked + segmentLength;
+      while (nextAt < segmentEnd - 1e-8) {
+        const t = (nextAt - walked) / segmentLength;
+        appendDistinct(out, { x:a.x + (b.x - a.x) * t, y:a.y + (b.y - a.y) * t });
+        nextAt += spacing;
       }
-    }return best;
+      if (Math.abs(nextAt - segmentEnd) <= 1e-8) {
+        appendDistinct(out, b);
+        nextAt += spacing;
+      }
+      walked = segmentEnd;
+    }
+    appendDistinct(out, source[source.length - 1]);
+    return out;
   }
-  function unavailable(sourceStrokeIds,error){return{evidenceAvailable:false,candidateId:null,sourceStrokeIds,percent:null,quality:null,components:{},errors:[error],gates:{accepted:false},accepted:false,reasonCodes:[error==='insufficient-evidence'?'insufficient-evidence':'unavailable-quality']};}
-  function evaluate({target,candidates,assistance='freehand',anchor={x:typeof innerWidth==='number'?innerWidth/2:0,y:typeof innerHeight==='number'?innerHeight/2:0}}={}){
-    const strokes=flatten(candidates),pm=pathMetrics(strokes),sourceStrokeIds=Array.from(new Set(strokes.flatMap(s=>s.sourceStrokeIds||[])));if(pm.span<12)return unavailable(sourceStrokeIds,'insufficient-evidence');
-    let best=null;if(target?.family==='direction')best=bestLine(target,strokes,assistance==='traced'?'fixed-screen':'translation-aligned',anchor);else if(target?.family==='corner')best=bestCorner(target,strokes,assistance==='traced'?'fixed-screen':'translation-aligned',anchor);else if(['primitive','relationship','composition2d'].includes(target?.family))best=outlineMetrics(target,strokes,assistance==='traced'?'fixed-screen':'translation-aligned',anchor);
-    if(!best)return unavailable(sourceStrokeIds,'unsupported-or-unavailable');
-    return{evidenceAvailable:true,candidateId:strokes[0]?.id??null,sourceStrokeIds,percent:Math.round(clamp(best.quality)*100),quality:clamp(best.quality),components:best.components,metrics:best.metrics,errors:[],gates:{accepted:best.accepted},accepted:best.accepted,reasonCodes:best.accepted?[]:['correspondence-below-gate']};
+
+  function polylineLength(points) {
+    let length = 0;
+    for (let i = 1; i < points.length; i++) length += dist(points[i - 1], points[i]);
+    return length;
   }
-  function adaptFormResult(result){const groups=Array.isArray(result?.groups)?result.groups:[],sourceStrokeIds=Array.from(new Set([...(result?.strokeIds||[]),...groups.flat()].filter(x=>typeof x==='number'||typeof x==='string'))),hasEvidence=!!result&&Number.isFinite(result.similarity)&&!(result.candidateCount===0&&sourceStrokeIds.length===0);if(!hasEvidence)return unavailable(sourceStrokeIds,'unavailable-form-measurement');const quality=clamp(result.similarity/100),accepted=!!result.accepted;return{evidenceAvailable:true,candidateId:sourceStrokeIds.join(',')||null,sourceStrokeIds,percent:Math.round(quality*100),quality,components:result.components||{},metrics:result.metrics||null,errors:[],gates:{accepted},accepted,reasonCodes:accepted?[]:['form-matcher-gate']};}
-  return{VERSION:2,evaluate,adaptFormResult,pointSegmentDistance};
+
+  function smoothForEfficiency(points, radius = 2) {
+    if (points.length <= 2) return points.map(point => ({ x:point.x, y:point.y }));
+    const smoothed = points.map((point, i) => {
+      if (i === 0 || i === points.length - 1) return { x:point.x, y:point.y };
+      let x = 0, y = 0, weightSum = 0;
+      for (let j = Math.max(0, i - radius); j <= Math.min(points.length - 1, i + radius); j++) {
+        const weight = radius + 1 - Math.abs(j - i);
+        x += points[j].x * weight; y += points[j].y * weight; weightSum += weight;
+      }
+      return { x:x / weightSum, y:y / weightSum };
+    });
+    smoothed[0] = { x:points[0].x, y:points[0].y };
+    smoothed[smoothed.length - 1] = { x:points[points.length - 1].x, y:points[points.length - 1].y };
+    return smoothed;
+  }
+
+  function lineRms(points, first, last, chord) {
+    if (!(chord > 1e-8) || !points.length) return Infinity;
+    const dx = last.x - first.x, dy = last.y - first.y;
+    let sum = 0;
+    for (const point of points) {
+      const deviation = Math.abs(dy * point.x - dx * point.y + last.x * first.y - last.y * first.x) / chord;
+      sum += deviation * deviation;
+    }
+    return Math.sqrt(sum / points.length);
+  }
+
+  function translateContours(contours, dx, dy) {
+    return contours.map(contour => ({ closed:contour.closed, marker:contour.marker, points:contour.points.map(point => ({ x:point.x + dx, y:point.y + dy })) }));
+  }
+
+  function bestMeasured(candidate, current) {
+    if (!current) return true;
+    if (!!candidate.accepted !== !!current.accepted) return candidate.accepted;
+    return candidate.quality > current.quality + 1e-12;
+  }
+
+  function bestLine(target, strokes, assistance, anchor) {
+    const match = target.match || {}, length = Number(match.lengthCssPx) || 0, orientation = Number(match.angleDeg) || 0;
+    if (!(length > 0)) return null;
+    const radians = orientation * Math.PI / 180;
+    const targetA = { x:110 - Math.cos(radians) * length / 2, y:90 - Math.sin(radians) * length / 2 };
+    const targetB = { x:110 + Math.cos(radians) * length / 2, y:90 + Math.sin(radians) * length / 2 };
+    let best = null;
+
+    for (const stroke of strokes) {
+      const points = samplePolyline(stroke.points, LINE_SAMPLE_STEP), first = stroke.points[0], last = stroke.points[stroke.points.length - 1];
+      if (points.length < 2) continue;
+      const chord = dist(first, last), angleError = chord > 1e-8 ? angular(angle(first, last), orientation, 360) : 180;
+      const rms = lineRms(points, first, last, chord), rawPathLength = polylineLength(points);
+      const efficientPathLength = polylineLength(smoothForEfficiency(points, 2));
+      const pathChordRatio = chord > 1e-8 ? efficientPathLength / chord : Infinity;
+      let endpointErrors = [], endpointError;
+      if (assistance === 'fixed-screen') {
+        const expectedA = { x:anchor.x + targetA.x - 110, y:anchor.y + targetA.y - 90 };
+        const expectedB = { x:anchor.x + targetB.x - 110, y:anchor.y + targetB.y - 90 };
+        endpointErrors = [dist(first, expectedA), dist(last, expectedB)];
+        endpointError = (endpointErrors[0] + endpointErrors[1]) / 2;
+      } else {
+        const actualDx = last.x - first.x, actualDy = last.y - first.y;
+        endpointError = Math.hypot(actualDx - (targetB.x - targetA.x), actualDy - (targetB.y - targetA.y));
+      }
+
+      const lengthRatio = chord / length;
+      const directionQuality = exp(deadband(angleError, 2), 24);
+      const lengthQuality = exp(Math.abs(Math.log(Math.max(1e-8, lengthRatio))), .30);
+      const straightnessQuality = exp(deadband(rms, 1), Math.max(1.5, .025 * length));
+      const endpointQuality = exp(deadband(endpointError, 2), Math.max(6, .10 * length));
+      const quality = .35 * directionQuality + .25 * lengthQuality + .30 * straightnessQuality + .10 * endpointQuality;
+      const directionGate = angleError <= 12;
+      const lengthGate = lengthRatio >= .75 && lengthRatio <= 1.25;
+      const rmsGate = rms <= Math.max(3, .04 * length);
+      const pathEfficiencyGate = pathChordRatio <= 1.15;
+      const endpointTolerance = clamp(.08 * length, 6, 24);
+      const tracedPlacementGate = assistance !== 'fixed-screen' || endpointErrors.every(error => error <= endpointTolerance);
+      const qualityGate = quality >= .80;
+      const gates = { direction:directionGate, length:lengthGate, straightness:rmsGate, pathEfficiency:pathEfficiencyGate, tracedPlacement:tracedPlacementGate, quality:qualityGate };
+      const reasonCodes = [];
+      if (!directionGate) reasonCodes.push('line-direction');
+      if (!lengthGate) reasonCodes.push('line-length');
+      if (!rmsGate) reasonCodes.push('line-straightness');
+      if (!pathEfficiencyGate) reasonCodes.push('line-path-efficiency');
+      if (!tracedPlacementGate) reasonCodes.push('line-traced-placement');
+      if (!qualityGate) reasonCodes.push('quality-below-gate');
+      const measured = {
+        quality,
+        accepted:directionGate && lengthGate && rmsGate && pathEfficiencyGate && tracedPlacementGate && qualityGate,
+        candidateId:stroke.id,
+        sourceStrokeIds:stroke.sourceStrokeIds,
+        components:{ direction:directionQuality, length:lengthQuality, straightness:straightnessQuality, endpoints:endpointQuality },
+        metrics:{ angleError, chordLength:chord, targetLength:length, lengthRatio, rmsDeviation:rms, pathLength:rawPathLength, smoothedPathLength:efficientPathLength, pathChordRatio, endpointError, endpointErrors },
+        gates,
+        reasonCodes
+      };
+      if (bestMeasured(measured, best)) best = measured;
+    }
+    return best;
+  }
+
+  function fitLine(points) {
+    if (points.length < 2) return null;
+    let mx = 0, my = 0;
+    for (const point of points) { mx += point.x; my += point.y; }
+    mx /= points.length; my /= points.length;
+    let xx = 0, yy = 0, xy = 0;
+    for (const point of points) { const x = point.x - mx, y = point.y - my; xx += x * x; yy += y * y; xy += x * y; }
+    const theta = .5 * Math.atan2(2 * xy, xx - yy), vx = Math.cos(theta), vy = Math.sin(theta);
+    let squared = 0;
+    for (const point of points) { const d = (point.x - mx) * -vy + (point.y - my) * vx; squared += d * d; }
+    return { mx, my, vx, vy, rms:Math.sqrt(squared / points.length) };
+  }
+
+  function orientFit(fit, from, to) {
+    let vx = fit.vx, vy = fit.vy;
+    if (vx * (to.x - from.x) + vy * (to.y - from.y) < 0) { vx = -vx; vy = -vy; }
+    return norm(Math.atan2(vy, vx) * 180 / Math.PI);
+  }
+
+  function lineIntersection(a, b) {
+    const denominator = a.vx * b.vy - a.vy * b.vx;
+    if (Math.abs(denominator) < .12) return null;
+    const dx = b.mx - a.mx, dy = b.my - a.my;
+    const t = (dx * b.vy - dy * b.vx) / denominator;
+    const point = { x:a.mx + t * a.vx, y:a.my + t * a.vy };
+    return Number.isFinite(point.x) && Number.isFinite(point.y) ? point : null;
+  }
+
+  function rangePoints(points, cumulative, from, to) {
+    const selected = [];
+    for (let i = 0; i < points.length; i++) if (cumulative[i] >= from - 1e-8 && cumulative[i] <= to + 1e-8) selected.push(points[i]);
+    return selected;
+  }
+
+  function arcSample(points, step = CORNER_SAMPLE_STEP) {
+    const samples = samplePolyline(points, step, false);
+    if (samples.length <= 2048) return samples;
+    const stride = Math.ceil(samples.length / 2048), bounded = samples.filter((_, i) => i % stride === 0);
+    appendDistinct(bounded, samples[samples.length - 1]);
+    return bounded;
+  }
+
+  function cornerCorrespondence(target, stroke, points, traversal, assistance, anchor, leftTarget, rightTarget, expectedSum, reference) {
+    const samples = arcSample(points);
+    if (samples.length < 5) return null;
+    const cumulative = [0];
+    for (let i = 1; i < samples.length; i++) cumulative.push(cumulative[i - 1] + dist(samples[i - 1], samples[i]));
+    const totalPath = cumulative[cumulative.length - 1], minExpected = Math.min(leftTarget, rightTarget);
+    const minSupport = Math.max(6, Math.min(16, .30 * minExpected));
+    const gap = Math.min(4, Math.max(CORNER_SPLIT_GAP, .06 * minExpected));
+    const intersectionSupport = Math.max(6, .22 * minExpected);
+    const actualA = points[0], actualB = points[points.length - 1];
+    let best = null;
+
+    for (let split = 2; split < samples.length - 2; split++) {
+      const at = cumulative[split], before = at, after = totalPath - at;
+      const supportA = Math.min(.55 * leftTarget, before - gap);
+      const supportB = Math.min(.55 * rightTarget, after - gap);
+      if (supportA < minSupport || supportB < minSupport) continue;
+      const localA = rangePoints(samples, cumulative, at - supportA, at - gap);
+      const localB = rangePoints(samples, cumulative, at + gap, at + supportB);
+      if (localA.length < 3 || localB.length < 3) continue;
+      const localFitA = fitLine(localA), localFitB = fitLine(localB);
+      if (!localFitA || !localFitB) continue;
+      const splitPoint = samples[split], vertex = lineIntersection(localFitA, localFitB);
+      if (!vertex || dist(vertex, splitPoint) > intersectionSupport) continue;
+
+      const fullA = rangePoints(samples, cumulative, 0, Math.max(0, at - gap));
+      const fullB = rangePoints(samples, cumulative, Math.min(totalPath, at + gap), totalPath);
+      if (fullA.length < 3 || fullB.length < 3) continue;
+      const fitA = fitLine(fullA), fitB = fitLine(fullB);
+      if (!fitA || !fitB) continue;
+      const inAngle = orientFit(localFitA, localA[0], vertex);
+      const outAngle = orientFit(localFitB, vertex, localB[localB.length - 1]);
+      const interiorAngle = angular(inAngle + 180, outAngle, 360);
+      const actualLeftLength = dist(actualA, vertex), actualRightLength = dist(vertex, actualB);
+      const actualRatio = Math.min(actualLeftLength, actualRightLength) / Math.max(1e-8, Math.max(actualLeftLength, actualRightLength));
+      const expectedRatio = Math.min(leftTarget, rightTarget) / Math.max(leftTarget, rightTarget);
+      const totalSize = actualLeftLength + actualRightLength;
+      const angleError = Math.abs(interiorAngle - (Number(target.match?.angleDeg) || 90));
+      const orientationError = angular(inAngle, Number(target.match?.orientationDeg) || 0, 180);
+      const meanLegRms = (fitA.rms + fitB.rms) / 2;
+      const angleQuality = exp(deadband(angleError, 2), 26);
+      const orientationQuality = exp(deadband(orientationError, 2), 26);
+      const ratioQuality = exp(Math.abs(Math.log(Math.max(1e-8, actualRatio / expectedRatio))), .34);
+      const sizeQuality = exp(Math.abs(Math.log(Math.max(1e-8, totalSize / expectedSum))), .30);
+      const straightnessQuality = exp(deadband(meanLegRms, 1), Math.max(1.5, .025 * minExpected));
+      let endpointErrors = [];
+      if (assistance === 'fixed-screen' && reference?.length === 3) {
+        const expectedPoints = reference.map(point => ({ x:anchor.x + point.x - 110, y:anchor.y + point.y - 90 }));
+        endpointErrors = [dist(actualA, expectedPoints[0]), dist(vertex, expectedPoints[1]), dist(actualB, expectedPoints[2])];
+      }
+      const tracedEndpointQuality = endpointErrors.length ? exp(deadband(Math.max(...endpointErrors), 2), Math.max(8, .06 * minExpected)) : 1;
+      const quality = .30 * angleQuality + .20 * orientationQuality + .17 * ratioQuality + .15 * sizeQuality + .12 * straightnessQuality + .06 * tracedEndpointQuality;
+      const endpointTolerance = clamp(.08 * minExpected, 6, 24);
+      const endpointGate = !endpointErrors.length || endpointErrors.every(error => error <= endpointTolerance);
+      const legSupportGate = actualLeftLength >= 12 && actualRightLength >= 12;
+      const angleGate = angleError <= 12;
+      const orientationGate = orientationError <= 15;
+      const ratioFactor = actualRatio / Math.max(1e-8, expectedRatio);
+      const ratioGate = ratioFactor >= 1 / 1.35 && ratioFactor <= 1.35;
+      const sizeRatio = totalSize / expectedSum;
+      const sizeGate = sizeRatio >= .70 && sizeRatio <= 1.30;
+      const straightnessGate = meanLegRms <= Math.max(2, .04 * expectedSum);
+      const qualityGate = quality >= .78;
+      const gates = { legSupport:legSupportGate, angle:angleGate, orientation:orientationGate, legRatio:ratioGate, size:sizeGate, straightness:straightnessGate, tracedPlacement:endpointGate, quality:qualityGate };
+      const reasonCodes = [];
+      if (!legSupportGate) reasonCodes.push('corner-leg-support');
+      if (!angleGate) reasonCodes.push('corner-angle');
+      if (!orientationGate) reasonCodes.push('corner-orientation');
+      if (!ratioGate) reasonCodes.push('corner-leg-ratio');
+      if (!sizeGate) reasonCodes.push('corner-size');
+      if (!straightnessGate) reasonCodes.push('corner-straightness');
+      if (!endpointGate) reasonCodes.push('corner-traced-placement');
+      if (!qualityGate) reasonCodes.push('quality-below-gate');
+      const measured = {
+        quality,
+        accepted:legSupportGate && angleGate && orientationGate && ratioGate && sizeGate && straightnessGate && endpointGate && qualityGate,
+        candidateId:stroke.id,
+        sourceStrokeIds:stroke.sourceStrokeIds,
+        traversal,
+        components:{ interiorAngle:angleQuality, orientation:orientationQuality, legRatio:ratioQuality, size:sizeQuality, straightness:straightnessQuality, ...(endpointErrors.length ? { tracedEndpoints:tracedEndpointQuality } : {}) },
+        metrics:{ interiorAngle, angleError, orientationError, legRatio:actualRatio, totalSize, legLengths:[actualLeftLength, actualRightLength], actualEndpoints:[actualA, actualB], actualVertex:vertex, fitRms:meanLegRms, endpointErrors, traversal, splitArcLength:at },
+        gates,
+        reasonCodes
+      };
+      if (bestMeasured(measured, best)) best = measured;
+    }
+    return best;
+  }
+
+  function bestCorner(target, strokes, assistance, anchor) {
+    const match = target.match || {}, lengths = Array.isArray(match.legLengths) ? match.legLengths : [match.leftLegCssPx, match.rightLegCssPx];
+    const leftTarget = Number(lengths[0]) || 0, rightTarget = Number(lengths[1]) || 0, expectedSum = leftTarget + rightTarget;
+    if (!(leftTarget > 0 && rightTarget > 0)) return null;
+    const reference = PromptGeometry?.targetContours(target)?.find(contour => !contour.marker)?.points;
+    let best = null;
+    for (const stroke of strokes) {
+      for (const traversal of ['forward', 'reverse']) {
+        const points = traversal === 'forward' ? stroke.points : stroke.points.slice().reverse();
+        const measured = cornerCorrespondence(target, stroke, points, traversal, assistance, anchor, leftTarget, rightTarget, expectedSum, reference);
+        if (measured && bestMeasured(measured, best)) best = measured;
+      }
+    }
+    return best;
+  }
+
+  function outlineMetrics(target, strokes, assistance, anchor) {
+    const source = PromptGeometry?.targetContours(target);
+    if (!source?.length) return null;
+    const userStrokes = strokes.filter(stroke => stroke.points.length >= 2), userPoints = userStrokes.flatMap(stroke => stroke.points);
+    if (userPoints.length < 3) return null;
+    const sourcePoints = source.flatMap(contour => contour.points);
+    let dx = 0, dy = 0;
+    if (assistance !== 'fixed-screen') {
+      const ux = userPoints.reduce((sum, point) => sum + point.x, 0) / userPoints.length;
+      const uy = userPoints.reduce((sum, point) => sum + point.y, 0) / userPoints.length;
+      const tx = sourcePoints.reduce((sum, point) => sum + point.x, 0) / sourcePoints.length;
+      const ty = sourcePoints.reduce((sum, point) => sum + point.y, 0) / sourcePoints.length;
+      dx = ux - tx; dy = uy - ty;
+    } else { dx = anchor.x - 110; dy = anchor.y - 90; }
+    const contours = translateContours(source, dx, dy);
+    const targetSamples = contours.map(contour => samplePolyline(contour.points, 4, contour.closed));
+    const targetSegments = segmentsOf(targetSamples.map((points, i) => ({ points:targetSamples[i], id:i, sourceStrokeIds:[] })));
+    const userSamples = userStrokes.flatMap(stroke => samplePolyline(stroke.points, 3, false));
+    const userSegments = segmentsOf(userStrokes);
+    if (!targetSegments.length || !userSegments.length) return null;
+    const targetFlat = targetSamples.flat(), targetBounds = PromptGeometry.bounds(contours);
+    const diagonal = Math.max(1, Math.hypot(targetBounds.maxX - targetBounds.minX, targetBounds.maxY - targetBounds.minY));
+    const tolerance = Math.max(3, .035 * diagonal);
+    const targetCoverage = targetFlat.filter(point => nearestDistance(point, userSegments) <= tolerance).length / Math.max(1, targetFlat.length);
+    const userCoverage = userSamples.filter(point => nearestDistance(point, targetSegments) <= tolerance).length / Math.max(1, userSamples.length);
+    const eachCoverage = targetSamples.map(samples => samples.filter(point => nearestDistance(point, userSegments) <= tolerance).length / Math.max(1, samples.length));
+    const minContourCoverage = Math.min(...eachCoverage);
+    const distances = targetFlat.map(point => nearestDistance(point, userSegments)).concat(userSamples.map(point => nearestDistance(point, targetSegments)));
+    const rms = Math.sqrt(distances.reduce((sum, value) => sum + value * value, 0) / Math.max(1, distances.length));
+    let targetLength = 0;
+    for (const contour of contours) {
+      targetLength += polylineLength(contour.points);
+      if (contour.closed) targetLength += dist(contour.points[contour.points.length - 1], contour.points[0]);
+    }
+    const userLength = pathMetrics(userStrokes).path, lengthRatio = userLength / Math.max(1, targetLength);
+    const coverage = .58 * targetCoverage + .42 * userCoverage;
+    const boundaryQuality = exp(rms / diagonal, .035), coverageQuality = clamp(coverage), lengthQuality = exp(Math.abs(Math.log(Math.max(.01, lengthRatio))), .34);
+    const quality = .45 * boundaryQuality + .35 * coverageQuality + .20 * lengthQuality;
+    const accepted = targetCoverage >= .82 && userCoverage >= .78 && minContourCoverage >= .72 && lengthRatio >= .70 && lengthRatio <= 1.35 && rms <= .045 * diagonal && quality >= .78;
+    return { quality, accepted, candidateId:strokes[0]?.id ?? null, components:{ boundary:boundaryQuality, coverage:coverageQuality, targetCoverage, userCoverage, perContourCoverage:eachCoverage, length:lengthQuality }, metrics:{ boundaryRms:rms, targetCoverage, userCoverage, minContourCoverage, lengthRatio, targetLength, userLength, span:pathMetrics(userStrokes).span }, gates:{ accepted } };
+  }
+
+  function unavailable(sourceStrokeIds, error) {
+    return { evidenceAvailable:false, candidateId:null, sourceStrokeIds, percent:null, quality:null, components:{}, errors:[error], gates:{ accepted:false }, accepted:false, reasonCodes:[error] };
+  }
+
+  function evaluate({ target, candidates, assistance = 'freehand', anchor = { x:typeof innerWidth === 'number' ? innerWidth / 2 : 0, y:typeof innerHeight === 'number' ? innerHeight / 2 : 0 } } = {}) {
+    const strokes = flatten(candidates), metrics = pathMetrics(strokes);
+    const allSourceStrokeIds = Array.from(new Set(strokes.flatMap(stroke => stroke.sourceStrokeIds || [])));
+    if (metrics.span < 12) return unavailable(allSourceStrokeIds, 'insufficient-evidence');
+    let best = null;
+    if (target?.family === 'direction') best = bestLine(target, strokes, assistance === 'traced' ? 'fixed-screen' : 'translation-aligned', anchor);
+    else if (target?.family === 'corner') best = bestCorner(target, strokes, assistance === 'traced' ? 'fixed-screen' : 'translation-aligned', anchor);
+    else if (['primitive', 'relationship', 'composition2d'].includes(target?.family)) best = outlineMetrics(target, strokes, assistance === 'traced' ? 'fixed-screen' : 'translation-aligned', anchor);
+    if (!best) return unavailable(allSourceStrokeIds, target?.family === 'corner' ? 'corner-leg-support' : 'unsupported-or-unavailable');
+    const selectedSourceStrokeIds = best.sourceStrokeIds || allSourceStrokeIds;
+    return {
+      evidenceAvailable:true,
+      candidateId:best.candidateId ?? strokes[0]?.id ?? null,
+      sourceStrokeIds:selectedSourceStrokeIds,
+      percent:Math.round(clamp(best.quality) * 100),
+      quality:clamp(best.quality),
+      components:best.components,
+      metrics:best.metrics,
+      errors:[],
+      gates:Object.assign({}, best.gates || {}, { accepted:best.accepted }),
+      accepted:best.accepted,
+      reasonCodes:best.accepted ? [] : (best.reasonCodes?.length ? best.reasonCodes : ['correspondence-below-gate'])
+    };
+  }
+
+  function adaptFormResult(result) {
+    const groups = Array.isArray(result?.groups) ? result.groups : [];
+    const sourceStrokeIds = Array.from(new Set([...(result?.strokeIds || []), ...groups.flat()].filter(value => typeof value === 'number' || typeof value === 'string')));
+    const hasEvidence = !!result && Number.isFinite(result.similarity) && !(result.candidateCount === 0 && sourceStrokeIds.length === 0);
+    if (!hasEvidence) return unavailable(sourceStrokeIds, 'unavailable-form-measurement');
+    const quality = clamp(result.similarity / 100), accepted = !!result.accepted;
+    return { evidenceAvailable:true, candidateId:sourceStrokeIds.join(',') || null, sourceStrokeIds, percent:Math.round(quality * 100), quality, components:result.components || {}, metrics:result.metrics || null, errors:[], gates:{ accepted }, accepted, reasonCodes:accepted ? [] : ['form-matcher-gate'] };
+  }
+
+  return { VERSION:2, evaluate, adaptFormResult, pointSegmentDistance };
 });
