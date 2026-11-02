@@ -33,7 +33,14 @@ assert(/body\s*\{[\s\S]*?overflow:\s*hidden/.test(css), 'opening UI must not mak
 assert(/\.stats-cluster\s*\{[\s\S]*?position:\s*absolute/.test(css), 'HUD + drawer cluster should be viewport anchored');
 assert(/\.stats-drawer\s*\{[\s\S]*?overflow:\s*hidden/.test(css), 'drawer shell should constrain dense content');
 assert(css.includes('@media (max-width: 720px)'), 'narrow-screen HUD-above-drawer fallback should exist');
-assert(css.includes('#infinite-canvas.camera-preview-active ~ .stats-cluster .stats-drawer'), 'camera-preview blur optimization must include the nested drawer');
+assert(!/backdrop-filter/.test(css), 'panels use a flat dim background; live backdrop blur must not return');
+
+// Glide navigation: indicator markup/CSS exist and the math loads before main.js.
+assert(html.includes('id="glide-indicator"') && html.includes('id="glide-indicator-dot"'), 'glide indicator markup is required');
+assert(html.indexOf('js/glide-math.js') > -1 && html.indexOf('js/glide-math.js') < html.indexOf('js/main.js'), 'glide-math.js must load before main.js');
+assert(/body\.is-gliding\s+\.glide-indicator\s*\{[\s\S]*?display:\s*block/.test(css), 'indicator is shown only while gliding');
+assert(/body\.glide-locked\s+\.custom-cursor\s*\{[\s\S]*?display:\s*none/.test(css), 'locked glide replaces the crosshair with the indicator');
+assert(!/setInterval\(/.test(main.slice(main.indexOf('// --- Glide navigation ---'), main.indexOf("inputSurface.addEventListener('wheel'"))), 'glide must not poll');
 
 const drawerImplementation = main.slice(main.indexOf('function clearStatsElement'), main.indexOf('function flashHUDItem'));
 assert(!drawerImplementation.includes('setInterval('), 'drawer UI must not add polling');

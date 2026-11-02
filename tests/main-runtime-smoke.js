@@ -54,11 +54,14 @@ function eventTarget(extra = {}) {
 
 let strokeCalls = 0;
 let clearRectCalls = 0;
+let drawImageCalls = 0;
+let clipCalls = 0;
 let contextOptions = null;
 const ctx = {
   save() {}, restore() {}, setTransform() {}, fillRect() {}, beginPath() {},
   moveTo() {}, lineTo() {}, stroke() { strokeCalls++; }, translate() {}, scale() {}, clearRect() { clearRectCalls++; },
-  fillStyle: '', strokeStyle: '', lineWidth: 1, lineCap: '', lineJoin: ''
+  drawImage() { drawImageCalls++; }, rect() {}, clip() { clipCalls++; },
+  fillStyle: '', strokeStyle: '', lineWidth: 1, lineCap: '', lineJoin: '', globalCompositeOperation: 'source-over'
 };
 
 const canvas = eventTarget({
@@ -71,6 +74,8 @@ const inputSurface = eventTarget();
 const brush = eventTarget({ value: '1', min: '1', max: '100' });
 const sizeDisplay = eventTarget({ textContent: '' });
 const cursor = eventTarget();
+const glideIndicatorEl = eventTarget();
+const glideIndicatorDotEl = eventTarget();
 const toolGroup = eventTarget();
 const downloadBtn = eventTarget();
 const clearBtn = eventTarget();
@@ -127,6 +132,8 @@ const elements = {
   'brush-size': brush,
   'size-display': sizeDisplay,
   'custom-cursor': cursor,
+  'glide-indicator': glideIndicatorEl,
+  'glide-indicator-dot': glideIndicatorDotEl,
   'download-btn': downloadBtn,
   'clear-btn': clearBtn,
   'storage-warning': storageWarning,
@@ -183,6 +190,8 @@ let nativeRemoveFault=null;
 let nativeOperations=null;
 
 const windowTarget = eventTarget();
+const documentListeners = new Map();
+function dispatchDocument(type, event = {}) { for (const fn of documentListeners.get(type) || []) fn(event); }
 let rafQueue = [];
 let nextRaf = 1;
 let now = 1000;
@@ -244,7 +253,9 @@ const sandbox = {
   document: {
     body,
     visibilityState: 'visible',
-    addEventListener() {},
+    pointerLockElement: null,
+    addEventListener(type, fn) { if (!documentListeners.has(type)) documentListeners.set(type, []); documentListeners.get(type).push(fn); },
+    exitPointerLock() { if (sandbox.document.pointerLockElement) { sandbox.document.pointerLockElement = null; dispatchDocument('pointerlockchange'); } },
     getElementById: id => elements[id] || null,
     querySelector: selector => selector === '.tool-group' ? toolGroup : null,
     createElement(tag) {
@@ -311,6 +322,7 @@ for (const file of [
   'js/stroke-persistence.js',
   'js/spatial-index.js',
   'js/viewport-math.js',
+  'js/glide-math.js',
   'js/corner-analysis.js',
   'js/stroke-direction-analysis.js',
   'js/shape-counts.js',
@@ -564,7 +576,7 @@ assert.strictEqual(storage.get('art-trainer-strokes'), legacyStrokeJSON, 'load-o
 // Draw a dense straight stroke. Runtime history should use flat coords and RDP
 // should compress the persistent version to its endpoints.
 inputSurface.dispatch('mousedown', { button: 0, clientX: 100, clientY: 100 });
-assert(body.classList.contains('is-drawing'), 'drawing should disable live backdrop blur');
+assert(body.classList.contains('is-drawing'), 'drawing should mark the body as drawing');
 vm.runInContext('window.saveSession()', sandbox);
 assert.strictEqual(storage.get('art-trainer-strokes'), legacyStrokeJSON, 'unfinished stroke must not trigger legacy migration/autosave');
 for (let i = 1; i <= 500; i++) {
@@ -659,17 +671,20 @@ const wiggleContribution = vm.runInContext('practiceStats.getStrokeDistanceCssPx
 assert.strictEqual(wiggleStrokeCoords.length, 4, 'tiny bends should simplify to endpoint geometry');
 assert(wiggleContribution > 30, 'pre-simplification accepted path should remain slightly longer than the simplified chord');
 
-// Panning while a drawing gesture is technically open must never count the pan travel.
-const beforePanDuringStroke = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox);
+// A middle click mid-stroke must not start glide mode: the stroke simply keeps drawing.
+const beforeMiddleDuringStroke = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox);
+const cameraBeforeMiddleClick = vm.runInContext('[cameraX, cameraY]', sandbox);
 inputSurface.dispatch('mousedown', { button: 0, clientX: 700, clientY: 300 });
 sandbox.dispatchWindow('mousemove', { clientX: 710, clientY: 300 });
 inputSurface.dispatch('mousedown', { button: 1, clientX: 710, clientY: 300 });
+assert.strictEqual(vm.runInContext('glide.active', sandbox), false, 'middle click mid-stroke must not enter glide mode');
 sandbox.dispatchWindow('mousemove', { clientX: 810, clientY: 300 });
 sandbox.dispatchWindow('mouseup', { button: 1, clientX: 810, clientY: 300 });
 sandbox.dispatchWindow('mousemove', { clientX: 820, clientY: 300 });
 sandbox.dispatchWindow('mouseup', { button: 0, clientX: 820, clientY: 300 });
-const panDuringStrokeContribution = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox) - beforePanDuringStroke;
-assert(Math.abs(panDuringStrokeContribution - 20) < 1e-9, `pan movement must be excluded from drawing distance, got ${panDuringStrokeContribution}`);
+const middleDuringStrokeContribution = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox) - beforeMiddleDuringStroke;
+assert(Math.abs(middleDuringStrokeContribution - 120) < 1e-9, `the whole stroke should count as drawing distance, got ${middleDuringStrokeContribution}`);
+assert.deepStrictEqual(vm.runInContext('[cameraX, cameraY]', sandbox), cameraBeforeMiddleClick, 'middle click mid-stroke must not move the camera');
 
 // Space-key drawing routes through the same lifetime tracker.
 const countBeforeSpace = vm.runInContext('practiceStats.getStrokeCount()', sandbox);
@@ -696,36 +711,201 @@ const cullDrawCalls = strokeCalls - strokesBeforeCullRedraw;
 assert(cullDrawCalls <= originalStrokeLength, `offscreen history should not be reconstructed; got ${cullDrawCalls} paths`);
 vm.runInContext(`strokes.length = ${originalStrokeLength}; spatialGrid.rebuild(strokes);`, sandbox);
 
-// Pan should use a compositor preview and return to an exact idle frame at mouseup.
-inputSurface.dispatch('mousedown', { button: 1, clientX: 300, clientY: 200 });
-assert(body.classList.contains('is-panning'), 'panning should disable live backdrop blur');
-for (let i = 1; i <= 100; i++) sandbox.dispatchWindow('mousemove', { clientX: 300 + i * 0.5, clientY: 200 + i * 0.3 });
-assert.strictEqual(activeRafCount(), 1, 'pan should coalesce preview styling to one RAF');
-flushRaf();
-assert(canvas.style.transform && canvas.style.transform.includes('matrix'), 'pan should apply a temporary canvas transform');
-sandbox.dispatchWindow('mouseup', { button: 1, clientX: 350, clientY: 230 });
-assert(!body.classList.contains('is-panning'), 'panning interaction class should clear at mouseup');
-assert.strictEqual(canvas.style.transform, '', 'mouseup exact commit should clear preview transform');
-assert.strictEqual(activeRafCount(), 0, 'pan exact commit must return to idle');
+// --- Glide navigation (middle click toggles a joystick-style camera mode) ---
+const readCamera = () => vm.runInContext('({ x: cameraX, y: cameraY, scale })', sandbox);
+const glideState = () => vm.runInContext('({ active: glide.active, mode: glide.mode, vx: glide.vx, vy: glide.vy, sx: glide.stickX, sy: glide.stickY })', sandbox);
+const runFrames = (count, ms = 16) => { for (let i = 0; i < count; i++) { advanceTime(ms); flushRaf(); } };
+const middleClick = (x = 300, y = 200) => inputSurface.dispatch('mousedown', { button: 1, clientX: x, clientY: y });
+const glideIsOff = () => !body.classList.contains('is-gliding') && !body.classList.contains('is-panning') &&
+  !body.classList.contains('glide-locked') && !glideState().active && !vm.runInContext('isPanning', sandbox);
+vm.runInContext('commitCameraExactNow(true)', sandbox);
+assert.strictEqual(activeRafCount(), 0, 'glide tests start from an idle renderer');
+
+// Enter. The harness has no pointer lock, so the anchored-stick fallback is used.
+middleClick();
+assert(body.classList.contains('is-gliding') && body.classList.contains('is-panning'), 'middle click enters glide mode');
+assert.strictEqual(glideState().mode, 'anchor', 'without pointer lock the stick is anchored at the click point');
+assert.strictEqual(activeRafCount(), 0, 'entering glide must not start a render loop until the stick moves');
+
+// Drawing is disabled while gliding (mouse and Space).
+const strokesBeforeGlideDraw = vm.runInContext('strokes.length', sandbox);
+inputSurface.dispatch('mousedown', { button: 0, clientX: 310, clientY: 210 });
+sandbox.dispatchWindow('keydown', { code: 'Space' });
+assert.strictEqual(vm.runInContext('isDrawing', sandbox), false, 'drawing must be refused while gliding');
+sandbox.dispatchWindow('keyup', { code: 'Space' });
+assert.strictEqual(vm.runInContext('strokes.length', sandbox), strokesBeforeGlideDraw, 'no stroke may be created while gliding');
+
+// Dead zone: a small push does nothing and the loop idles by itself.
+const cameraAtGlideStart = readCamera();
+sandbox.dispatchWindow('mousemove', { clientX: 305, clientY: 200 });
+runFrames(5);
+assert.deepStrictEqual(readCamera(), cameraAtGlideStart, 'a push inside the dead zone must not move the camera');
+assert.strictEqual(activeRafCount(), 0, 'the glide loop must go idle inside the dead zone');
+
+// Push right: the view eases up to speed (lerp) and moves right (camera x decreases).
+const blitsBeforeGlide = drawImageCalls;
+const maxSpeedFor = stick => vm.runInContext(`GlideMath.stickToTargetVelocity(${stick}, 0, GlideMath.maxSpeedPxPerSecond(innerWidth, innerHeight)).x`, sandbox);
+sandbox.dispatchWindow('mousemove', { clientX: 400, clientY: 200 });
+runFrames(1);
+const firstFrame = glideState();
+assert(firstFrame.vx > 0 && firstFrame.vx < maxSpeedFor(100) * 0.2, 'speed must ramp up smoothly, not jump to the target');
+runFrames(10);
+assert(glideState().vx > firstFrame.vx, 'speed keeps rising toward the target');
+runFrames(60);
+const afterRight = readCamera();
+assert(afterRight.x < cameraAtGlideStart.x, 'pushing right moves the view right (canvas slides left)');
+assert.strictEqual(afterRight.y, cameraAtGlideStart.y, 'a horizontal push must not move vertically');
+assert(Math.abs(glideState().vx - maxSpeedFor(100)) / maxSpeedFor(100) < 0.01, 'speed converges to the stick-determined target');
+assert(drawImageCalls > blitsBeforeGlide, 'glide pan commits should reuse the bitmap via scroll-blit');
+// Camera shifts are whole device pixels, which is what keeps the blit path valid.
+const pendingShiftDevicePx = vm.runInContext('(cameraX - committedCameraX) * devicePixelRatioValue', sandbox);
+assert(Math.abs(pendingShiftDevicePx - Math.round(pendingShiftDevicePx)) < 1e-6, 'glide camera moves in whole device pixels');
+
+// Pushing further goes faster.
+sandbox.dispatchWindow('mousemove', { clientX: 360, clientY: 200 });
+runFrames(80);
+const slowSpeed = glideState().vx;
+sandbox.dispatchWindow('mousemove', { clientX: 440, clientY: 200 });
+runFrames(80);
+const fastSpeed = glideState().vx;
+assert(slowSpeed > 0 && fastSpeed > slowSpeed, 'a deeper push must glide faster');
+
+// Left, down and up.
+const beforeLeft = readCamera();
+sandbox.dispatchWindow('mousemove', { clientX: 200, clientY: 200 });
+runFrames(80);
+assert(readCamera().x > beforeLeft.x, 'pushing left moves the view left');
+sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 300 });
+const beforeDown = readCamera();
+runFrames(80);
+assert(readCamera().y < beforeDown.y, 'pushing down moves the view down');
+sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 100 });
+const beforeUp = readCamera();
+runFrames(80);
+assert(readCamera().y > beforeUp.y, 'pushing up moves the view up');
+
+// Releasing the stick decays the glide and the loop stops itself (no idle render loop).
+sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 200 });
+let settleFrames = 0;
+while (activeRafCount() > 0 && settleFrames < 400) { runFrames(1); settleFrames++; }
+assert(settleFrames < 400, 'glide loop must stop once the stick is released');
+assert.strictEqual(glideState().vx, 0);
+assert.strictEqual(glideState().vy, 0);
+
+// Middle click again exits and leaves an exact idle frame.
+middleClick();
+assert(glideIsOff(), 'second middle click exits glide mode');
+assert.strictEqual(canvas.style.transform, '', 'exiting glide must commit an exact frame');
+assert(vm.runInContext('cameraStatesMatch()', sandbox));
+assert.strictEqual(activeRafCount(), 0, 'exiting glide must return to idle');
+
+// Escape and window blur also exit, even mid-glide.
+for (const exitInput of [() => sandbox.dispatchWindow('keydown', { key: 'Escape', code: 'Escape', target: {} }), () => sandbox.dispatchWindow('blur', {})]) {
+  middleClick();
+  sandbox.dispatchWindow('mousemove', { clientX: 420, clientY: 230 });
+  runFrames(3);
+  assert(canvas.style.transform.includes('matrix'), 'mid-glide there is a pending compositor preview');
+  exitInput();
+  assert(glideIsOff(), 'Escape/blur exits glide mode');
+  assert.strictEqual(canvas.style.transform, '');
+  assert.strictEqual(activeRafCount(), 0, 'exit must cancel the glide frame');
+}
+
+// Locked-pointer mode: movement deltas drive the stick, the crosshair is replaced by the indicator.
+inputSurface.requestPointerLock = () => { sandbox.document.pointerLockElement = inputSurface; dispatchDocument('pointerlockchange'); };
+middleClick();
+assert.strictEqual(glideState().mode, 'locked', 'granted pointer lock switches to locked mode');
+assert(body.classList.contains('glide-locked'), 'locked mode hides the crosshair via CSS');
+assert(String(glideIndicatorEl.style.transform).includes('translate3d(640px, 360px'), 'indicator sits at the screen centre while locked');
+// Wheel zoom anchors on the centre even though the locked pointer's coordinates are frozen.
+const centreWorldBefore = vm.runInContext('toWorld(innerWidth / 2, innerHeight / 2)', sandbox);
+inputSurface.dispatch('wheel', { deltaY: -1, clientX: 10, clientY: 10 });
+const centreWorldAfter = vm.runInContext('toWorld(innerWidth / 2, innerHeight / 2)', sandbox);
+assert(Math.abs(centreWorldBefore.x - centreWorldAfter.x) < 1e-6 && Math.abs(centreWorldBefore.y - centreWorldAfter.y) < 1e-6, 'zoom while locked is centred');
+advanceTime(400); flushRaf();
+// Movement deltas accumulate into the stick and clamp at the max radius.
+sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 200, movementX: 60, movementY: 0 });
+sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 200, movementX: 60, movementY: 0 });
+assert.strictEqual(glideState().sx, 120, 'locked stick accumulates movement deltas');
+sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 200, movementX: 1000, movementY: 0 });
+assert.strictEqual(glideState().sx, vm.runInContext('GlideMath.DEFAULTS.maxRadius', sandbox), 'locked stick clamps at the maximum radius');
+assert(String(glideIndicatorDotEl.style.transform).includes('translate3d(20px'), 'indicator dot shows the deflection');
+// A zoom mid-glide must not snap the camera back: the loop re-syncs to the zoomed camera.
+runFrames(30);
+inputSurface.dispatch('wheel', { deltaY: 1, clientX: 10, clientY: 10 });
+const zoomedCamera = readCamera();
+runFrames(1);
+assert(Math.abs(readCamera().x - zoomedCamera.x) < 60, 'glide continues from the zoomed camera instead of jumping back');
+// The browser releasing the lock (Esc, focus loss) leaves glide mode.
+sandbox.document.pointerLockElement = null;
+dispatchDocument('pointerlockchange');
+assert(glideIsOff(), 'losing pointer lock exits glide mode');
+assert.strictEqual(activeRafCount(), 0);
+
+// Pointer lock that never resolves ignores the stick until the browser reports an error, then falls back.
+inputSurface.requestPointerLock = () => {};
+middleClick();
+assert.strictEqual(glideState().mode, 'pending');
+sandbox.dispatchWindow('mousemove', { clientX: 400, clientY: 200 });
+assert.strictEqual(glideState().sx, 0, 'stick input is ignored while pointer lock is pending');
+dispatchDocument('pointerlockerror');
+assert.strictEqual(glideState().mode, 'anchor', 'pointer lock errors fall back to the anchored stick');
+sandbox.dispatchWindow('mousemove', { clientX: 340, clientY: 200 });
+assert.strictEqual(glideState().sx, 40);
+middleClick();
+assert(glideIsOff());
+// A lock granted after the user already toggled out must be released again.
+sandbox.document.pointerLockElement = inputSurface;
+dispatchDocument('pointerlockchange');
+assert.strictEqual(sandbox.document.pointerLockElement, null, 'a late pointer lock grant must not stay locked');
+
+// A throwing pointer lock API also falls back instead of leaving glide half-started.
+inputSurface.requestPointerLock = () => { throw new Error('not allowed'); };
+middleClick();
+assert.strictEqual(glideState().mode, 'anchor');
+middleClick();
+assert(glideIsOff());
+delete inputSurface.requestPointerLock;
 
 // Expensive scenes back off intermediate exact pan commits beyond the old fixed 33ms cadence.
 vm.runInContext('recentExactRenderMsEMA = 40; lastExactCommitTime = performance.now();', sandbox);
-inputSurface.dispatch('mousedown', { button: 1, clientX: 500, clientY: 300 });
-sandbox.dispatchWindow('mousemove', { clientX: 510, clientY: 305 });
-flushRaf();
-assert(canvas.style.transform.includes('matrix'));
+middleClick(500, 300);
+sandbox.dispatchWindow('mousemove', { clientX: 800, clientY: 300 });
+advanceTime(16); flushRaf();
+assert(canvas.style.transform.includes('matrix'), 'a glide frame applies a compositor preview');
 advanceTime(34);
 assert(canvas.style.transform.includes('matrix'), 'adaptive scheduler should hold preview when recent redraws are expensive');
-sandbox.dispatchWindow('mouseup', { button: 1, clientX: 510, clientY: 305 });
+middleClick();
 assert.strictEqual(canvas.style.transform, '');
 
-// Large exposed pan regions force an exact refresh quickly instead of showing blank edges.
+// Large exposed regions force an exact refresh quickly instead of showing blank edges.
 vm.runInContext('recentExactRenderMsEMA = 40; lastExactCommitTime = performance.now();', sandbox);
-inputSurface.dispatch('mousedown', { button: 1, clientX: 500, clientY: 300 });
-sandbox.dispatchWindow('mousemove', { clientX: 900, clientY: 300 });
+middleClick(500, 300);
+vm.runInContext('cameraX -= 400; applyGlideCameraMove();', sandbox);
 advanceTime(0);
 assert(vm.runInContext('cameraStatesMatch()', sandbox), 'large pan exposure should force an immediate exact commit');
-sandbox.dispatchWindow('mouseup', { button: 1, clientX: 900, clientY: 300 });
+middleClick();
+assert(glideIsOff());
+
+// Camera commit rules shared with the scroll-blit pan path.
+// A whole-pixel pan reuses the existing bitmap: one self-copy plus clipped repaints of the exposed strips only.
+const panClearsBefore = clearRectCalls;
+const panBlitsBefore = drawImageCalls;
+const panClipsBefore = clipCalls;
+vm.runInContext('cameraX += 50; cameraY += 30; commitCameraExactNow();', sandbox);
+assert.strictEqual(drawImageCalls - panBlitsBefore, 1, 'whole-pixel pan commit should scroll-blit the existing bitmap');
+assert.strictEqual(clipCalls - panClipsBefore, 2, 'diagonal pan should repaint exactly the two exposed strips');
+assert.strictEqual(clearRectCalls - panClearsBefore, 2, 'pan blit should clear only the exposed strips');
+// Fractional device-pixel shifts cannot be blitted without resampling, so they must fall back to a full redraw.
+const fractionalBlitsBefore = drawImageCalls;
+vm.runInContext('cameraX += 0.25; commitCameraExactNow();', sandbox);
+assert.strictEqual(drawImageCalls, fractionalBlitsBefore, 'fractional pan must not scroll-blit');
+// Zoom changes also always repaint from the vector model.
+vm.runInContext('scale *= 1.1; commitCameraExactNow();', sandbox);
+assert.strictEqual(drawImageCalls, fractionalBlitsBefore, 'zoom commit must not scroll-blit');
+// A forced commit (used while drawing) always does a full redraw.
+vm.runInContext('cameraX += 10; commitCameraExactNow(true);', sandbox);
+assert.strictEqual(drawImageCalls, fractionalBlitsBefore, 'forced commit must not scroll-blit');
 
 // Wheel bursts use one preview RAF and a short-lived timer, then exact commit.
 inputSurface.dispatch('wheel', { deltaY: -1, clientX: 300, clientY: 200 });

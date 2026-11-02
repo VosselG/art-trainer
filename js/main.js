@@ -2996,6 +2996,44 @@ function strokeIntersects(stroke, bounds) {
     stroke.minY <= bounds[3] && stroke.maxY >= bounds[1];
 }
 
+// Paints every stroke intersecting `worldBounds` with the context transform the
+// caller has already set. `strictBounds` forces a per-stroke bounds test even
+// when the spatial index reports that the whole drawing is inside the query,
+// which partial (strip) repaints need so they do not replay the entire drawing.
+function paintStrokesInBounds(worldBounds, strictBounds) {
+  const query = spatialGrid.query(worldBounds, strokes);
+
+  if (query.mode === 'all' && !strictBounds) {
+    for (let i = 0; i < strokes.length; i++) {
+      const stroke = strokes[i];
+      if (stroke === currentStroke) continue;
+      drawStrokePath(ctx, stroke);
+    }
+  } else if (query.mode === 'linear' || query.mode === 'all') {
+    for (let i = 0; i < strokes.length; i++) {
+      const stroke = strokes[i];
+      if (stroke === currentStroke) continue;
+      if (strokeIntersects(stroke, worldBounds)) drawStrokePath(ctx, stroke);
+    }
+  } else {
+    const ids = query.ids;
+    for (let i = 0; i < ids.length; i++) drawStrokePath(ctx, strokes[ids[i]]);
+  }
+
+  // Active strokes are intentionally not inserted into the spatial grid until
+  // completion, so an exact redraw during capture paints it separately.
+  if (currentStroke && strokeIntersects(currentStroke, worldBounds)) drawStrokePath(ctx, currentStroke);
+}
+
+function recordExactRender(renderStartedAt) {
+  const renderEndedAt = performance.now();
+  lastExactRenderMs = Math.max(0, renderEndedAt - renderStartedAt);
+  recentExactRenderMsEMA = recentExactRenderMsEMA === 0
+    ? lastExactRenderMs
+    : recentExactRenderMsEMA * 0.8 + lastExactRenderMs * 0.2;
+  lastExactCommitTime = renderEndedAt;
+}
+
 function renderFullScene() {
   fullRedrawFrame = null;
   const renderStartedAt = performance.now();
@@ -3006,7 +3044,6 @@ function renderFullScene() {
   ctx.restore();
 
   const worldViewport = viewportWorldBounds(committedCameraX, committedCameraY, committedScale);
-  const query = spatialGrid.query(worldViewport, strokes);
 
   ctx.save();
   ctx.setTransform(
@@ -3019,36 +3056,73 @@ function renderFullScene() {
   );
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-
-  if (query.mode === 'all') {
-    for (let i = 0; i < strokes.length; i++) {
-      const stroke = strokes[i];
-      if (stroke === currentStroke) continue;
-      drawStrokePath(ctx, stroke);
-    }
-  } else if (query.mode === 'linear') {
-    for (let i = 0; i < strokes.length; i++) {
-      const stroke = strokes[i];
-      if (stroke === currentStroke) continue;
-      if (strokeIntersects(stroke, worldViewport)) drawStrokePath(ctx, stroke);
-    }
-  } else {
-    const ids = query.ids;
-    for (let i = 0; i < ids.length; i++) drawStrokePath(ctx, strokes[ids[i]]);
-  }
-
-  // Active strokes are intentionally not inserted into the spatial grid until
-  // completion, so an exact redraw during capture paints it separately.
-  if (currentStroke && strokeIntersects(currentStroke, worldViewport)) drawStrokePath(ctx, currentStroke);
+  paintStrokesInBounds(worldViewport, false);
   ctx.restore();
 
   canvasViewIsValid = true;
-  const renderEndedAt = performance.now();
-  lastExactRenderMs = Math.max(0, renderEndedAt - renderStartedAt);
-  recentExactRenderMsEMA = recentExactRenderMsEMA === 0
-    ? lastExactRenderMs
-    : recentExactRenderMsEMA * 0.8 + lastExactRenderMs * 0.2;
-  lastExactCommitTime = renderEndedAt;
+  recordExactRender(renderStartedAt);
+}
+
+// Pure-translation commit: shift the already-exact bitmap and repaint only the
+// strips the pan exposed, so cost follows the exposed area rather than the
+// total stroke count. Only valid when the shift is a whole number of device
+// pixels (nothing is resampled); otherwise the caller falls back to a full
+// redraw. Expects committedCamera* to already hold the new camera.
+function renderPannedScene(previousCameraX, previousCameraY, previousScale) {
+  if (!canvasViewIsValid || previousScale !== committedScale) return false;
+
+  const dpr = devicePixelRatioValue;
+  const exactShiftX = (committedCameraX - previousCameraX) * dpr;
+  const exactShiftY = (committedCameraY - previousCameraY) * dpr;
+  const shiftX = Math.round(exactShiftX);
+  const shiftY = Math.round(exactShiftY);
+  if (Math.abs(exactShiftX - shiftX) > 1e-4 || Math.abs(exactShiftY - shiftY) > 1e-4) return false;
+
+  const width = canvas.width;
+  const height = canvas.height;
+  if (Math.abs(shiftX) >= width || Math.abs(shiftY) >= height) return false;
+
+  const renderStartedAt = performance.now();
+  const exposed = [];
+  if (shiftX > 0) exposed.push([0, 0, shiftX, height]);
+  else if (shiftX < 0) exposed.push([width + shiftX, 0, -shiftX, height]);
+  const columnStart = shiftX > 0 ? shiftX : 0;
+  const columnWidth = width - Math.abs(shiftX);
+  if (shiftY > 0) exposed.push([columnStart, 0, columnWidth, shiftY]);
+  else if (shiftY < 0) exposed.push([columnStart, height + shiftY, columnWidth, -shiftY]);
+
+  const scaleDevice = dpr * committedScale;
+  const paddingWorld = VIEWPORT_QUERY_PADDING_CSS_PX / Math.abs(committedScale);
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'copy';
+  ctx.drawImage(canvas, shiftX, shiftY);
+  ctx.globalCompositeOperation = 'source-over';
+
+  for (let i = 0; i < exposed.length; i++) {
+    const [rx, ry, rw, rh] = exposed[i];
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    ctx.rect(rx, ry, rw, rh);
+    ctx.clip();
+    ctx.clearRect(rx, ry, rw, rh);
+    ctx.setTransform(scaleDevice, 0, 0, scaleDevice, dpr * committedCameraX, dpr * committedCameraY);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    paintStrokesInBounds([
+      (rx / dpr - committedCameraX) / committedScale - paddingWorld,
+      (ry / dpr - committedCameraY) / committedScale - paddingWorld,
+      ((rx + rw) / dpr - committedCameraX) / committedScale + paddingWorld,
+      ((ry + rh) / dpr - committedCameraY) / committedScale + paddingWorld
+    ], true);
+    ctx.restore();
+  }
+  ctx.restore();
+
+  recordExactRender(renderStartedAt);
+  return true;
 }
 
 function scheduleFullRedraw() {
@@ -3121,11 +3195,19 @@ function commitCameraExactNow(force = false) {
   clearCameraPreviewStyle();
 
   const changed = !cameraStatesMatch();
+  const previousCameraX = committedCameraX;
+  const previousCameraY = committedCameraY;
+  const previousScale = committedScale;
   committedCameraX = cameraX;
   committedCameraY = cameraY;
   committedScale = scale;
 
-  if (force || changed || !canvasViewIsValid) renderFullScene();
+  if (force || changed || !canvasViewIsValid) {
+    // A plain pan of a valid exact bitmap can reuse it; forced commits and
+    // zooms always repaint from the vector model.
+    const reused = !force && changed && renderPannedScene(previousCameraX, previousCameraY, previousScale);
+    if (!reused) renderFullScene();
+  }
 }
 
 function adaptiveExactCommitIntervalMs() {
@@ -3461,6 +3543,223 @@ toolGroup.addEventListener('wheel', (e) => {
 
 inputSurface.addEventListener('contextmenu', e => e.preventDefault());
 
+// --- Glide navigation ---
+// A middle click toggles a joystick-style camera mode. The pointer is locked, the
+// mouse moves a virtual stick, and the stick position sets a smoothed view
+// velocity. See docs/implementation-plans/ART_TRAINER_GLIDE_NAVIGATION_PLAN.md.
+
+const glideIndicator = document.getElementById('glide-indicator');
+const glideIndicatorDot = document.getElementById('glide-indicator-dot');
+const GLIDE_MAX_FRAME_MS = 50;
+const GLIDE_REST_SPEED_PX_PER_SECOND = 4;
+const GLIDE_INDICATOR_TRAVEL_PX = 20;
+const glide = {
+  active: false,
+  mode: 'pending', // 'pending' until pointer lock resolves, then 'locked' or 'anchor'
+  anchorX: 0,
+  anchorY: 0,
+  stickX: 0,
+  stickY: 0,
+  vx: 0,
+  vy: 0,
+  virtualX: 0,
+  virtualY: 0,
+  lastCameraX: 0,
+  lastCameraY: 0,
+  frame: null,
+  lastTime: 0
+};
+
+function placeGlideIndicator(x, y) {
+  if (glideIndicator) glideIndicator.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+}
+
+function updateGlideIndicatorDot() {
+  if (!glideIndicatorDot) return;
+  const ratio = GLIDE_INDICATOR_TRAVEL_PX / GlideMath.DEFAULTS.maxRadius;
+  glideIndicatorDot.style.transform = `translate3d(${glide.stickX * ratio}px, ${glide.stickY * ratio}px, 0)`;
+}
+
+function setGlideMode(mode) {
+  glide.mode = mode;
+  glide.stickX = 0;
+  glide.stickY = 0;
+  if (mode === 'locked') {
+    glide.anchorX = window.innerWidth / 2;
+    glide.anchorY = window.innerHeight / 2;
+    document.body.classList.add('glide-locked');
+  } else {
+    document.body.classList.remove('glide-locked');
+  }
+  placeGlideIndicator(glide.anchorX, glide.anchorY);
+  updateGlideIndicatorDot();
+}
+
+function startGlideLoop() {
+  if (glide.frame !== null || !glide.active) return;
+  glide.lastTime = performance.now();
+  glide.frame = requestAnimationFrame(glideFrame);
+}
+
+function applyGlideCameraMove() {
+  if (!canvasViewIsValid) {
+    commitCameraExactNow(true);
+    return;
+  }
+  if (previewFrame !== null) {
+    cancelAnimationFrame(previewFrame);
+    previewFrame = null;
+  }
+  applyCameraPreview();
+  schedulePanExactCommit();
+}
+
+function glideFrame() {
+  glide.frame = null;
+  if (!glide.active) return;
+
+  const now = performance.now();
+  const dtMs = Math.min(GLIDE_MAX_FRAME_MS, Math.max(0, now - glide.lastTime));
+  glide.lastTime = now;
+
+  // Zoom (or anything else) may have moved the camera since our last write.
+  if (cameraX !== glide.lastCameraX || cameraY !== glide.lastCameraY) {
+    glide.virtualX = cameraX;
+    glide.virtualY = cameraY;
+  }
+
+  const cfg = GlideMath.DEFAULTS;
+  const target = GlideMath.stickToTargetVelocity(
+    glide.stickX, glide.stickY,
+    GlideMath.maxSpeedPxPerSecond(window.innerWidth, window.innerHeight, cfg),
+    cfg
+  );
+  glide.vx = GlideMath.smoothVelocity(glide.vx, target.x, dtMs, cfg.tauMs);
+  glide.vy = GlideMath.smoothVelocity(glide.vy, target.y, dtMs, cfg.tauMs);
+  const stickPushed = target.x !== 0 || target.y !== 0;
+  const moving = Math.abs(glide.vx) > GLIDE_REST_SPEED_PX_PER_SECOND || Math.abs(glide.vy) > GLIDE_REST_SPEED_PX_PER_SECOND;
+
+  if (moving) {
+    // Stick right -> view moves right -> the canvas slides left.
+    glide.virtualX -= glide.vx * dtMs / 1000;
+    glide.virtualY -= glide.vy * dtMs / 1000;
+    const nextX = GlideMath.quantizeCamera(glide.virtualX, committedCameraX, devicePixelRatioValue);
+    const nextY = GlideMath.quantizeCamera(glide.virtualY, committedCameraY, devicePixelRatioValue);
+    if (nextX !== cameraX || nextY !== cameraY) {
+      cameraX = nextX;
+      cameraY = nextY;
+      applyGlideCameraMove();
+    }
+  } else if (!stickPushed) {
+    glide.vx = 0;
+    glide.vy = 0;
+  }
+  glide.lastCameraX = cameraX;
+  glide.lastCameraY = cameraY;
+
+  // The loop only lives while something is moving; mousemove restarts it.
+  if (moving || stickPushed) glide.frame = requestAnimationFrame(glideFrame);
+}
+
+function glideHandleMove(e) {
+  let stickX;
+  let stickY;
+  if (glide.mode === 'locked') {
+    stickX = glide.stickX + (e.movementX || 0);
+    stickY = glide.stickY + (e.movementY || 0);
+  } else if (glide.mode === 'anchor') {
+    stickX = e.clientX - glide.anchorX;
+    stickY = e.clientY - glide.anchorY;
+  } else {
+    return;
+  }
+  const clamped = GlideMath.clampStick(stickX, stickY, GlideMath.DEFAULTS.maxRadius);
+  glide.stickX = clamped.x;
+  glide.stickY = clamped.y;
+  updateGlideIndicatorDot();
+  startGlideLoop();
+}
+
+function enterGlide(clientX, clientY) {
+  if (glide.active || isDrawing || isPanning) return;
+  if (promptRawCandidates.length) interruptActivePromptAttempt(false);
+
+  glide.active = true;
+  glide.mode = 'pending';
+  glide.anchorX = clientX;
+  glide.anchorY = clientY;
+  glide.stickX = 0;
+  glide.stickY = 0;
+  glide.vx = 0;
+  glide.vy = 0;
+  glide.virtualX = cameraX;
+  glide.virtualY = cameraY;
+  glide.lastCameraX = cameraX;
+  glide.lastCameraY = cameraY;
+  isPanning = true;
+  document.body.classList.add('is-panning', 'is-gliding');
+  placeGlideIndicator(clientX, clientY);
+  updateGlideIndicatorDot();
+
+  // Pointer lock keeps the pointer from ever leaving the screen. If it is
+  // unavailable or refused, the stick falls back to the pointer's offset from
+  // the click point (classic autoscroll).
+  let requested = false;
+  try {
+    if (typeof inputSurface.requestPointerLock === 'function') {
+      const result = inputSurface.requestPointerLock();
+      if (result && typeof result.catch === 'function') {
+        result.catch(() => { if (glide.active && glide.mode === 'pending') setGlideMode('anchor'); });
+      }
+      requested = true;
+    }
+  } catch (_) {
+    requested = false;
+  }
+  if (!requested) setGlideMode('anchor');
+}
+
+function exitGlide() {
+  if (!glide.active) return;
+  glide.active = false;
+  if (glide.frame !== null) {
+    cancelAnimationFrame(glide.frame);
+    glide.frame = null;
+  }
+  glide.stickX = 0;
+  glide.stickY = 0;
+  glide.vx = 0;
+  glide.vy = 0;
+  isPanning = false;
+  document.body.classList.remove('is-panning', 'is-gliding', 'glide-locked');
+  try {
+    if (document.pointerLockElement === inputSurface && typeof document.exitPointerLock === 'function') document.exitPointerLock();
+  } catch (_) { /* nothing to release */ }
+  if (cameraPreviewActive || !cameraStatesMatch()) commitCameraExactNow();
+}
+
+document.addEventListener('pointerlockchange', () => {
+  if (!glide.active) {
+    // A late grant after the user already toggled back out must not keep the lock.
+    try {
+      if (document.pointerLockElement === inputSurface && typeof document.exitPointerLock === 'function') document.exitPointerLock();
+    } catch (_) { /* nothing to release */ }
+    return;
+  }
+  if (document.pointerLockElement === inputSurface) {
+    if (glide.mode === 'pending') setGlideMode('locked');
+  } else if (glide.mode === 'locked') {
+    exitGlide(); // the browser released the lock (Esc, focus loss)
+  }
+});
+document.addEventListener('pointerlockerror', () => {
+  if (glide.active && glide.mode === 'pending') setGlideMode('anchor');
+});
+window.addEventListener('blur', exitGlide);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') exitGlide();
+});
+
 inputSurface.addEventListener('wheel', (e) => {
   e.preventDefault();
   if(dataOperationInProgress)return;
@@ -3469,7 +3768,11 @@ inputSurface.addEventListener('wheel', (e) => {
   const proposedScale = e.deltaY > 0 ? oldScale / zoomFactor : oldScale * zoomFactor;
   if (!Number.isFinite(proposedScale) || proposedScale <= 1e-12) return;
 
-  const zoomed = ViewportMath.zoomAroundPoint(cameraX, cameraY, oldScale, proposedScale, e.clientX, e.clientY);
+  // The locked pointer's coordinates are frozen, so zoom around the centre
+  // where the glide indicator is drawn.
+  const zoomX = glide.active && glide.mode === 'locked' ? window.innerWidth / 2 : e.clientX;
+  const zoomY = glide.active && glide.mode === 'locked' ? window.innerHeight / 2 : e.clientY;
+  const zoomed = ViewportMath.zoomAroundPoint(cameraX, cameraY, oldScale, proposedScale, zoomX, zoomY);
   if (!zoomed) return;
   if(promptRawCandidates.length||(isDrawing&&!activePracticeStroke?.promptCameraInterrupted)){interruptActivePromptAttempt(false);if(isDrawing&&activePracticeStroke){activePracticeStroke.promptBoundarySubpathIndex=activePracticeStroke.directionSubpaths.length;activePracticeStroke.promptCameraInterrupted=true;}}
   cameraX = zoomed.cameraX;
@@ -3494,11 +3797,11 @@ inputSurface.addEventListener('wheel', (e) => {
 inputSurface.addEventListener('mousedown', (e) => {
   if(dataOperationInProgress){e.preventDefault();return;}
   if (e.button === 1) {
-    if(promptRawCandidates.length||(isDrawing&&!activePracticeStroke?.promptCameraInterrupted)){interruptActivePromptAttempt(false);if(isDrawing&&activePracticeStroke){activePracticeStroke.promptBoundarySubpathIndex=activePracticeStroke.directionSubpaths.length;activePracticeStroke.promptCameraInterrupted=true;}}
-    isPanning = true;
-    document.body.classList.add('is-panning');
+    // Middle click toggles glide mode; it is ignored mid-stroke.
     e.preventDefault();
-  } else if (e.button === 0 && !isDrawing) {
+    if (glide.active) exitGlide();
+    else if (!isDrawing) enterGlide(e.clientX, e.clientY);
+  } else if (e.button === 0 && !isDrawing && !glide.active) {
     beginStroke(e.clientX, e.clientY);
   }
 
@@ -3507,17 +3810,8 @@ inputSurface.addEventListener('mousedown', (e) => {
 });
 
 window.addEventListener('mousemove', (e) => {
-  if (isPanning) {
-    if (isDrawing) syncPracticeInputPosition(e.clientX, e.clientY);
-    cameraX += e.clientX - lastMouseX;
-    cameraY += e.clientY - lastMouseY;
-    updateCursorSize();
-    if (isDrawing || !canvasViewIsValid) {
-      commitCameraExactNow(true);
-    } else {
-      requestCameraPreview();
-      schedulePanExactCommit();
-    }
+  if (glide.active) {
+    glideHandleMove(e);
   } else if (isDrawing && currentStroke) {
     appendStrokePoint(toWorld(e.clientX, e.clientY), false, e.clientX, e.clientY);
   }
@@ -3531,11 +3825,7 @@ window.addEventListener('mousemove', (e) => {
 });
 
 window.addEventListener('mouseup', (e) => {
-  if (e.button === 1) {
-    isPanning = false;
-    document.body.classList.remove('is-panning');
-    if (cameraPreviewActive || !cameraStatesMatch()) commitCameraExactNow();
-  } else if (e.button === 0 && isDrawing) {
+  if (e.button === 0 && isDrawing) {
     finishStroke(e.clientX, e.clientY);
   }
 });
@@ -3548,6 +3838,10 @@ function isInteractiveKeyboardTarget(target) {
 
 let isSpacePressed = false;
 window.addEventListener('keydown', (e) => {
+  if ((e.key === 'Escape' || e.code === 'Escape') && glide.active) {
+    exitGlide();
+    return;
+  }
   if ((e.key === 'Escape' || e.code === 'Escape') && statsDrawerState.mode) {
     closeStatsDrawer();
     return;
@@ -3759,6 +4053,7 @@ document.getElementById('clear-btn')?.addEventListener('click', () => {
   promptStats.flush();
   formPracticeStats.flush();
   recognitionEngine.reset();
+  exitGlide();
   cancelCameraScheduling();
   clearCameraPreviewStyle();
   clearAutosaveTimers();

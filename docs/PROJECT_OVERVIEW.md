@@ -37,6 +37,7 @@ art-trainer/
 │   ├── history-stats.js
 │   ├── shape-relationship-analysis.js
 │   ├── shape-relationship-stats.js
+│   ├── glide-math.js
 │   ├── spatial-index.js
 │   ├── stroke-optimizer.js
 │   ├── stroke-store.js
@@ -63,6 +64,18 @@ coords: [x0, y0, x1, y1, ...]
 ```
 
 Normal drawing paints only the newest accepted segment. Exact redraws query a runtime world-space spatial grid and reconstruct only visible strokes. Pan/zoom interaction temporarily compositor-transforms the current canvas bitmap, then performs adaptive exact commits. There is no perpetual idle render loop.
+
+### Navigation (glide)
+
+Middle click toggles **glide mode** (replaces middle-drag panning). The pointer is locked
+(`requestPointerLock`, falling back to an anchored stick if refused) and the mouse moves a
+virtual stick: direction and distance from centre set a lerped view velocity, with a dead
+zone. Drawing is disabled while gliding; wheel zoom works (centred while locked). Middle
+click, `Esc`, window blur or the browser releasing the lock exits. A centre ring/dot
+indicator replaces the crosshair. Math lives in `js/glide-math.js`; the loop runs only
+while the view is moving. The glide camera is quantised to whole device pixels so pan
+commits always use the scroll-blit path. Plan/outcome:
+`docs/implementation-plans/ART_TRAINER_GLIDE_NAVIGATION_PLAN.md`.
 
 ### Input geometry
 
@@ -328,7 +341,8 @@ Telemetry introduced later is not reconstructed from insufficient old data.
 - Relationship candidate discovery uses its own current-canvas spatial index.
 - Hidden drawer views do not continuously render.
 - History charts cap visible DOM density through display-only time aggregation.
-- Backdrop blur is disabled during active drawing/camera motion and restored at rest.
+- Panels (toolbar, HUD, drawer, prompt card) use a flat dim background; there is no `backdrop-filter` anywhere.
+- Pure-translation pan commits scroll-blit the existing bitmap and repaint only the newly exposed strips instead of redrawing the whole scene.
 
 ## 10. Testing
 
