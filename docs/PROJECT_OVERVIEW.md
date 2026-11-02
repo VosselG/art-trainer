@@ -67,7 +67,8 @@ Normal drawing paints only the newest accepted segment. Exact redraws query a ru
 
 ### Navigation (glide)
 
-Middle click toggles **glide mode** (replaces middle-drag panning). The pointer is locked
+A quick middle click toggles **glide mode**; holding the middle button and moving drags the
+canvas directly (classic pan). Glide: the pointer is locked
 (`requestPointerLock`, falling back to an anchored stick if refused) and the mouse moves a
 virtual stick: direction and distance from centre set a lerped view velocity, with a dead
 zone. Drawing is disabled while gliding; wheel zoom works (centred while locked). Middle

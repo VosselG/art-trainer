@@ -69,8 +69,8 @@ unit-tested in Node.
   smoothing: `alpha = 1 - exp(-dt / tau)`; `v += (target - v) * alpha`.
 - `quantizeCamera(virtual, committed, dpr)` — returns `committed + round((virtual -
   committed) * dpr) / dpr`, see §6.
-- `DEFAULTS`: `maxRadius 160`, `deadZone 10`, `exponent 1.7`, `tauMs 140`,
-  `maxSpeedViewportsPerSecond 1.1` (× larger viewport dimension, in px/s).
+- `DEFAULTS` (as tuned after hands-on use): `maxRadius 320`, `deadZone 10`, `exponent 1.7`,
+  `tauMs 70`, `maxSpeedViewportsPerSecond 0.5` (× larger viewport dimension, in px/s).
 
 ## 5. Runtime design (`js/main.js`)
 
@@ -210,3 +210,17 @@ may need tuning by hand.
 4. Update smoke + UI tests; run the full suite.
 5. Browser verification and measurements; Phase 4 decision.
 6. Update `PROJECT_OVERVIEW.md` and write the implementation report.
+
+## 11a. Follow-up: click vs hold (2026-11-02)
+
+Middle button now does two things, decided as the press unfolds:
+
+- **Quick click** (released within 250 ms, never moved 5 px): toggles glide mode.
+- **Hold and move** (moved 5 px or more): classic drag-pan, restored from the original
+  implementation (pan by the full distance since the press, so nothing lags the pointer).
+  Releasing commits an exact frame. Works mid-stroke as before.
+- A long still hold that never moves does nothing. A click while glide is on leaves glide
+  on mousedown, and the matching mouseup is ignored.
+
+Feel changes at the same time: smoothing time constant halved (140 → 70 ms) for a more
+responsive stick, and top speed lowered to 0.5 viewports per second.

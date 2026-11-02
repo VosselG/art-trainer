@@ -3760,6 +3760,45 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') exitGlide();
 });
 
+// --- Middle-button press: click toggles glide, hold-and-drag pans directly ---
+const MIDDLE_CLICK_MAX_MS = 250;
+const MIDDLE_DRAG_THRESHOLD_PX = 5;
+let middlePress = null; // { x, y, time, dragging } while the middle button is down
+
+// Promotes a pending press to a drag once it has travelled far enough.
+function beginMiddleDragIfMoved(e) {
+  const press = middlePress;
+  if (!press || press.dragging) return !!press;
+  if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < MIDDLE_DRAG_THRESHOLD_PX) return false;
+  press.dragging = true;
+  if (promptRawCandidates.length || (isDrawing && !activePracticeStroke?.promptCameraInterrupted)) {
+    interruptActivePromptAttempt(false);
+    if (isDrawing && activePracticeStroke) {
+      activePracticeStroke.promptBoundarySubpathIndex = activePracticeStroke.directionSubpaths.length;
+      activePracticeStroke.promptCameraInterrupted = true;
+    }
+  }
+  isPanning = true;
+  document.body.classList.add('is-panning');
+  // Pan by the whole distance since the press so the canvas does not lag the pointer.
+  lastMouseX = press.x;
+  lastMouseY = press.y;
+  return true;
+}
+
+function endMiddleDrag() {
+  if (!middlePress || !middlePress.dragging) return;
+  middlePress.dragging = false;
+  isPanning = false;
+  document.body.classList.remove('is-panning');
+  if (cameraPreviewActive || !cameraStatesMatch()) commitCameraExactNow();
+}
+
+window.addEventListener('blur', () => {
+  endMiddleDrag();
+  middlePress = null;
+});
+
 inputSurface.addEventListener('wheel', (e) => {
   e.preventDefault();
   if(dataOperationInProgress)return;
@@ -3797,10 +3836,11 @@ inputSurface.addEventListener('wheel', (e) => {
 inputSurface.addEventListener('mousedown', (e) => {
   if(dataOperationInProgress){e.preventDefault();return;}
   if (e.button === 1) {
-    // Middle click toggles glide mode; it is ignored mid-stroke.
+    // A quick middle click toggles glide mode; holding and moving drags the
+    // canvas directly. Which one it is gets decided as the press unfolds.
     e.preventDefault();
     if (glide.active) exitGlide();
-    else if (!isDrawing) enterGlide(e.clientX, e.clientY);
+    else middlePress = { x: e.clientX, y: e.clientY, time: performance.now(), dragging: false };
   } else if (e.button === 0 && !isDrawing && !glide.active) {
     beginStroke(e.clientX, e.clientY);
   }
@@ -3812,6 +3852,17 @@ inputSurface.addEventListener('mousedown', (e) => {
 window.addEventListener('mousemove', (e) => {
   if (glide.active) {
     glideHandleMove(e);
+  } else if (middlePress && (middlePress.dragging || beginMiddleDragIfMoved(e))) {
+    if (isDrawing) syncPracticeInputPosition(e.clientX, e.clientY);
+    cameraX += e.clientX - lastMouseX;
+    cameraY += e.clientY - lastMouseY;
+    updateCursorSize();
+    if (isDrawing || !canvasViewIsValid) {
+      commitCameraExactNow(true);
+    } else {
+      requestCameraPreview();
+      schedulePanExactCommit();
+    }
   } else if (isDrawing && currentStroke) {
     appendStrokePoint(toWorld(e.clientX, e.clientY), false, e.clientX, e.clientY);
   }
@@ -3825,7 +3876,14 @@ window.addEventListener('mousemove', (e) => {
 });
 
 window.addEventListener('mouseup', (e) => {
-  if (e.button === 0 && isDrawing) {
+  if (e.button === 1 && middlePress) {
+    const press = middlePress;
+    const wasDragging = press.dragging;
+    endMiddleDrag();
+    middlePress = null;
+    const quick = performance.now() - press.time <= MIDDLE_CLICK_MAX_MS;
+    if (!wasDragging && quick && !isDrawing && !glide.active) enterGlide(press.x, press.y);
+  } else if (e.button === 0 && isDrawing) {
     finishStroke(e.clientX, e.clientY);
   }
 });

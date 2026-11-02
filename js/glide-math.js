@@ -13,8 +13,8 @@
     maxRadius: 320,
     deadZone: 10,
     exponent: 1.7,
-    tauMs: 140,
-    maxSpeedViewportsPerSecond: 1.1
+    tauMs: 70,
+    maxSpeedViewportsPerSecond: 0.5
   });
 
   function clampStick(stickX, stickY, maxRadius) {

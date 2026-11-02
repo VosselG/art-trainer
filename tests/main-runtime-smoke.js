@@ -677,9 +677,9 @@ const cameraBeforeMiddleClick = vm.runInContext('[cameraX, cameraY]', sandbox);
 inputSurface.dispatch('mousedown', { button: 0, clientX: 700, clientY: 300 });
 sandbox.dispatchWindow('mousemove', { clientX: 710, clientY: 300 });
 inputSurface.dispatch('mousedown', { button: 1, clientX: 710, clientY: 300 });
+sandbox.dispatchWindow('mouseup', { button: 1, clientX: 710, clientY: 300 });
 assert.strictEqual(vm.runInContext('glide.active', sandbox), false, 'middle click mid-stroke must not enter glide mode');
 sandbox.dispatchWindow('mousemove', { clientX: 810, clientY: 300 });
-sandbox.dispatchWindow('mouseup', { button: 1, clientX: 810, clientY: 300 });
 sandbox.dispatchWindow('mousemove', { clientX: 820, clientY: 300 });
 sandbox.dispatchWindow('mouseup', { button: 0, clientX: 820, clientY: 300 });
 const middleDuringStrokeContribution = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox) - beforeMiddleDuringStroke;
@@ -715,7 +715,10 @@ vm.runInContext(`strokes.length = ${originalStrokeLength}; spatialGrid.rebuild(s
 const readCamera = () => vm.runInContext('({ x: cameraX, y: cameraY, scale })', sandbox);
 const glideState = () => vm.runInContext('({ active: glide.active, mode: glide.mode, vx: glide.vx, vy: glide.vy, sx: glide.stickX, sy: glide.stickY })', sandbox);
 const runFrames = (count, ms = 16) => { for (let i = 0; i < count; i++) { advanceTime(ms); flushRaf(); } };
-const middleClick = (x = 300, y = 200) => inputSurface.dispatch('mousedown', { button: 1, clientX: x, clientY: y });
+const middleClick = (x = 300, y = 200) => {
+  inputSurface.dispatch('mousedown', { button: 1, clientX: x, clientY: y });
+  sandbox.dispatchWindow('mouseup', { button: 1, clientX: x, clientY: y });
+};
 const glideIsOff = () => !body.classList.contains('is-gliding') && !body.classList.contains('is-panning') &&
   !body.classList.contains('glide-locked') && !glideState().active && !vm.runInContext('isPanning', sandbox);
 vm.runInContext('commitCameraExactNow(true)', sandbox);
@@ -748,7 +751,7 @@ const maxSpeedFor = stick => vm.runInContext(`GlideMath.stickToTargetVelocity(${
 sandbox.dispatchWindow('mousemove', { clientX: 400, clientY: 200 });
 runFrames(1);
 const firstFrame = glideState();
-assert(firstFrame.vx > 0 && firstFrame.vx < maxSpeedFor(100) * 0.2, 'speed must ramp up smoothly, not jump to the target');
+assert(firstFrame.vx > 0 && firstFrame.vx < maxSpeedFor(100) * 0.3, 'speed must ramp up smoothly, not jump to the target');
 runFrames(10);
 assert(glideState().vx > firstFrame.vx, 'speed keeps rising toward the target');
 runFrames(60);
@@ -886,6 +889,33 @@ advanceTime(0);
 assert(vm.runInContext('cameraStatesMatch()', sandbox), 'large pan exposure should force an immediate exact commit');
 middleClick();
 assert(glideIsOff());
+
+// Holding the middle button and moving drags the canvas directly (no glide mode).
+vm.runInContext('commitCameraExactNow(true)', sandbox);
+const dragStartCamera = readCamera();
+inputSurface.dispatch('mousedown', { button: 1, clientX: 400, clientY: 300 });
+sandbox.dispatchWindow('mousemove', { clientX: 402, clientY: 301 });
+assert.deepStrictEqual(readCamera(), dragStartCamera, 'jitter below the drag threshold must not pan');
+sandbox.dispatchWindow('mousemove', { clientX: 450, clientY: 320 });
+assert.strictEqual(glideState().active, false, 'a held drag must not enter glide mode');
+assert(vm.runInContext('isPanning', sandbox) && body.classList.contains('is-panning'), 'holding and moving starts a direct drag');
+assert.strictEqual(readCamera().x, dragStartCamera.x + 50, 'drag pans by the full distance since the press (x)');
+assert.strictEqual(readCamera().y, dragStartCamera.y + 20, 'drag pans by the full distance since the press (y)');
+sandbox.dispatchWindow('mouseup', { button: 1, clientX: 450, clientY: 320 });
+assert(glideIsOff(), 'releasing a drag ends panning without entering glide');
+assert(vm.runInContext('cameraStatesMatch()', sandbox), 'releasing a drag commits an exact frame');
+
+// A slow press-and-release without movement is a hold, not a click: nothing happens.
+inputSurface.dispatch('mousedown', { button: 1, clientX: 400, clientY: 300 });
+advanceTime(600);
+sandbox.dispatchWindow('mouseup', { button: 1, clientX: 400, clientY: 300 });
+assert(glideIsOff(), 'a long still hold must not toggle glide mode');
+
+// A quick click still toggles glide on, and the next click toggles it off.
+middleClick(400, 300);
+assert.strictEqual(glideState().active, true, 'a quick click enters glide mode');
+middleClick(400, 300);
+assert(glideIsOff(), 'a second click leaves glide mode');
 
 // Camera commit rules shared with the scroll-blit pan path.
 // A whole-pixel pan reuses the existing bitmap: one self-copy plus clipped repaints of the exposed strips only.
