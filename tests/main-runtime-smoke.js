@@ -120,6 +120,7 @@ const promptApproximation = eventTarget({ textContent: '' });
 const promptWhy = eventTarget({ textContent: '' });
 const traceReferenceLayer = eventTarget({ hidden: true, ownerDocument: null, replaceChildren(...children) { this.children = children; for (const child of children) child.parentElement = this; } });
 const traceActualWidth = eventTarget({ textContent: '' });
+const zoomIndicatorEl = eventTarget({ textContent: '100%', hidden: false });
 const promptRandomize = eventTarget();
 const promptSkip = eventTarget();
 const promptMode2d = eventTarget();
@@ -170,6 +171,7 @@ const elements = {
   'prompt-why': promptWhy,
   'trace-reference-layer': traceReferenceLayer,
   'trace-actual-width': traceActualWidth,
+  'zoom-indicator': zoomIndicatorEl,
   'prompt-randomize': promptRandomize,
   'prompt-skip': promptSkip,
   'prompt-mode-2d': promptMode2d,
@@ -322,6 +324,7 @@ for (const file of [
   'js/stroke-persistence.js',
   'js/spatial-index.js',
   'js/viewport-math.js',
+  'js/view-zoom.js',
   'js/glide-math.js',
   'js/corner-analysis.js',
   'js/stroke-direction-analysis.js',
@@ -917,6 +920,37 @@ assert.strictEqual(glideState().active, true, 'a quick click enters glide mode')
 middleClick(400, 300);
 assert(glideIsOff(), 'a second click leaves glide mode');
 
+// The right button pans and toggles glide exactly like the middle button.
+vm.runInContext('commitCameraExactNow(true)', sandbox);
+const rightDragStartCamera = readCamera();
+inputSurface.dispatch('mousedown', { button: 2, clientX: 400, clientY: 300 });
+sandbox.dispatchWindow('mousemove', { clientX: 402, clientY: 301 });
+assert.deepStrictEqual(readCamera(), rightDragStartCamera, 'right-button jitter below the drag threshold must not pan');
+sandbox.dispatchWindow('mousemove', { clientX: 450, clientY: 320 });
+assert.strictEqual(glideState().active, false, 'a held right-button drag must not enter glide mode');
+assert(vm.runInContext('isPanning', sandbox) && body.classList.contains('is-panning'), 'holding and moving the right button starts a direct drag');
+assert.strictEqual(readCamera().x, rightDragStartCamera.x + 50, 'right drag pans by the full distance since the press (x)');
+assert.strictEqual(readCamera().y, rightDragStartCamera.y + 20, 'right drag pans by the full distance since the press (y)');
+sandbox.dispatchWindow('mouseup', { button: 2, clientX: 450, clientY: 320 });
+assert(glideIsOff(), 'releasing a right-button drag ends panning without entering glide');
+assert(vm.runInContext('cameraStatesMatch()', sandbox), 'releasing a right-button drag commits an exact frame');
+
+const rightClick = (x = 400, y = 300) => {
+  inputSurface.dispatch('mousedown', { button: 2, clientX: x, clientY: y });
+  sandbox.dispatchWindow('mouseup', { button: 2, clientX: x, clientY: y });
+};
+rightClick(400, 300);
+assert.strictEqual(glideState().active, true, 'a quick right click enters glide mode');
+rightClick(400, 300);
+assert(glideIsOff(), 'a second quick right click leaves glide mode');
+
+// A middle-button release must not end a right-button press, and vice versa.
+inputSurface.dispatch('mousedown', { button: 2, clientX: 400, clientY: 300 });
+sandbox.dispatchWindow('mouseup', { button: 1, clientX: 400, clientY: 300 });
+advanceTime(600);
+sandbox.dispatchWindow('mouseup', { button: 2, clientX: 400, clientY: 300 });
+assert(glideIsOff(), 'a held right button is not ended by a middle release, and a slow hold does not toggle glide');
+
 // Camera commit rules shared with the scroll-blit pan path.
 // A whole-pixel pan reuses the existing bitmap: one self-copy plus clipped repaints of the exposed strips only.
 const panClearsBefore = clearRectCalls;
@@ -1293,5 +1327,29 @@ const replayAdaptiveBefore=JSON.stringify(replayAdaptiveStats.snapshot());
 assert.strictEqual(replayAdaptiveStats.recordTerminal(replayPending.adaptiveSummary).duplicate,true,'learning replay must deduplicate the same pending event');
 assert.strictEqual(JSON.stringify(replayAdaptiveStats.snapshot()),replayAdaptiveBefore,'learning replay must not train the same outcome twice');
 
-console.log('Main runtime smoke passed: counts preserved, v3 chunk storage, camera preview/commit, Phase 9 prompt integration, idle rendering, safe clear.');
+// --- Display: zoom readout and F12 interface toggle (last, because wheel zoom changes the camera) ---
+assert.strictEqual(vm.runInContext('DISPLAY_CONFIG.showZoomIndicator', sandbox), true, 'zoom readout is shown by default');
+assert.strictEqual(vm.runInContext('DISPLAY_CONFIG.startUiHidden', sandbox), false, 'interface starts visible by default');
+assert.strictEqual(zoomIndicatorEl.hidden, false, 'zoom readout element is not hidden by default');
+const zoomReadoutBefore = zoomIndicatorEl.textContent;
+inputSurface.dispatch('wheel', { deltaY: -1, clientX: 400, clientY: 300 });
+assert.notStrictEqual(zoomIndicatorEl.textContent, zoomReadoutBefore, 'zoom readout updates after wheel zoom');
+assert.strictEqual(zoomIndicatorEl.textContent, `${Math.round(vm.runInContext('scale', sandbox) * 100)}%`, 'zoom readout tracks the scale after wheel zoom');
+// Read back through the app's storage handle: earlier injected storage faults leave it in session-only mode.
+assert.strictEqual(vm.runInContext('ViewZoom.load(appStorage)', sandbox), vm.runInContext('scale', sandbox), 'a wheel zoom saves the current scale for the next page load');
+
+const pressF12 = () => sandbox.dispatchWindow('keydown', { key: 'F12', code: 'F12' });
+traceReferenceLayer.hidden = false; // tracing ghost visible
+pressF12();
+assert(body.classList.contains('ui-hidden'), 'F12 hides the interface');
+assert.strictEqual(traceReferenceLayer.hidden, false, 'F12 must not hide a visible tracing ghost');
+pressF12();
+assert(!body.classList.contains('ui-hidden'), 'F12 again shows the interface');
+assert.strictEqual(traceReferenceLayer.hidden, false, 'F12 leaves the tracing ghost alone when showing the interface');
+traceReferenceLayer.hidden = true;
+// An auto-repeated F12 keydown must not flicker the interface.
+sandbox.dispatchWindow('keydown', { key: 'F12', code: 'F12', repeat: true });
+assert(!body.classList.contains('ui-hidden'), 'an auto-repeated F12 keydown does not toggle the interface');
+
+console.log('Main runtime smoke passed: counts preserved, v3 chunk storage, camera preview/commit, Phase 9 prompt integration, idle rendering, safe clear, zoom readout and F12 toggle.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

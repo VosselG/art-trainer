@@ -30,10 +30,12 @@ if (traceWidthInput && typeof PracticePreferences !== 'undefined') {
 // the vector frame currently painted into the canvas backing store.
 let cameraX = 0;
 let cameraY = 0;
-let scale = 1;
+// The zoom level is restored from the last session. applyResize() copies it into
+// committedScale before the first paint.
+let scale = typeof ViewZoom !== 'undefined' ? ViewZoom.load(appStorage) : 1;
 let committedCameraX = 0;
 let committedCameraY = 0;
-let committedScale = 1;
+let committedScale = scale;
 let devicePixelRatioValue = window.devicePixelRatio || 1;
 let isPanning = false;
 let isDrawing = false;
@@ -3544,7 +3546,7 @@ toolGroup.addEventListener('wheel', (e) => {
 inputSurface.addEventListener('contextmenu', e => e.preventDefault());
 
 // --- Glide navigation ---
-// A middle click toggles a joystick-style camera mode. The pointer is locked, the
+// A middle or right click toggles a joystick-style camera mode. The pointer is locked, the
 // mouse moves a virtual stick, and the stick position sets a smoothed view
 // velocity. See docs/implementation-plans/ART_TRAINER_GLIDE_NAVIGATION_PLAN.md.
 
@@ -3760,16 +3762,17 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'hidden') exitGlide();
 });
 
-// --- Middle-button press: click toggles glide, hold-and-drag pans directly ---
-const MIDDLE_CLICK_MAX_MS = 250;
-const MIDDLE_DRAG_THRESHOLD_PX = 5;
-let middlePress = null; // { x, y, time, dragging } while the middle button is down
+// --- Middle/right-button press: click toggles glide, hold-and-drag pans directly ---
+const PAN_CLICK_MAX_MS = 250;
+const PAN_DRAG_THRESHOLD_PX = 5;
+const PAN_BUTTONS = [1, 2]; // middle and right
+let panPress = null; // { button, x, y, time, dragging } while a pan button is down
 
 // Promotes a pending press to a drag once it has travelled far enough.
-function beginMiddleDragIfMoved(e) {
-  const press = middlePress;
+function beginPanDragIfMoved(e) {
+  const press = panPress;
   if (!press || press.dragging) return !!press;
-  if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < MIDDLE_DRAG_THRESHOLD_PX) return false;
+  if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < PAN_DRAG_THRESHOLD_PX) return false;
   press.dragging = true;
   if (promptRawCandidates.length || (isDrawing && !activePracticeStroke?.promptCameraInterrupted)) {
     interruptActivePromptAttempt(false);
@@ -3786,17 +3789,17 @@ function beginMiddleDragIfMoved(e) {
   return true;
 }
 
-function endMiddleDrag() {
-  if (!middlePress || !middlePress.dragging) return;
-  middlePress.dragging = false;
+function endPanDrag() {
+  if (!panPress || !panPress.dragging) return;
+  panPress.dragging = false;
   isPanning = false;
   document.body.classList.remove('is-panning');
   if (cameraPreviewActive || !cameraStatesMatch()) commitCameraExactNow();
 }
 
 window.addEventListener('blur', () => {
-  endMiddleDrag();
-  middlePress = null;
+  endPanDrag();
+  panPress = null;
 });
 
 inputSurface.addEventListener('wheel', (e) => {
@@ -3817,6 +3820,8 @@ inputSurface.addEventListener('wheel', (e) => {
   cameraX = zoomed.cameraX;
   cameraY = zoomed.cameraY;
   scale = zoomed.scale;
+  updateZoomReadout();
+  saveViewZoom();
   if (activeRecognitionMeta) {
     activeRecognitionMeta.scaleMin = Math.min(activeRecognitionMeta.scaleMin, scale);
     activeRecognitionMeta.scaleMax = Math.max(activeRecognitionMeta.scaleMax, scale);
@@ -3835,12 +3840,12 @@ inputSurface.addEventListener('wheel', (e) => {
 
 inputSurface.addEventListener('mousedown', (e) => {
   if(dataOperationInProgress){e.preventDefault();return;}
-  if (e.button === 1) {
-    // A quick middle click toggles glide mode; holding and moving drags the
+  if (PAN_BUTTONS.includes(e.button)) {
+    // A quick middle or right click toggles glide mode; holding and moving drags the
     // canvas directly. Which one it is gets decided as the press unfolds.
     e.preventDefault();
     if (glide.active) exitGlide();
-    else middlePress = { x: e.clientX, y: e.clientY, time: performance.now(), dragging: false };
+    else panPress = { button: e.button, x: e.clientX, y: e.clientY, time: performance.now(), dragging: false };
   } else if (e.button === 0 && !isDrawing && !glide.active) {
     beginStroke(e.clientX, e.clientY);
   }
@@ -3852,7 +3857,7 @@ inputSurface.addEventListener('mousedown', (e) => {
 window.addEventListener('mousemove', (e) => {
   if (glide.active) {
     glideHandleMove(e);
-  } else if (middlePress && (middlePress.dragging || beginMiddleDragIfMoved(e))) {
+  } else if (panPress && (panPress.dragging || beginPanDragIfMoved(e))) {
     if (isDrawing) syncPracticeInputPosition(e.clientX, e.clientY);
     cameraX += e.clientX - lastMouseX;
     cameraY += e.clientY - lastMouseY;
@@ -3876,12 +3881,12 @@ window.addEventListener('mousemove', (e) => {
 });
 
 window.addEventListener('mouseup', (e) => {
-  if (e.button === 1 && middlePress) {
-    const press = middlePress;
+  if (panPress && e.button === panPress.button) {
+    const press = panPress;
     const wasDragging = press.dragging;
-    endMiddleDrag();
-    middlePress = null;
-    const quick = performance.now() - press.time <= MIDDLE_CLICK_MAX_MS;
+    endPanDrag();
+    panPress = null;
+    const quick = performance.now() - press.time <= PAN_CLICK_MAX_MS;
     if (!wasDragging && quick && !isDrawing && !glide.active) enterGlide(press.x, press.y);
   } else if (e.button === 0 && isDrawing) {
     finishStroke(e.clientX, e.clientY);
@@ -3894,8 +3899,44 @@ function isInteractiveKeyboardTarget(target) {
   return tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || target.isContentEditable === true;
 }
 
+// --- Display: zoom readout and F12 interface toggle ---
+// Defaults live in config.js (window.ArtTrainerConfig). Missing or invalid values fall back here.
+const DISPLAY_CONFIG = (() => {
+  const user = window.ArtTrainerConfig || {};
+  const flag = (value, fallback) => (typeof value === 'boolean' ? value : fallback);
+  return {
+    showZoomIndicator: flag(user.showZoomIndicator, true),
+    startUiHidden: flag(user.startUiHidden, false)
+  };
+})();
+const zoomIndicator = document.getElementById('zoom-indicator');
+if (zoomIndicator) zoomIndicator.hidden = !DISPLAY_CONFIG.showZoomIndicator;
+
+function updateZoomReadout() {
+  if (!zoomIndicator) return;
+  zoomIndicator.textContent = `${Math.round(scale * 100)}%`;
+}
+
+function saveViewZoom() {
+  if (typeof ViewZoom !== 'undefined') ViewZoom.save(appStorage, scale);
+}
+
+// Hides the chrome only. The tracing ghost (#trace-reference-layer) is never touched here.
+function setUiHidden(hidden) {
+  if (hidden) document.body.classList.add('ui-hidden');
+  else document.body.classList.remove('ui-hidden');
+}
+
+setUiHidden(DISPLAY_CONFIG.startUiHidden);
+updateZoomReadout();
+
 let isSpacePressed = false;
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'F12' || e.code === 'F12') {
+    e.preventDefault();
+    if (!e.repeat) setUiHidden(!document.body.classList.contains('ui-hidden'));
+    return;
+  }
   if ((e.key === 'Escape' || e.code === 'Escape') && glide.active) {
     exitGlide();
     return;

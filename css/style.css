@@ -257,6 +257,35 @@ body {
   width: 40px;
 }
 
+/* Zoom readout: bottom-left, same panel treatment as the toolbar and HUD. */
+.zoom-indicator {
+  position: absolute;
+  bottom: 24px;
+  left: 24px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-color);
+  opacity: 0.8;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  pointer-events: none;
+  z-index: 100;
+}
+.zoom-indicator[hidden] { display: none; }
+
+/* F12: hide the interface. The tracing ghost (#trace-reference-layer) is not listed, so it stays. */
+body.ui-hidden .ui-element,
+body.ui-hidden #prompt-station,
+body.ui-hidden #stats-cluster {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
 /* Custom Cursor */
 .custom-cursor {
   position: fixed;

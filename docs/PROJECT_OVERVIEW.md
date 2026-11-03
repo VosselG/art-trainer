@@ -67,7 +67,7 @@ Normal drawing paints only the newest accepted segment. Exact redraws query a ru
 
 ### Navigation (glide)
 
-A quick middle click toggles **glide mode**; holding the middle button and moving drags the
+A quick middle or right click toggles **glide mode**; holding either button and moving drags the
 canvas directly (classic pan). Glide: the pointer is locked
 (`requestPointerLock`, falling back to an anchored stick if refused) and the mouse moves a
 virtual stick: direction and distance from centre set a lerped view velocity, with a dead
@@ -125,6 +125,12 @@ A small HUD utility strip adds:
 - **⚙** — Settings/data resets
 
 The drawer is event-driven. Hidden views do not render continuously, and the page itself remains non-scrolling while the drawer is open.
+
+### Display options
+
+- A zoom percentage readout sits in the bottom-left corner. It updates only on wheel zoom, the one place `scale` changes.
+- **F12** hides the interface (toolbar, buttons, HUD, prompt card, drawer, zoom readout). The tracing ghost is never hidden by F12. Pressing F12 again shows the interface.
+- `config.js` at the repository root sets the defaults: `showZoomIndicator` (shows or hides the readout) and `startUiHidden` (starts with the interface hidden). Edit it and reload.
 
 ## 4. Telemetry Modules
 
