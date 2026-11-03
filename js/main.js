@@ -28,14 +28,30 @@ if (traceWidthInput && typeof PracticePreferences !== 'undefined') {
 
 // Live camera state follows input immediately. Committed camera state describes
 // the vector frame currently painted into the canvas backing store.
-let cameraX = 0;
-let cameraY = 0;
-// The zoom level is restored from the last session. applyResize() copies it into
-// committedScale before the first paint.
-let scale = typeof ViewZoom !== 'undefined' ? ViewZoom.load(appStorage) : 1;
-let committedCameraX = 0;
-let committedCameraY = 0;
+// The view (zoom and camera position) is restored from the last session.
+// applyResize() copies it into the committed frame before the first paint.
+const savedView = typeof ViewZoom !== 'undefined' ? ViewZoom.loadView(appStorage) : { scale: 1, cameraX: 0, cameraY: 0 };
+let cameraX = savedView.cameraX;
+let cameraY = savedView.cameraY;
+let scale = savedView.scale;
+let committedCameraX = cameraX;
+let committedCameraY = cameraY;
 let committedScale = scale;
+
+// Pan and glide move the camera many times a second, so settled commits schedule a
+// single write. Page hide and wheel zoom write immediately.
+let viewSaveTimer = null;
+function saveViewNow() {
+  if (viewSaveTimer !== null) {
+    clearTimeout(viewSaveTimer);
+    viewSaveTimer = null;
+  }
+  if (typeof ViewZoom !== 'undefined') ViewZoom.saveView(appStorage, { scale, cameraX, cameraY });
+}
+function saveViewSoon() {
+  if (viewSaveTimer !== null) clearTimeout(viewSaveTimer);
+  viewSaveTimer = setTimeout(saveViewNow, 300);
+}
 let devicePixelRatioValue = window.devicePixelRatio || 1;
 let isPanning = false;
 let isDrawing = false;
@@ -3203,6 +3219,7 @@ function commitCameraExactNow(force = false) {
   committedCameraX = cameraX;
   committedCameraY = cameraY;
   committedScale = scale;
+  saveViewSoon();
 
   if (force || changed || !canvasViewIsValid) {
     // A plain pan of a valid exact bitmap can reuse it; forced commits and
@@ -3821,7 +3838,7 @@ inputSurface.addEventListener('wheel', (e) => {
   cameraY = zoomed.cameraY;
   scale = zoomed.scale;
   updateZoomReadout();
-  saveViewZoom();
+  saveViewNow();
   if (activeRecognitionMeta) {
     activeRecognitionMeta.scaleMin = Math.min(activeRecognitionMeta.scaleMin, scale);
     activeRecognitionMeta.scaleMax = Math.max(activeRecognitionMeta.scaleMax, scale);
@@ -3917,9 +3934,7 @@ function updateZoomReadout() {
   zoomIndicator.textContent = `${Math.round(scale * 100)}%`;
 }
 
-function saveViewZoom() {
-  if (typeof ViewZoom !== 'undefined') ViewZoom.save(appStorage, scale);
-}
+window.addEventListener('pagehide', saveViewNow);
 
 // Hides the chrome only. The tracing ghost (#trace-reference-layer) is never touched here.
 function setUiHidden(hidden) {

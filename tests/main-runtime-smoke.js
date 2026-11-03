@@ -1336,7 +1336,12 @@ inputSurface.dispatch('wheel', { deltaY: -1, clientX: 400, clientY: 300 });
 assert.notStrictEqual(zoomIndicatorEl.textContent, zoomReadoutBefore, 'zoom readout updates after wheel zoom');
 assert.strictEqual(zoomIndicatorEl.textContent, `${Math.round(vm.runInContext('scale', sandbox) * 100)}%`, 'zoom readout tracks the scale after wheel zoom');
 // Read back through the app's storage handle: earlier injected storage faults leave it in session-only mode.
-assert.strictEqual(vm.runInContext('ViewZoom.load(appStorage)', sandbox), vm.runInContext('scale', sandbox), 'a wheel zoom saves the current scale for the next page load');
+assert.strictEqual(vm.runInContext('ViewZoom.loadView(appStorage).scale', sandbox), vm.runInContext('scale', sandbox), 'a wheel zoom saves the current scale for the next page load');
+// A settled pan is saved once the commit timer fires, with the camera position.
+vm.runInContext('cameraX = 37; cameraY = -21; commitCameraExactNow();', sandbox);
+advanceTime(400); flushRaf();
+// Compared as JSON: objects built inside the VM context have a different prototype than this realm's.
+assert.strictEqual(vm.runInContext('JSON.stringify(ViewZoom.loadView(appStorage))', sandbox), JSON.stringify({ scale: vm.runInContext('scale', sandbox), cameraX: 37, cameraY: -21 }), 'a settled camera move saves the position for the next page load');
 
 const pressF12 = () => sandbox.dispatchWindow('keydown', { key: 'F12', code: 'F12' });
 traceReferenceLayer.hidden = false; // tracing ghost visible
