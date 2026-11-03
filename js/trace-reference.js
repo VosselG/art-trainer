@@ -11,15 +11,16 @@
   'use strict';
   const STAGE={width:220,height:180,center:{x:110,y:90}};
   const MAX_TRACE_WIDTH_CSS_PX=PracticePreferences?.MAX_TRACE_WIDTH_CSS_PX||2400;
-  const CONTENT_PADDING=.9,MAX_CONTENT_SCALE=6,MIN_CONTENT_SCALE=.1;
+  const CONTENT_PADDING=.9,MIN_CONTENT_SCALE=.1;
 
+  // Never enlarges: a short target keeps its real size relative to longer ones, and only overflow shrinks it.
   function contentScale(target){
     const contours=PromptGeometry?.targetContours(target),points=(contours||[]).flatMap(contour=>contour.points||[]);
     if(!points.length)return 1;
     const minX=Math.min(...points.map(point=>point.x)),maxX=Math.max(...points.map(point=>point.x));
     const minY=Math.min(...points.map(point=>point.y)),maxY=Math.max(...points.map(point=>point.y));
     const width=Math.max(1,maxX-minX),height=Math.max(1,maxY-minY);
-    return Math.max(MIN_CONTENT_SCALE,Math.min(MAX_CONTENT_SCALE,CONTENT_PADDING*STAGE.width/width,CONTENT_PADDING*STAGE.height/height));
+    return Math.max(MIN_CONTENT_SCALE,Math.min(1,CONTENT_PADDING*STAGE.width/width,CONTENT_PADDING*STAGE.height/height));
   }
 
   function targetViewBox(target){

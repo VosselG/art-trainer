@@ -324,9 +324,9 @@ for (const degrees of [0,45,90]) {
   assert(renderedLine.points.length === 2,'the marker must not be merged into the line path');
   assert(generated.instruction.toLowerCase().includes('dot') && generated.reference.svg.includes('<circle'),'generated line card must show and explain its start dot');
   const baseScale=320/220,contentFit=TraceReference.contentScale(generated),targetFit=TraceReference.fit(320,1280,720,generated);
-  assert(contentFit>1,'a line shorter than the stage should be enlarged to fit the trace view');
+  assert.strictEqual(contentFit,1,'a line shorter than the stage must not be enlarged to fill the trace view');
   assert(Math.abs(targetFit.displayScale-baseScale*contentFit)<1e-9,'the trace evaluator transform must use the same content fit as its SVG viewBox');
-  assert(Number(TraceReference.targetViewBox(generated).split(' ')[2])<220,'the line preview viewBox should crop to its fitted content');
+  assert.strictEqual(TraceReference.targetViewBox(generated),'0 0 220 180','a line that fits keeps the full stage so its real length shows');
   const makeNode = tag => ({ tag, attrs:{}, children:[], style:{}, setAttribute(name,value){this.attrs[name]=String(value);}, appendChild(node){this.children.push(node);return node;}, replaceChildren(...nodes){this.children=nodes;} });
   const layer = makeNode('layer');
   layer.ownerDocument = { createElementNS(_ns,tag){return makeNode(tag);} };
@@ -336,7 +336,7 @@ for (const degrees of [0,45,90]) {
   assert.strictEqual(layer.children[0].attrs.viewBox,TraceReference.targetViewBox(generated),'rendered trace should use the same content-fit viewBox as the preview');
 
   const small=Generator.realizeStructure({mode:'2d',family:'primitive',category:'shape',targetType:'Triangle',features:{sizeCssPx:56/.669,subtype:'equilateral',rotationDeg:0}},{seed:901,mode:'2d',profile:'full'});
-  assert(TraceReference.contentScale(small)>1.5,'small single shapes should expand to use the reference stage');
+  assert.strictEqual(TraceReference.contentScale(small),1,'small single shapes keep their real size and are never enlarged');
 }
 
 for (const [group,count] of Object.entries(report)) console.log(`${group}: ${count}`);

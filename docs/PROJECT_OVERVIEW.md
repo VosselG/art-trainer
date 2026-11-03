@@ -1,6 +1,6 @@
 # Art Trainer — Project Overview
 
-Updated 2026-09-08 after Phase 8 (settings/resets, historical statistics, and shape relationships).
+Updated 2026-11-03 after the prompt card overhaul (completion counters, fixed-scale trace references, simpler card, view persistence).
 
 ## 1. Project Summary
 
@@ -131,6 +131,22 @@ The drawer is event-driven. Hidden views do not render continuously, and the pag
 - A zoom percentage readout sits in the bottom-left corner. It updates only on wheel zoom, the one place `scale` changes.
 - **F12** hides the interface (toolbar, buttons, HUD, prompt card, drawer, zoom readout). The tracing ghost is never hidden by F12. Pressing F12 again shows the interface.
 - `config.js` at the repository root sets the defaults: `showZoomIndicator` (shows or hides the readout) and `startUiHidden` (starts with the interface hidden). Edit it and reload.
+- The zoom and camera position are saved under `art-trainer-view` and restored on reload. A zoom saved by the earlier version (`art-trainer-view-zoom`) is migrated once, and corrupt values fall back to 100% at the origin.
+
+### Prompt card
+
+- **Idle:** one row of category chips (Line, Shape, Angle, Mixed), each showing its completed count. Dimension (2D/Mixed/3D) and Breadth (Simple/Varied/Full) sit in a collapsed **Options** section; Dimension is still hidden for Line and Angle. **Start practice** follows, then a collapsed **Completed** breakdown: Line, Angle, Triangle, Rectangle, Circle, Relationship, Composition, 3D form, and Total.
+- **Counts** come from `PromptStats.completedTally(snapshot)` in `js/prompt-stats.js`. It reads the existing `byFamily` and `byTargetType` completed counts, so it needs no new storage key and backfills existing history. Only `completed` outcomes count; skipped, stopped and try-again outcomes do not. Duplicate terminal events are counted once. Shape counts triangles, squares (reported as Rectangle) and circles. Counters update in memory as soon as an outcome is applied, so they stay correct when storage is session-only.
+- **Completion:** the flash reads `Recognized - <Category> <n>`, using the category the prompt was started from.
+- **Active:** the instruction title, the reference preview, one approximation line, Try again / Skip / Stop, and a single trace toggle with collapsed controls. The eyebrow and the coaching line are gone from the card.
+- **Warnings:** the session-only message is no longer shown on the card. The "held for recovery" notice appears in Settings under Backups & restore, next to the storage status.
+
+### Trace reference scale
+
+- `TraceReference.contentScale(target)` never enlarges a target. It is `min(1, fit-to-stage)`, so a short line keeps its real size relative to longer ones and only content that would overflow the stage (about 196 units) is shrunk, with 0.9 padding.
+- The preview `viewBox` is the full 220×180 stage whenever nothing needs shrinking, so relative sizes are honest.
+- Because the trace display scale feeds scoring, a short traced target is now judged at its real on-screen size rather than an enlarged one. `tests/trace-reference-scale.js` checks that exact traces of a short line, a long line and a corner are accepted at their displayed size.
+- Prompt ranges are wider than before (lines about 22–156 units, primitive sizes 24–150, corner overall scale 90–196, aspect and leg-ratio extremes widened). Simple stays narrower than Full on every axis (`tests/prompt-generator-ranges.js`).
 
 ## 4. Telemetry Modules
 
@@ -275,6 +291,14 @@ art-trainer-shape-relationship-canvas
 ```
 
 Stores remain isolated so corruption/reset of one telemetry family does not automatically erase unrelated data.
+
+### View
+
+```text
+art-trainer-view
+```
+
+Zoom scale and camera position (`js/view-zoom.js`). This is a viewing preference, not telemetry, so no telemetry reset changes it.
 
 ## 6. Reset Semantics
 

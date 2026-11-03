@@ -239,8 +239,7 @@ function settleTerminalEvent(event, endPrompt = false) {
   let accounted=durablyAcknowledged;
   if(!accounted&&appliedOk){accounted=promptSession.markTerminalAccountedVolatile(event.terminalEventId,endPrompt);if(accounted)volatileTerminalIds.add(event.terminalEventId);}
   const saved=!!durablyAcknowledged;
-  if(saved)terminalAccountingMessage='';
-  else if(accounted)terminalAccountingMessage='Session-only: this outcome and current practice are in memory. Export a backup before closing; retry storage in Settings to save them locally.';
+  if(saved||accounted)terminalAccountingMessage='';
   else terminalAccountingMessage='This prompt outcome is held for recovery because its practice data could not be applied safely. Export recovery data before reloading.';
   return { ok:appliedOk&&!!accounted, durable:saved, volatile:!!(accounted&&!saved), applied, error:applied.find(result => result && result.ok === false)?.error || null };
 }
@@ -871,31 +870,9 @@ function promptInstructionText(target) {
   return target?.instruction || 'Draw the reference.';
 }
 
-function promptAttemptFeedback(target, result) {
-  if (!result) return null;
-  const codes = result.reasonCodes || [];
-  if (target?.family === 'corner' && codes.includes('corner-leg-support')) return 'Draw both legs together in one continuous stroke.';
-  if (!result.evidenceAvailable) return null;
-  if (target?.family === 'direction' && codes.includes('line-direction')) {
-    const reverse = Number(result.metrics?.angleError) >= 150 && result.gates?.length && result.gates?.straightness && result.gates?.pathEfficiency;
-    return reverse ? 'Start at the dot and draw outward.' : 'Follow the line from the dot in the shown direction.';
-  }
-  if (codes.includes('line-length')) return 'Match the guide’s length.';
-  if (codes.includes('line-straightness') || codes.includes('line-path-efficiency')) return 'Keep the line straight.';
-  if (codes.includes('line-traced-placement') || codes.includes('corner-traced-placement')) return 'Keep the stroke aligned with the guide.';
-  if (codes.includes('corner-angle')) return 'Match the guide’s corner angle.';
-  if (codes.includes('corner-orientation')) return 'Match the guide’s orientation.';
-  if (codes.includes('corner-leg-ratio')) return 'Match the two leg lengths.';
-  if (codes.includes('corner-size')) return 'Match the guide’s overall size.';
-  if (codes.includes('corner-straightness')) return 'Keep both corner legs straight.';
-  return null;
-}
 
 function renderPromptApproximation() {
   const el = document.getElementById('prompt-approximation');
-  const why = document.getElementById('prompt-why');
-  const active = promptSession.snapshot().active;
-  if (why && active) why.textContent = promptAttemptFeedback(active.target, promptApproximationResult) || active.target.selection?.reason || 'Adding variety to your practice.';
   if (!el) return;
   const value = promptApproximationResult && promptApproximationResult.evidenceAvailable ? promptApproximationResult.percent : null;
   el.textContent = `Approximation: ${Number.isInteger(value) ? `${value}%` : '—'}`;
@@ -959,6 +936,9 @@ function drainPendingTracePreferenceChange(){
   return changeTracePreferences(patch);
 }
 
+const PROMPT_CATEGORY_LABELS = { line:'Line', shape:'Shape', angle:'Angle', mixed:'Mixed' };
+function promptCategoryCounts(tally){return{line:tally.line,shape:tally.shape.triangle+tally.shape.rectangle+tally.shape.circle,angle:tally.angle,mixed:tally.total};}
+function promptTallyRows(tally){return[['Line',tally.line],['Angle',tally.angle],['Triangle',tally.shape.triangle],['Rectangle',tally.shape.rectangle],['Circle',tally.shape.circle],['Relationship',tally.relationship],['Composition',tally.composition],['3D form',tally.form],['Total',tally.total]];}
 function renderPromptCard() {
   const card = document.getElementById('prompt-card');
   if (!card) return;
@@ -970,15 +950,12 @@ function renderPromptCard() {
   const title = document.getElementById('prompt-title');
   const reference = document.getElementById('prompt-reference');
   const instruction = document.getElementById('prompt-instruction');
-  const why = document.getElementById('prompt-why');
-  const terminalNotice=document.getElementById('prompt-terminal-notice');
   const categorySelector = document.getElementById('prompt-category-selector');
   const dimensionSelector = document.getElementById('prompt-mode-selector');
   const acknowledging = snap.state === 'completing' && !!promptCompletionAck;
   if (idle) idle.hidden = snap.state !== 'idle';
   if (active) active.hidden = snap.state !== 'active';
   if (complete) complete.hidden = !acknowledging;
-  if(terminalNotice){terminalNotice.hidden=!terminalAccountingMessage;terminalNotice.textContent=terminalAccountingMessage;}
   if (close) close.hidden = snap.state !== 'idle';
   const displayTarget = snap.active?.target || promptCompletionAck?.target || null;
   if (title) title.textContent = promptTitleText(displayTarget);
@@ -989,11 +966,9 @@ function renderPromptCard() {
       if(svg&&typeof TraceReference?.targetViewBox==='function')svg.setAttribute('viewBox',TraceReference.targetViewBox(snap.active.target));
     }
     if (instruction) instruction.textContent = promptInstructionText(snap.active.target);
-    if (why) why.textContent = snap.active.target.selection?.reason || 'Adding variety to your practice.';
   } else {
     if (reference) reference.textContent = '';
     if (instruction) instruction.textContent = '';
-    if (why) why.textContent = '';
   }
   if(categorySelector)for(const category of PromptSession.CATEGORIES||['line','shape','angle','mixed']){const button=document.getElementById(`prompt-category-${category}`);if(button)button.setAttribute('aria-pressed',snap.category===category?'true':'false');}
   if(dimensionSelector)dimensionSelector.hidden=snap.category==='line'||snap.category==='angle';
@@ -1005,6 +980,12 @@ function renderPromptCard() {
     const b = document.getElementById(`prompt-profile-${profile}`);
     if (b) b.setAttribute('aria-pressed', snap.profile === profile ? 'true' : 'false');
   }
+  const tally=PromptStats.completedTally(promptStats.snapshot()),counts=promptCategoryCounts(tally);
+  for(const category of Object.keys(counts)){const count=document.getElementById('prompt-count-'+category);if(count)count.textContent=String(counts[category]);}
+  const tallyList=document.getElementById('prompt-tally');
+  if(tallyList){tallyList.textContent='';for(const [label,value] of promptTallyRows(tally)){const row=document.createElement('div');row.className='prompt-tally-row';const name=document.createElement('span');name.textContent=label;const number=document.createElement('strong');number.textContent=String(value);row.appendChild(name);row.appendChild(number);tallyList.appendChild(row);}}
+  const completeText=document.getElementById('prompt-complete-text');
+  if(completeText&&acknowledging){const requested=promptCompletionAck?.target?.configuredCategory;const category=Object.prototype.hasOwnProperty.call(counts,requested)?requested:'mixed';completeText.textContent='Recognized - '+PROMPT_CATEGORY_LABELS[category]+' '+counts[category];}
   const prefs=practicePreferences?.snapshot();
   const traceButton=document.getElementById('prompt-trace-toggle');
   if(traceButton){traceButton.setAttribute('aria-pressed',prefs?.trace.enabled?'true':'false');traceButton.disabled=!!isDrawing;}
@@ -2623,6 +2604,7 @@ function renderSettingsView(container) {
   option.appendChild(checkbox);option.appendChild(createStatsElement('span','','Include drawing and resumable active prompt'));section.appendChild(option);
   section.appendChild(createStatsElement('div','settings-reset-description','Telemetry, lifetime learning aggregates, and preferences are included. Recent learning summaries are bounded. No raw attempt drawings are stored in the learning model. Drawing and prompt inclusion is off by default.'));
   appendStatsTotal(section,'Storage status',storageLabel);
+  if(terminalAccountingMessage)section.appendChild(createStatsElement('div','settings-message',terminalAccountingMessage));
   const lastExport=practicePreferences?.snapshot().lastExportRequestedAtMs;appendStatsTotal(section,'Last export request',lastExport?`${new Date(lastExport).toLocaleString()} · request only`:'Not requested');
   const actions=createStatsElement('div','settings-backup-actions');const exportButton=createStatsElement('button','settings-button','Export backup');exportButton.type='button';exportButton.disabled=!!statsDrawerState.importPreview;exportButton.addEventListener('click',exportArtTrainerBackup);const importButton=createStatsElement('button','settings-button','Import backup');importButton.type='button';importButton.disabled=!!statsDrawerState.importPreview;importButton.addEventListener('click',chooseAndRestoreBackup);const recoveryButton=createStatsElement('button','settings-button','Export recovery data');recoveryButton.type='button';recoveryButton.disabled=!!statsDrawerState.importPreview;recoveryButton.addEventListener('click',exportRecoveryData);actions.appendChild(exportButton);actions.appendChild(importButton);if(!status.readAvailable||!status.writeAvailable||status.sessionOnlyMode||status.retryFence||status.dirtyKeyCount>0){const retry=createStatsElement('button','settings-button','Retry storage');retry.type='button';retry.disabled=!!statsDrawerState.importPreview;retry.addEventListener('click',retryStoragePersistence);actions.appendChild(retry);}actions.appendChild(recoveryButton);section.appendChild(actions);
   section.appendChild(createStatsElement('div','settings-reset-description','Repository copy: export a backup, review it, then manually save it under docs/telemetry/backups/. Keep another copy outside this repository. The browser does not save to Git automatically.'));

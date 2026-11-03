@@ -117,7 +117,9 @@ const promptReferenceSvg = eventTarget({ viewBox: '0 0 220 180' });
 promptReference.querySelector = selector => selector === 'svg.prompt-reference-svg' ? promptReferenceSvg : null;
 const promptInstruction = eventTarget({ textContent: '' });
 const promptApproximation = eventTarget({ textContent: '' });
-const promptWhy = eventTarget({ textContent: '' });
+const promptCountElements = { line: eventTarget({ textContent: '' }), shape: eventTarget({ textContent: '' }), angle: eventTarget({ textContent: '' }), mixed: eventTarget({ textContent: '' }) };
+const promptTally = eventTarget({ textContent: '' });
+const promptCompleteText = eventTarget({ textContent: '' });
 const traceReferenceLayer = eventTarget({ hidden: true, ownerDocument: null, replaceChildren(...children) { this.children = children; for (const child of children) child.parentElement = this; } });
 const traceActualWidth = eventTarget({ textContent: '' });
 const zoomIndicatorEl = eventTarget({ textContent: '100%', hidden: false });
@@ -168,7 +170,12 @@ const elements = {
   'prompt-reference': promptReference,
   'prompt-instruction': promptInstruction,
   'prompt-approximation': promptApproximation,
-  'prompt-why': promptWhy,
+  'prompt-count-line': promptCountElements.line,
+  'prompt-count-shape': promptCountElements.shape,
+  'prompt-count-angle': promptCountElements.angle,
+  'prompt-count-mixed': promptCountElements.mixed,
+  'prompt-tally': promptTally,
+  'prompt-complete-text': promptCompleteText,
   'trace-reference-layer': traceReferenceLayer,
   'trace-actual-width': traceActualWidth,
   'zoom-indicator': zoomIndicatorEl,
@@ -432,8 +439,8 @@ vm.runInContext(`(()=>{
 })()`,sandbox);
 assert.strictEqual(vm.runInContext('__zoomSmallShape.targetType',sandbox),'Triangle');
 assert.strictEqual(vm.runInContext('__zoomSmallShape.learningDescriptor.sizeBin',sandbox),0,'fitting a single target to its view must preserve its selected small learning size');
-assert(vm.runInContext('TraceReference.contentScale(__zoomSmallShape)>1.5',sandbox),'a small single target should be enlarged to use the reference stage');
-assert(vm.runInContext('Number(TraceReference.targetViewBox(__zoomSmallShape).split(" ")[2])<220',sandbox),'single-target preview should use a content-fitted viewBox');
+assert.strictEqual(vm.runInContext('TraceReference.contentScale(__zoomSmallShape)',sandbox),1,'a small single target keeps its real size and is never enlarged');
+assert.strictEqual(vm.runInContext('TraceReference.targetViewBox(__zoomSmallShape)',sandbox),'0 0 220 180','a small single target that fits keeps the full reference stage');
 assert(Math.abs(vm.runInContext('__zoomSmallShape.referenceScale/(2400/220)-TraceReference.contentScale(__zoomSmallShape)',sandbox))<1e-9,'trace scoring scale should include the same content-fit transform as the overlay');
 assert.strictEqual(vm.runInContext('PromptGeometry.descriptor(__zoomSmallShape,1).sizeBin',sandbox),0,'display fitting must not inflate the learned feature size');
 assert.strictEqual(vm.runInContext('__zoomLargeShape.learningDescriptor.sizeBin',sandbox),2,'large single-shape geometry must retain its selected large learning size at maximum trace zoom');
@@ -456,7 +463,7 @@ vm.runInContext(`(()=>{
   if(!capturePromptRawEvidence({id:'runtime-reversed-line'},{directionSubpaths:[flatLine],promptBoundarySubpathIndex:0}))throw new Error('line trace evidence was not captured');
   globalThis.__runtimeLineResult=updatePromptApproximation();
   if(!__runtimeLineResult.reasonCodes.includes('line-direction'))throw new Error('reversed line was not rejected by its direction gate');
-  if(document.getElementById('prompt-why').textContent!=='Start at the dot and draw outward.')throw new Error('reverse-line coaching did not identify the start-dot error');
+  if(document.getElementById('prompt-why')!==null)throw new Error('the prompt card no longer shows a coaching line');
   if(document.getElementById('prompt-approximation').textContent!==('Approximation: '+__runtimeLineResult.percent+'%'))throw new Error('live approximation does not show the evaluator percent');
   if(promptSession.snapshot().state!=='active')throw new Error('a reversed line must remain active');
   const guideLayer=document.getElementById('trace-reference-layer');
@@ -1305,6 +1312,7 @@ assert.strictEqual(ackResult.ok,true,'volatile ACK fallback should still advance
 assert.strictEqual(ackResult.durable,false,'a failed durable ACK must not reuse pre-ACK durability');
 assert.strictEqual(ackResult.volatile,true,'failed durable ACK should be explicitly marked volatile');
 assert.strictEqual(vm.runInContext('volatileTerminalIds.has('+JSON.stringify(ackFaultEventId)+')',sandbox),true,'ACK failure should retain the volatile once-accounted id');
+assert.strictEqual(vm.runInContext('terminalAccountingMessage',sandbox),'','a volatile-accounted outcome leaves no message on the prompt card');
 assert.strictEqual(JSON.parse(storage.get('art-trainer-prompt-session')).pendingTerminal.terminalEventId,ackFaultEventId,'native pending event must remain available for reload replay');
 assert.strictEqual(JSON.parse(storage.get('art-trainer-prompt-stats')).skipped,nativePromptSkippedBeforeAck+1,'aggregate writes before the ACK fault should have succeeded once');
 const replayAdapter=vm.runInContext("ArtTrainerStorage.create({localStorage},{tabId:'ack-fault-replay'})",sandbox);
@@ -1342,6 +1350,25 @@ vm.runInContext('cameraX = 37; cameraY = -21; commitCameraExactNow();', sandbox)
 advanceTime(400); flushRaf();
 // Compared as JSON: objects built inside the VM context have a different prototype than this realm's.
 assert.strictEqual(vm.runInContext('JSON.stringify(ViewZoom.loadView(appStorage))', sandbox), JSON.stringify({ scale: vm.runInContext('scale', sandbox), cameraX: 37, cameraY: -21 }), 'a settled camera move saves the position for the next page load');
+
+// The category chips show completed counts, and the Completed breakdown lists each category.
+promptTally.children = [];
+vm.runInContext('renderPromptCard()', sandbox);
+const expectedTally = JSON.parse(vm.runInContext('JSON.stringify(PromptStats.completedTally(promptStats.snapshot()))', sandbox));
+assert.strictEqual(promptCountElements.line.textContent, String(expectedTally.line), 'the Line chip shows its completed count');
+assert.strictEqual(promptCountElements.shape.textContent, String(expectedTally.shape.triangle + expectedTally.shape.rectangle + expectedTally.shape.circle), 'the Shape chip sums triangle, rectangle and circle completions');
+assert.strictEqual(promptCountElements.angle.textContent, String(expectedTally.angle), 'the Angle chip shows its completed count');
+assert.strictEqual(promptCountElements.mixed.textContent, String(expectedTally.total), 'the Mixed chip shows the total completed count');
+assert.strictEqual(promptTally.children.length, 9, 'the Completed breakdown lists nine rows');
+
+// The held-for-recovery notice lives in Settings; the prompt card has no notice element.
+assert.strictEqual(sandbox.document.getElementById('prompt-terminal-notice'), null,'the prompt card has no terminal notice element');
+const collectText = node => [node.textContent || '', ...(node.children || []).map(collectText)].join('\n');
+vm.runInContext("terminalAccountingMessage='This prompt outcome is held for recovery (test).';", sandbox);
+const settingsHost = sandbox.document.createElement('div');
+vm.runInContext('renderSettingsView(__settingsHost)', Object.assign(sandbox, { __settingsHost: settingsHost }));
+assert(collectText(settingsHost).includes('held for recovery (test)'), 'the held-for-recovery notice appears in the Settings storage section');
+vm.runInContext("terminalAccountingMessage='';", sandbox);
 
 const pressF12 = () => sandbox.dispatchWindow('keydown', { key: 'F12', code: 'F12' });
 traceReferenceLayer.hidden = false; // tracing ghost visible
