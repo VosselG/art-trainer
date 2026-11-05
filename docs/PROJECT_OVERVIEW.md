@@ -112,7 +112,7 @@ The Worker and main-thread fallback propagate equivalent result descriptors. Fas
 
 ### HUD and stats drawer
 
-The compact bottom-right HUD shows primitive/practice lifetime totals. Clicking a row opens the attached inspector drawer:
+The compact bottom-right HUD is grouped: a utility strip of icon buttons, a **Shapes** row of three tiles (triangle, square, circle), and a **Practice** block of labelled rows (strokes, distance, corners). Clicking a tile or row opens the attached inspector drawer:
 
 - Stroke → direction view
 - Corner → angle view
@@ -147,6 +147,10 @@ The drawer is event-driven. Hidden views do not render continuously, and the pag
 - The preview `viewBox` is the full 220×180 stage whenever nothing needs shrinking, so relative sizes are honest.
 - Because the trace display scale feeds scoring, a short traced target is now judged at its real on-screen size rather than an enlarged one. `tests/trace-reference-scale.js` checks that exact traces of a short line, a long line and a corner are accepted at their displayed size.
 - Prompt ranges are wider than before (lines about 22–156 units, primitive sizes 24–150, corner overall scale 90–196, aspect and leg-ratio extremes widened). Simple stays narrower than Full on every axis (`tests/prompt-generator-ranges.js`).
+
+### Prompt shapes
+
+Shape prompts include **arches** (`family: 'primitive'`, `targetType: 'Arch'`): one open curve with a span, a rise ratio (shallow arc, semicircle, or a doorway arch on straight legs) and a 360-degree apex rotation. Arches are traced and scored with the shared outline evaluator but with their own, more forgiving thresholds (`OUTLINE_ARCH`), measured to accept most honest hand-drawn arches while rejecting wrong size, rise, rotation and orientation. They are tallied with the other shapes, and learned through `shape|Arch|...` feature keys. They are not live-recognised, so the HUD shape counters stay recognition-based. See `docs/implementation-plans/ART_TRAINER_ARCH_AND_HUD_PLAN.md`.
 
 ## 4. Telemetry Modules
 

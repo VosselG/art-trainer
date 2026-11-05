@@ -724,10 +724,11 @@ function adaptivePromptCells(category, mode, profile, seed, displayScale, recent
   const candidates=[];
   const recentNovelty=recentDescriptors.map(x=>x?.noveltyDescriptor).filter(Boolean);
   const cell=(target,descriptor,factory=null)=>{const visual=target?.match||target?.items?.length?compactPromptNoveltyDescriptor(target):null;const novelty=visual&&recentNovelty.length?PromptDiversity.minRecentDistance(visual,recentNovelty):featureKeyNovelty(descriptor,recentDescriptors);candidates.push({target,descriptor,leafKey:descriptor.leafKey,factory,novelty});};
-  const effectiveMode=(category==='line'||category==='angle')?'2d':mode;
+  const effectiveMode=(category==='line'||category==='angle'||category==='arch')?'2d':mode;
+  const archOnly=category==='arch',archAllowed=archOnly||(category==='mixed'&&effectiveMode!=='3d');
   const lineAllowed=category==='line'||(category==='mixed'&&effectiveMode!=='3d');
   const angleAllowed=category==='angle'||(category==='mixed'&&effectiveMode!=='3d');
-  const shapeAllowed=category==='shape'||category==='mixed'||mode==='3d';
+  const shapeAllowed=category==='shape'||category==='mixed'||mode==='3d'||archOnly;
   if(lineAllowed){
     for(let o=0;o<24;o++)for(let l=0;l<3;l++){
       const descriptor={category:'line',family:'direction',orientationBin:o,lengthBin:l,featureKeys:[`line|orientation|${o}`,`line|length|${l}`],jointKey:`joint|line|orientation=${o}|length=${l}`,leafKey:`line|orientation|${o}|length|${l}`};
@@ -742,7 +743,7 @@ function adaptivePromptCells(category, mode, profile, seed, displayScale, recent
       cell({category:'angle',family:'corner'},descriptor,{kind:'angle',orientationBin:o,angleBin:a,ratioBin:r,sizeBin:z});
     }
   }
-  if(shapeAllowed&&mode!=='3d'){
+  if(shapeAllowed&&!archOnly&&mode!=='3d'){
     const sizeValues=[56,78,112];
     const typeData={
       Triangle:{proportions:[{key:'equilateral',subtype:'equilateral',period:120},{key:'narrow-tall',subtype:'narrow-tall',period:360},{key:'broad-flat',subtype:'broad-flat',period:360}]},
@@ -764,7 +765,16 @@ function adaptivePromptCells(category, mode, profile, seed, displayScale, recent
       }
     }
   }
-  if(shapeAllowed){
+  if(archAllowed){
+    // Arch cells: size (span) x rise bin x apex direction. The tallest rise is held back from Simple.
+    const archRise=[.18,.35,.5,.78],archSpan=[56,78,112];
+    for(let z=0;z<3;z++)for(let rb=0;rb<(profile==='simple'?3:4);rb++)for(let rot=0;rot<24;rot++){
+      const featureKeys=[`shape|Arch|size|${z}`,`shape|Arch|proportion|${rb}`,`shape|Arch|rotation|360|${rot}`];
+      const descriptor={category:'shape',family:'primitive',type:'Arch',sizeBin:z,proportionBin:rb,rotationPeriod:360,rotationBin:rot,featureKeys,jointKey:`joint|shape|Arch|size=${z}|rotation=360:${rot}|proportion=${rb}`,leafKey:featureKeys.slice().sort().join('|')};
+      cell({category:'shape',family:'primitive',targetType:'Arch'},descriptor,{kind:'primitive',type:'Arch',features:{sizeCssPx:archSpan[z],riseRatio:archRise[rb],rotationDeg:rot*15+7.5}});
+    }
+  }
+  if(shapeAllowed&&!archOnly){
     const rng=PromptGenerator.mulberry32((seed^0xA5A5A5A5)>>>0);
     const count=mode==='3d'?96:48;
     for(let i=0;i<count;i++){
@@ -801,12 +811,12 @@ function materializeAdaptiveCells(candidates,seed,profile){
 
 function generatePromptForCurrentMode() {
   const state=promptSession.state(),mode=state.mode,profile=state.profile,category=state.category||'mixed';
-  const effectiveMode=(category==='line'||category==='angle')?'2d':mode;
+  const effectiveMode=(category==='line'||category==='angle'||category==='arch')?'2d':mode;
   const fallback=()=>{const fallbackSeed=promptSeed(),structure=PromptGenerator.chooseStructure({seed:fallbackSeed,mode:effectiveMode,profile,category,telemetry:promptTelemetryContext()});return PromptGenerator.realizeStructure(structure,{seed:fallbackSeed,rootSeed:fallbackSeed,mode:structure.mode,profile});};
   if(!adaptivePracticeStats||typeof AdaptiveSelector==='undefined'||typeof PromptGeometry==='undefined')return fallback();
   const preferences=practicePreferences?.snapshot(),traceExpected=!!(preferences?.trace.enabled&&preferences.trace.opacity>0),fit=traceExpected?TraceReference.fit(preferences.trace.widthCssPx,window.innerWidth,window.innerHeight):{displayScale:1};
   const seed=promptSeed(),model=adaptivePracticeStats.snapshot(),cells=materializeAdaptiveCells(adaptivePromptCells(category,effectiveMode,profile,seed,fit.displayScale,model.recentDescriptors),seed,profile);
-  const selected=AdaptiveSelector.select({candidates:cells,model,assistance:traceExpected?'traced':'freehand',seed,category,recent:model.recentDescriptors});
+  const selected=AdaptiveSelector.select({candidates:cells,model,assistance:traceExpected?'traced':'freehand',seed,category:category==='arch'?'shape':category,recent:model.recentDescriptors});
   if(!selected)return fallback();
   const selectedCell=cells.find(c=>c.leafKey===selected.reasonDetails.leafKey);
   let target;
@@ -831,7 +841,7 @@ function generatePromptForCurrentMode() {
     target=PromptGenerator.realizeStructure({mode:'2d',family:'primitive',category:'shape',targetType:type,features:feature},{seed,rootSeed:seed,mode,profile});
   } else target=selected.target;
   if(!target)return null;
-  if((category==='line'&&target.family!=='direction')||(category==='angle'&&target.family!=='corner'))return fallback();
+  if((category==='line'&&target.family!=='direction')||(category==='angle'&&target.family!=='corner')||(category==='arch'&&target.targetType!=='Arch'))return fallback();
   const actualCategory=target.category||selected.target.category||'shape',selectedFactoryKind=selectedCell?.factory?.kind,descriptorScale=['materialized','line','angle'].includes(selectedFactoryKind)?1:fit.displayScale,descriptor=PromptGeometry.descriptor(target,descriptorScale);
   const detail=Object.assign({},selected.reasonDetails,{category:actualCategory,leafKey:descriptor?.leafKey||selected.reasonDetails.leafKey,actualFeatureKeys:descriptor?.featureKeys||[]});
   const targetDisplayScale=traceExpected?TraceReference.fit(preferences.trace.widthCssPx,window.innerWidth,window.innerHeight,target).displayScale:fit.displayScale;
@@ -875,7 +885,8 @@ function renderPromptApproximation() {
   const el = document.getElementById('prompt-approximation');
   if (!el) return;
   const value = promptApproximationResult && promptApproximationResult.evidenceAvailable ? promptApproximationResult.percent : null;
-  el.textContent = `Approximation: ${Number.isInteger(value) ? `${value}%` : '—'}`;
+  const hint = promptApproximationResult?.reasonCodes?.includes('arch-direction') ? ' · start at the dot' : '';
+  el.textContent = `Approximation: ${Number.isInteger(value) ? `${value}%` : '—'}${hint}`;
 }
 
 function traceTransformChanged(a,b){if(!a||!b)return true;return Math.abs(a.displayScale-b.displayScale)>1e-6||Math.abs(a.screenAnchor?.x-b.screenAnchor?.x)>0.5||Math.abs(a.screenAnchor?.y-b.screenAnchor?.y)>0.5;}
@@ -936,9 +947,9 @@ function drainPendingTracePreferenceChange(){
   return changeTracePreferences(patch);
 }
 
-const PROMPT_CATEGORY_LABELS = { line:'Line', shape:'Shape', angle:'Angle', mixed:'Mixed' };
-function promptCategoryCounts(tally){return{line:tally.line,shape:tally.shape.triangle+tally.shape.rectangle+tally.shape.circle,angle:tally.angle,mixed:tally.total};}
-function promptTallyRows(tally){return[['Line',tally.line],['Angle',tally.angle],['Triangle',tally.shape.triangle],['Rectangle',tally.shape.rectangle],['Circle',tally.shape.circle],['Relationship',tally.relationship],['Composition',tally.composition],['3D form',tally.form],['Total',tally.total]];}
+const PROMPT_CATEGORY_LABELS = { line:'Line', shape:'Shape', angle:'Angle', arch:'Arch', mixed:'Mixed' };
+function promptCategoryCounts(tally){return{line:tally.line,shape:tally.shape.triangle+tally.shape.rectangle+tally.shape.circle,angle:tally.angle,arch:tally.shape.arch,mixed:tally.total};}
+function promptTallyRows(tally){return[['Line',tally.line],['Angle',tally.angle],['Triangle',tally.shape.triangle],['Rectangle',tally.shape.rectangle],['Circle',tally.shape.circle],['Arch',tally.shape.arch],['Relationship',tally.relationship],['Composition',tally.composition],['3D form',tally.form],['Total',tally.total]];}
 function renderPromptCard() {
   const card = document.getElementById('prompt-card');
   if (!card) return;
@@ -970,8 +981,8 @@ function renderPromptCard() {
     if (reference) reference.textContent = '';
     if (instruction) instruction.textContent = '';
   }
-  if(categorySelector)for(const category of PromptSession.CATEGORIES||['line','shape','angle','mixed']){const button=document.getElementById(`prompt-category-${category}`);if(button)button.setAttribute('aria-pressed',snap.category===category?'true':'false');}
-  if(dimensionSelector)dimensionSelector.hidden=snap.category==='line'||snap.category==='angle';
+  if(categorySelector)for(const category of PromptSession.CATEGORIES||['line','shape','angle','arch','mixed']){const button=document.getElementById(`prompt-category-${category}`);if(button)button.setAttribute('aria-pressed',snap.category===category?'true':'false');}
+  if(dimensionSelector)dimensionSelector.hidden=snap.category==='line'||snap.category==='angle'||snap.category==='arch';
   for (const mode of PromptSession.MODES) {
     const b = document.getElementById(`prompt-mode-${mode}`);
     if (b) b.setAttribute('aria-pressed', snap.mode === mode ? 'true' : 'false');
@@ -1254,7 +1265,7 @@ function initializePromptRandomizerUI() {
   document.getElementById('prompt-skip')?.addEventListener('click', skipActivePrompt);
   document.getElementById('prompt-stop')?.addEventListener('click', stopActivePrompt);
   document.getElementById('prompt-stop-ack')?.addEventListener('click', stopActivePrompt);
-  for(const category of PromptSession.CATEGORIES||['line','shape','angle','mixed'])document.getElementById(`prompt-category-${category}`)?.addEventListener('click',()=>{if(promptSession.snapshot().state!=='idle')return;promptSession.setCategory(category);renderPromptCard();});
+  for(const category of PromptSession.CATEGORIES||['line','shape','angle','arch','mixed'])document.getElementById(`prompt-category-${category}`)?.addEventListener('click',()=>{if(promptSession.snapshot().state!=='idle')return;promptSession.setCategory(category);renderPromptCard();});
   for (const mode of PromptSession.MODES) {
     document.getElementById(`prompt-mode-${mode}`)?.addEventListener('click', () => {
       if (promptSession.snapshot().state !== 'idle') return;
@@ -1482,7 +1493,7 @@ function coverageText(summary, noun = 'bins') {
   return `${formatCoveragePercent(summary.percent)} · ${Number(summary.occupied || 0).toLocaleString()} / ${Number(summary.possible || 0).toLocaleString()} ${noun}`;
 }
 
-function appendCoverageRow(container, labelText, valueText) {
+function appendCoverageRow(container, labelText, valueText, fillPercent = null) {
   if (!container) return;
   const row = document.createElement('div');
   row.className = 'coverage-row';
@@ -1494,6 +1505,14 @@ function appendCoverageRow(container, labelText, valueText) {
   value.textContent = valueText;
   row.appendChild(label);
   row.appendChild(value);
+  if (Number.isFinite(fillPercent)) {
+    const meter = document.createElement('div');
+    meter.className = 'coverage-meter';
+    const fill = document.createElement('i');
+    if (fill.style) fill.style.width = `${Math.max(0, Math.min(100, fillPercent))}%`;
+    meter.appendChild(fill);
+    row.appendChild(meter);
+  }
   container.appendChild(row);
   return row;
 }
@@ -1783,7 +1802,7 @@ function aggregateRotationCoverage(rotationCoverage) {
 }
 
 function renderShapeOverviewView(container, stats) {
-  appendStatsTotal(container, 'Recorded variation samples', Number(stats.recognizedSamples || 0).toLocaleString());
+  appendStatsTotal(container, 'Recorded variation samples', Number(stats.recognizedSamples || 0).toLocaleString()).classList?.add('is-hero');
 
   const coverageSection = createStatsSection('Coverage', 'Recorded distribution');
   const coverageGrid = createStatsElement('div', 'coverage-summary stats-overview-grid');
@@ -1792,10 +1811,10 @@ function renderShapeOverviewView(container, stats) {
   const rotationAggregate = aggregateRotationCoverage(rotations);
   const joint = CoverageAnalysis.shapeJointCoverage(stats);
 
-  appendCoverageRow(coverageGrid, 'Size span fill', coverageText(axes.size, 'bins'));
-  appendCoverageRow(coverageGrid, 'Proportion span fill', coverageText(axes.proportion, 'bins'));
+  appendCoverageRow(coverageGrid, 'Size span fill', coverageText(axes.size, 'bins'), Number(axes.size?.percent));
+  appendCoverageRow(coverageGrid, 'Proportion span fill', coverageText(axes.proportion, 'bins'), Number(axes.proportion?.percent));
   if (rotationAggregate.possible > 0) {
-    appendCoverageRow(coverageGrid, 'Rotation coverage', coverageText(rotationAggregate, 'bins'));
+    appendCoverageRow(coverageGrid, 'Rotation coverage', coverageText(rotationAggregate, 'bins'), Number(rotationAggregate.percent));
   } else if (stats.rotation && stats.rotation.undefined > 0) {
     appendCoverageRow(coverageGrid, 'Rotation coverage', 'Undefined for round samples');
   } else {
@@ -1804,7 +1823,8 @@ function renderShapeOverviewView(container, stats) {
   appendCoverageRow(
     coverageGrid,
     'Joint variation space',
-    `${formatCoveragePercent(joint.percent)} · ${Number(joint.occupied || 0).toLocaleString()} / ${Number(joint.possible || 0).toLocaleString()} cells`
+    `${formatCoveragePercent(joint.percent)} · ${Number(joint.occupied || 0).toLocaleString()} / ${Number(joint.possible || 0).toLocaleString()} cells`,
+    Number(joint.percent)
   );
   coverageSection.appendChild(coverageGrid);
   container.appendChild(coverageSection);

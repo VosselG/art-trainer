@@ -1359,7 +1359,7 @@ assert.strictEqual(promptCountElements.line.textContent, String(expectedTally.li
 assert.strictEqual(promptCountElements.shape.textContent, String(expectedTally.shape.triangle + expectedTally.shape.rectangle + expectedTally.shape.circle), 'the Shape chip sums triangle, rectangle and circle completions');
 assert.strictEqual(promptCountElements.angle.textContent, String(expectedTally.angle), 'the Angle chip shows its completed count');
 assert.strictEqual(promptCountElements.mixed.textContent, String(expectedTally.total), 'the Mixed chip shows the total completed count');
-assert.strictEqual(promptTally.children.length, 9, 'the Completed breakdown lists nine rows');
+assert.strictEqual(promptTally.children.length, 10, 'the Completed breakdown lists ten rows (arches included)');
 
 // The held-for-recovery notice lives in Settings; the prompt card has no notice element.
 assert.strictEqual(sandbox.document.getElementById('prompt-terminal-notice'), null,'the prompt card has no terminal notice element');

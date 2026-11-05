@@ -10,7 +10,7 @@
   const PROFILE_KEY = 'art-trainer-prompt-profile';
   const MODES = Object.freeze(['2d', 'mixed', '3d']);
   const PROFILES = Object.freeze(['simple', 'varied', 'full']);
-  const CATEGORIES = Object.freeze(['line', 'shape', 'angle', 'mixed']);
+  const CATEGORIES = Object.freeze(['line', 'shape', 'angle', 'arch', 'mixed']);
   const clone = v => JSON.parse(JSON.stringify(v));
   const nowDefault = () => Date.now();
   const validMode = v => MODES.includes(v);

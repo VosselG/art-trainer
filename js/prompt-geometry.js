@@ -106,9 +106,12 @@
   const bin = (v, step, n, period=360) => Math.max(0,Math.min(n-1,Math.floor((((v%period)+period)%period)/step)));
   function boundsOfPoints(points){if(!points?.length)return null;return{minX:Math.min(...points.map(p=>p.x)),minY:Math.min(...points.map(p=>p.y)),maxX:Math.max(...points.map(p=>p.x)),maxY:Math.max(...points.map(p=>p.y))};}
   function primitiveFeatures(type,match,featureKeys,d,effectiveScale=1){
-    if(!['Triangle','Square','Circle'].includes(type))return;
+    if(!['Triangle','Square','Circle','Arch'].includes(type))return;
     const size=(Number(match.sizeCssPx)||0)*effectiveScale,sb=size<60?0:size<100?1:2;featureKeys.push(`shape|${type}|size|${sb}`);d.type=type;d.sizeBin=sb;
-    if(type==='Triangle'){
+    if(type==='Arch'){
+      // Rise bins: shallow arc, moderate arc, semicircle, tall doorway arch.
+      const rise=Number(match.riseRatio)||0,pb=rise<.25?0:rise<.45?1:rise<.6?2:3;featureKeys.push(`shape|Arch|proportion|${pb}`);d.proportionBin=pb;
+    } else if(type==='Triangle'){
       // Side ratios survive rotation; an axis-aligned width/height ratio does not.
       // The generator's narrow isosceles family has side ratios >= about 1.6,
       // while broad triangles remain below that boundary.

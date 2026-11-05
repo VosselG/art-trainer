@@ -25,10 +25,11 @@
     if ((m = /^line\|length\|([0-2])$/.exec(key))) return true;
     if (/^angle\|(?:interior|orientation)\|(?:[0-9]|1[0-9]|2[0-3])$/.test(key)) return true;
     if (/^angle\|(?:ratio|size)\|[0-2]$/.test(key)) return true;
-    if (/^shape\|(Triangle|Square|Circle)\|size\|[0-2]$/.test(key)) return true;
-    if (/^shape\|(Triangle|Square|Circle)\|proportion\|[0-3]$/.test(key)) return true;
+    if (/^shape\|(Triangle|Square|Circle|Arch)\|size\|[0-2]$/.test(key)) return true;
+    if (/^shape\|(Triangle|Square|Circle|Arch)\|proportion\|[0-3]$/.test(key)) return true;
     if (/^shape\|(Square|Circle)\|rotation\|(90|180)\|(?:[0-5]|1[01])$/.test(key)) return true;
     if (/^shape\|Triangle\|rotation\|(120|360)\|(?:[0-7]|1[0-9]|2[0-3])$/.test(key)) return true;
+    if (/^shape\|Arch\|rotation\|360\|(?:[0-9]|1[0-9]|2[0-3])$/.test(key)) return true;
     if (/^shape\|Triangle\|subtype\|(equilateral|narrow-tall|broad-flat)$/.test(key)) return true;
     if (/^form\|(Box|TriangularPrism|Cylinder|Pyramid|Sphere|Cone)\|size\|[0-2]$/.test(key)) return true;
     if (/^form\|(Box|TriangularPrism|Cylinder|Pyramid|Sphere|Cone)\|axis\|(?:[0-9]|1[01])$/.test(key)) return true;
@@ -38,6 +39,7 @@
     if (/^joint\|line\|orientation=(?:[0-9]|1[0-9]|2[0-3])\|length=[0-2]$/.test(key)) return true;
     if (/^joint\|angle\|interior=(?:[0-9])\|orientation=(?:[0-9]|1[0-9]|2[0-3])\|ratio=[0-2]$/.test(key)) return true;
     if (/^joint\|shape\|(Square|Circle)\|size=[0-2](?:\|rotation=90:[0-5]|\|rotation=180:(?:[0-9]|1[01]))?\|proportion=[0-3]$/.test(key)) return true;
+    if (/^joint\|shape\|Arch\|size=[0-2]\|rotation=360:(?:[0-9]|1[0-9]|2[0-3])\|proportion=[0-3]$/.test(key)) return true;
     if (/^joint\|shape\|Triangle\|size=[0-2]\|rotation=120:[0-7]\|subtype=equilateral$/.test(key)) return true;
     if (/^joint\|shape\|Triangle\|size=[0-2]\|rotation=360:(?:[0-9]|1[0-9]|2[0-3])\|subtype=(narrow-tall|broad-flat)$/.test(key)) return true;
     if (/^joint\|form\|(Box|TriangularPrism|Cylinder|Pyramid|Sphere|Cone)\|size=[0-2]\|axis=(?:[0-9]|1[01])$/.test(key)) return true;

@@ -22,6 +22,10 @@
   const LINE_SAMPLE_STEP = 2.5;
   const CORNER_SAMPLE_STEP = 2.5;
   const CORNER_SPLIT_GAP = 2.75;
+  // Outline thresholds. OUTLINE_CLOSED is the historical set (closed shapes, relationships, compositions);
+  // OUTLINE_ARCH is the more forgiving set for arches. See docs/implementation-plans/ART_TRAINER_ARCH_SCORING_FORGIVENESS_PLAN.md.
+  const OUTLINE_CLOSED = Object.freeze({ tolMin:3, tolFrac:.035, boundaryScale:.035, targetCov:.82, userCov:.78, minContourCov:.72, rmsFrac:.045, quality:.78 });
+  const OUTLINE_ARCH = Object.freeze({ tolMin:5, tolFrac:.06, boundaryScale:.065, targetCov:.76, userCov:.73, minContourCov:.62, rmsFrac:.075, quality:.69 });
 
   function pointsOf(candidate) {
     if (Array.isArray(candidate?.points)) return candidate.points;
@@ -356,17 +360,31 @@
   }
 
   function outlineMetrics(target, strokes, assistance, anchor) {
-    const source = PromptGeometry?.targetContours(target);
-    if (!source?.length) return null;
+    // An arch is a single stroke with a start dot: grade each stroke on its own so an earlier miss cannot sink a good retry.
+    if (strokes.length > 1 && PromptGeometry?.targetContours(target)?.some(contour => contour.marker)) {
+      let best = null;
+      for (const stroke of strokes) {
+        const measured = outlineMetrics(target, [stroke], assistance, anchor);
+        if (measured && bestMeasured(measured, best)) best = measured;
+      }
+      if (best) return best;
+    }
+    const allContours = PromptGeometry?.targetContours(target) || [];
+    const source = allContours.filter(contour => !contour.marker), startMarker = allContours.find(contour => contour.marker)?.points?.[0] || null;
+    if (!source.length) return null;
     const userStrokes = strokes.filter(stroke => stroke.points.length >= 2), userPoints = userStrokes.flatMap(stroke => stroke.points);
     if (userPoints.length < 3) return null;
     const sourcePoints = source.flatMap(contour => contour.points);
     let dx = 0, dy = 0;
     if (assistance !== 'fixed-screen') {
-      const ux = userPoints.reduce((sum, point) => sum + point.x, 0) / userPoints.length;
-      const uy = userPoints.reduce((sum, point) => sum + point.y, 0) / userPoints.length;
-      const tx = sourcePoints.reduce((sum, point) => sum + point.x, 0) / sourcePoints.length;
-      const ty = sourcePoints.reduce((sum, point) => sum + point.y, 0) / sourcePoints.length;
+      // Open curves (arches) align on evenly spaced samples so uneven point density cannot shift the match.
+      const openOnly = source.every(contour => !contour.closed && !contour.marker);
+      const alignUser = openOnly ? userStrokes.flatMap(stroke => samplePolyline(stroke.points, 3, false)) : userPoints;
+      const alignTarget = openOnly ? source.flatMap(contour => samplePolyline(contour.points, 3, false)) : sourcePoints;
+      const ux = alignUser.reduce((sum, point) => sum + point.x, 0) / alignUser.length;
+      const uy = alignUser.reduce((sum, point) => sum + point.y, 0) / alignUser.length;
+      const tx = alignTarget.reduce((sum, point) => sum + point.x, 0) / alignTarget.length;
+      const ty = alignTarget.reduce((sum, point) => sum + point.y, 0) / alignTarget.length;
       dx = ux - tx; dy = uy - ty;
     } else { dx = anchor.x - 110; dy = anchor.y - 90; }
     const contours = translateContours(source, dx, dy);
@@ -377,7 +395,8 @@
     if (!targetSegments.length || !userSegments.length) return null;
     const targetFlat = targetSamples.flat(), targetBounds = PromptGeometry.bounds(contours);
     const diagonal = Math.max(1, Math.hypot(targetBounds.maxX - targetBounds.minX, targetBounds.maxY - targetBounds.minY));
-    const tolerance = Math.max(3, .035 * diagonal);
+    const profile = target?.targetType === 'Arch' ? OUTLINE_ARCH : OUTLINE_CLOSED;
+    const tolerance = Math.max(profile.tolMin, profile.tolFrac * diagonal);
     const targetCoverage = targetFlat.filter(point => nearestDistance(point, userSegments) <= tolerance).length / Math.max(1, targetFlat.length);
     const userCoverage = userSamples.filter(point => nearestDistance(point, targetSegments) <= tolerance).length / Math.max(1, userSamples.length);
     const eachCoverage = targetSamples.map(samples => samples.filter(point => nearestDistance(point, userSegments) <= tolerance).length / Math.max(1, samples.length));
@@ -391,10 +410,17 @@
     }
     const userLength = pathMetrics(userStrokes).path, lengthRatio = userLength / Math.max(1, targetLength);
     const coverage = .58 * targetCoverage + .42 * userCoverage;
-    const boundaryQuality = exp(rms / diagonal, .035), coverageQuality = clamp(coverage), lengthQuality = exp(Math.abs(Math.log(Math.max(.01, lengthRatio))), .34);
+    const boundaryQuality = exp(rms / diagonal, profile.boundaryScale), coverageQuality = clamp(coverage), lengthQuality = exp(Math.abs(Math.log(Math.max(.01, lengthRatio))), .34);
     const quality = .45 * boundaryQuality + .35 * coverageQuality + .20 * lengthQuality;
-    const accepted = targetCoverage >= .82 && userCoverage >= .78 && minContourCoverage >= .72 && lengthRatio >= .70 && lengthRatio <= 1.35 && rms <= .045 * diagonal && quality >= .78;
-    return { quality, accepted, candidateId:strokes[0]?.id ?? null, components:{ boundary:boundaryQuality, coverage:coverageQuality, targetCoverage, userCoverage, perContourCoverage:eachCoverage, length:lengthQuality }, metrics:{ boundaryRms:rms, targetCoverage, userCoverage, minContourCoverage, lengthRatio, targetLength, userLength, span:pathMetrics(userStrokes).span }, gates:{ accepted } };
+    // A start dot (arches) means the stroke must begin at that foot, not the other one.
+    let startsAtDot = true;
+    if (startMarker && source.length === 1) {
+      const first = userStrokes[0].points[0], ends = contours[0].points, dotAt = { x:startMarker.x + dx, y:startMarker.y + dy };
+      const otherEnd = dist(ends[0], dotAt) <= dist(ends[ends.length - 1], dotAt) ? ends[ends.length - 1] : ends[0];
+      startsAtDot = dist(first, dotAt) <= dist(first, otherEnd);
+    }
+    const accepted = startsAtDot && targetCoverage >= profile.targetCov && userCoverage >= profile.userCov && minContourCoverage >= profile.minContourCov && lengthRatio >= .70 && lengthRatio <= 1.35 && rms <= profile.rmsFrac * diagonal && quality >= profile.quality;
+    return { quality, accepted, reasonCodes:startsAtDot ? undefined : ['arch-direction'], candidateId:strokes[0]?.id ?? null, components:{ boundary:boundaryQuality, coverage:coverageQuality, targetCoverage, userCoverage, perContourCoverage:eachCoverage, length:lengthQuality }, metrics:{ boundaryRms:rms, targetCoverage, userCoverage, minContourCoverage, lengthRatio, targetLength, userLength, span:pathMetrics(userStrokes).span }, gates:{ accepted, startsAtDot } };
   }
 
   function unavailable(sourceStrokeIds, error) {

@@ -164,48 +164,157 @@ body {
   transform: translateY(1px);
 }
 
-/* HUD Styling */
+/* HUD: a compact, grouped panel. Same data and element ids as before; the three
+   recognized-shape counts sit in one row of tiles and the practice totals are labelled rows. */
 .shape-hud {
   position: absolute;
   bottom: 24px;
   right: 24px;
+  width: 188px;
+  box-sizing: border-box;
   background-color: var(--panel-bg);
   border: 1px solid var(--panel-border);
-  border-radius: 8px;
-  padding: 12px 16px;
+  border-radius: 10px;
+  padding: 8px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  align-items: flex-end;
+  gap: 9px;
   z-index: 100;
   pointer-events: none;
   box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  color: var(--text-color);
 }
 
-.hud-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-color);
-  opacity: 0.8;
+.hud-utility-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--panel-border);
+  pointer-events: auto;
 }
+
+.hud-utility-button {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-color);
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity 90ms ease, background-color 90ms ease;
+}
+
+.hud-utility-button:hover,
+.hud-utility-button:focus-visible,
+.hud-utility-button.is-selected {
+  opacity: 1;
+  background: rgba(255,255,255,0.07);
+  border-color: rgba(255,255,255,0.08);
+}
+
+.hud-utility-button:focus-visible,
+.shape-stat-button:focus-visible {
+  outline: 1px solid var(--text-color);
+  outline-offset: 1px;
+}
+
+.hud-group { display: grid; gap: 4px; }
+
+.hud-group-label {
+  padding: 0 2px;
+  font-size: 9px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  opacity: 0.4;
+}
+
+.hud-shapes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.hud-tile,
+.hud-row {
+  box-sizing: border-box;
+  color: var(--text-color);
+  font: inherit;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: rgba(255,255,255,0.035);
+  transition: background-color 90ms ease, border-color 90ms ease;
+}
+
+.hud-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0 7px;
+}
+
+.hud-tile .hud-count { font-size: 14px; }
+
+.hud-rows,
+.hud-group > .hud-row { width: 100%; }
+
+.hud-row {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  margin-top: 0;
+  text-align: left;
+}
+
+.hud-row-label { font-size: 11px; opacity: 0.6; }
 
 .hud-icon {
-  font-size: 20px;
-  display: inline-block;
-  width: 24px;
-  text-align: center;
+  display: inline-grid;
+  place-items: center;
+  opacity: 0.85;
 }
 
-@keyframes flash-green {
-  0% { color: #4ade80; text-shadow: 0 0 8px rgba(74, 222, 128, 0.5); transform: scale(1.2); }
+.hud-count {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Rows that open a statistics view are real buttons. */
+.shape-stat-button {
+  appearance: none;
+  margin: 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.shape-stat-button:hover,
+.shape-stat-button:focus-visible,
+.shape-stat-button.is-selected {
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(255,255,255,0.08);
+}
+
+.shape-stat-button.is-selected {
+  background: rgba(255,255,255,0.12);
+  border-color: rgba(255,255,255,0.14);
+}
+
+@keyframes hud-count-flash {
+  0% { color: #4ade80; text-shadow: 0 0 8px rgba(74, 222, 128, 0.5); transform: scale(1.22); }
   100% { color: var(--text-color); text-shadow: none; transform: scale(1); }
 }
 
-.hud-flash {
-  animation: flash-green 0.6s ease-out;
+.hud-flash .hud-count {
+  display: inline-block;
+  animation: hud-count-flash 0.6s ease-out;
 }
 
 .slider-wrapper {
@@ -375,45 +484,6 @@ body.glide-locked .custom-cursor {
   box-shadow: 0 4px 12px rgba(0,0,0,0.3);
 }
 
-.practice-hud-start {
-  margin-top: 3px;
-  padding-top: 7px;
-  border-top: 1px solid var(--panel-border);
-}
-
-#count-strokes,
-#count-distance,
-#count-corners {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* Phase 6: shape-variation inspector. Shape count rows remain visually
-   consistent with the existing HUD but are now explicit accessible buttons. */
-.shape-stat-button {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  padding: 0;
-  margin: 0;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  pointer-events: auto;
-  opacity: 0.8;
-}
-
-.shape-stat-button:hover,
-.shape-stat-button:focus-visible,
-.shape-stat-button.is-selected {
-  opacity: 1;
-}
-
-.shape-stat-button:focus-visible {
-  outline: 1px solid var(--text-color);
-  outline-offset: 3px;
-  border-radius: 4px;
-}
 
 .variation-inspector {
   position: absolute;
@@ -444,16 +514,17 @@ body.glide-locked .custom-cursor {
 }
 
 .variation-eyebrow {
-  font-size: 11px;
+  font-size: 10px;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  opacity: 0.55;
+  letter-spacing: 0.1em;
+  opacity: 0.45;
 }
 
 .variation-title {
-  margin-top: 2px;
-  font-size: 18px;
-  font-weight: 600;
+  margin-top: 3px;
+  font-size: 19px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
 }
 
 .variation-close {
@@ -463,15 +534,19 @@ body.glide-locked .custom-cursor {
   color: var(--text-color);
   opacity: 0.65;
   cursor: pointer;
-  font-size: 24px;
+  font-size: 20px;
   line-height: 1;
-  width: 36px;
-  height: 36px;
-  border-radius: 6px;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.05);
+  transition: opacity 90ms ease, background-color 90ms ease;
 }
 
 .variation-close:hover,
-.variation-close:focus-visible { opacity: 1; }
+.variation-close:focus-visible { opacity: 1; background: rgba(255,255,255,0.11); }
 
 .variation-samples {
   margin-top: 12px;
@@ -578,11 +653,6 @@ body.glide-locked .custom-cursor {
 
 /* Phase 7: factual motor-vocabulary coverage. These panels are event-driven;
    there are no idle animations or continuously running render loops. */
-.practice-stat-button {
-  width: 100%;
-  justify-content: flex-end;
-}
-
 .practice-secondary-total {
   margin-top: 4px;
   padding-top: 0;
@@ -590,17 +660,35 @@ body.glide-locked .custom-cursor {
 }
 
 .coverage-summary {
-  margin-top: 9px;
+  margin-top: 10px;
   display: grid;
-  gap: 6px;
+  gap: 11px;
 }
 
 .coverage-row {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 11px;
+  column-gap: 10px;
+  row-gap: 5px;
+  font-size: 12px;
+}
+
+/* Thin fill under a coverage row: how much of the possible range has been explored. */
+.coverage-meter {
+  grid-column: 1 / -1;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255,255,255,0.07);
+  overflow: hidden;
+}
+
+.coverage-meter > i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+  opacity: 0.6;
+  border-radius: inherit;
 }
 
 .coverage-row-label {
@@ -736,11 +824,11 @@ body.glide-locked .custom-cursor {
 
 .angle-coverage-row {
   display: grid;
-  grid-template-columns: 52px 1fr auto;
+  grid-template-columns: 56px 1fr auto;
   align-items: center;
-  gap: 7px;
-  min-height: 18px;
-  font-size: 10px;
+  gap: 8px;
+  min-height: 20px;
+  font-size: 11px;
 }
 
 .angle-coverage-label {
@@ -749,7 +837,7 @@ body.glide-locked .custom-cursor {
 }
 
 .angle-coverage-track {
-  height: 6px;
+  height: 8px;
   border-radius: 999px;
   background: rgba(255,255,255,0.07);
   overflow: hidden;
@@ -773,12 +861,6 @@ body.glide-locked .custom-cursor {
 @media (max-width: 640px) {
   .direction-rose { min-height: 160px; }
   .direction-rose svg { width: 158px; height: 158px; }
-}
-
-.practice-stat-button.practice-hud-start {
-  margin-top: 3px;
-  padding-top: 7px;
-  border-top: 1px solid var(--panel-border);
 }
 
 /* Phase 7.1: one HUD-attached statistics drawer. The HUD stays compact and
@@ -805,23 +887,9 @@ body.glide-locked .custom-cursor {
   z-index: auto;
 }
 
-.stats-cluster .shape-stat-button {
-  width: 100%;
-  justify-content: flex-end;
-  border-radius: 5px;
-  padding: 2px 4px;
-  margin: -2px -4px;
-  transition: opacity 90ms ease, background-color 90ms ease, box-shadow 90ms ease;
-}
-
-.stats-cluster .shape-stat-button.is-selected {
-  background: rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
-}
-
 .stats-drawer {
-  width: min(390px, calc(100vw - 178px));
-  height: 438px;
+  width: min(380px, calc(100vw - 178px));
+  height: 484px;
   max-height: calc(100vh - 48px);
   min-height: 260px;
   display: flex;
@@ -830,11 +898,12 @@ body.glide-locked .custom-cursor {
   flex: 0 1 auto;
   pointer-events: auto;
   color: var(--text-color);
-  background: rgba(20, 20, 20, 0.88);
+  /* Nearly opaque so strokes on the canvas never show through the text. */
+  background: rgba(18, 18, 18, 0.97);
   border: 1px solid var(--panel-border);
-  border-radius: 10px;
-  padding: 14px;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.28);
+  border-radius: 12px;
+  padding: 16px;
+  box-shadow: 0 10px 30px rgba(0,0,0,0.35);
   animation: stats-drawer-enter 130ms ease-out both;
 }
 
@@ -853,16 +922,20 @@ body.glide-locked .custom-cursor {
   justify-content: space-between;
   gap: 12px;
   flex: 0 0 auto;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255,255,255,0.07);
 }
 
 .stats-subnav {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-  margin-top: 11px;
-  padding-top: 10px;
-  border-top: 1px solid var(--panel-border);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 2px;
+  margin-top: 12px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(255,255,255,0.05);
 }
 
 .stats-subnav[hidden] {
@@ -902,14 +975,33 @@ body.glide-locked .custom-cursor {
   outline-offset: 1px;
 }
 
+/* Section tabs read as one segmented control; the selected tab is a filled pill. */
+.stats-subnav .stats-subnav-button {
+  min-height: 26px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 11px;
+  opacity: 0.55;
+}
+
+.stats-subnav .stats-subnav-button:hover,
+.stats-subnav .stats-subnav-button:focus-visible { opacity: 0.9; background: rgba(255,255,255,0.06); border: 0; }
+
+.stats-subnav .stats-subnav-button.is-selected { opacity: 1; background: rgba(255,255,255,0.14); border: 0; }
+
 .stats-drawer-content {
   flex: 1 1 auto;
   min-height: 0;
-  margin-top: 9px;
+  margin-top: 14px;
+  padding-right: 4px;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  scrollbar-color: rgba(255,255,255,0.18) transparent;
 }
 
 .stats-drawer-content > :first-child {
@@ -921,32 +1013,52 @@ body.glide-locked .custom-cursor {
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--panel-border);
+  padding: 10px 0;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
   font-size: 12px;
 }
 
-.stats-total-row + .stats-total-row {
-  padding-top: 7px;
-}
-
 .stats-total-label {
-  opacity: 0.68;
+  opacity: 0.62;
 }
 
 .stats-total-value {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
+/* The headline figure of a view (e.g. recognized samples) is large and leads the page. */
+.stats-total-row.is-hero {
+  align-items: flex-end;
+  padding: 0 0 14px;
+}
+
+.stats-total-row.is-hero .stats-total-value {
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
 .stats-drawer .variation-section {
-  margin-top: 13px;
+  margin-top: 20px;
 }
 
 .stats-drawer .variation-section-head {
-  font-size: 12px;
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.stats-drawer .variation-section-head > :first-child { opacity: 0.58; }
+
+.stats-drawer .variation-range {
+  font-size: 10px;
+  letter-spacing: 0;
+  text-transform: none;
+  opacity: 0.4;
 }
 
 .stats-drawer .variation-bars {
@@ -1068,45 +1180,6 @@ body.glide-locked .custom-cursor {
 }
 
 /* Phase 8: factual utility views share the existing HUD-attached drawer. */
-.hud-utility-strip {
-  width: 100%;
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-  padding-bottom: 7px;
-  margin-bottom: 1px;
-  border-bottom: 1px solid var(--panel-border);
-  pointer-events: auto;
-}
-
-.hud-utility-button {
-  appearance: none;
-  width: 25px;
-  height: 23px;
-  border: 1px solid transparent;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-color);
-  opacity: 0.48;
-  font: inherit;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.hud-utility-button:hover,
-.hud-utility-button:focus-visible,
-.hud-utility-button.is-selected {
-  opacity: 1;
-  background: rgba(255,255,255,0.07);
-  border-color: rgba(255,255,255,0.08);
-}
-
-.hud-utility-button:focus-visible {
-  outline: 1px solid currentColor;
-  outline-offset: 1px;
-}
 
 .history-range-selector,
 .history-metric-selector {
@@ -1249,8 +1322,8 @@ body.glide-locked .custom-cursor {
   padding: 12px;
   border: 1px solid var(--panel-border);
   border-radius: 10px;
-  background: rgba(20,20,20,.88);
-  box-shadow: 0 12px 38px rgba(0,0,0,.22);
+  background: rgba(18,18,18,.97);
+  box-shadow: 0 12px 38px rgba(0,0,0,.3);
   pointer-events: auto;
   display: grid;
   gap: 8px;
@@ -1261,7 +1334,7 @@ body.glide-locked .custom-cursor {
 .prompt-idle { display:grid; align-content:start; gap:9px; }
 .prompt-active { display:grid; gap:6px; min-height:0; }
 .prompt-mode-selector { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
-.prompt-category-selector { grid-template-columns:repeat(4,1fr); }
+.prompt-category-selector { grid-template-columns:repeat(5,1fr); }
 .prompt-profile-selector { margin-top:1px; }
 .prompt-mode-button, .prompt-primary-button, .prompt-secondary-button {
   appearance:none; border:1px solid rgba(255,255,255,.09); border-radius:6px;
