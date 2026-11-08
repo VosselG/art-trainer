@@ -5,11 +5,12 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  // The saved view: zoom scale plus the camera offset in CSS pixels.
+  // The saved view: zoom scale, the camera offset in CSS pixels, and the camera angle in radians.
+  // The angle is written only when it is non-zero, so an upright view saves exactly as before.
   const KEY = 'art-trainer-view';
   // Zoom-only key written by the first version of this module. Read once as a fallback.
   const LEGACY_ZOOM_KEY = 'art-trainer-view-zoom';
-  const DEFAULT_VIEW = Object.freeze({ scale: 1, cameraX: 0, cameraY: 0 });
+  const DEFAULT_VIEW = Object.freeze({ scale: 1, cameraX: 0, cameraY: 0, angle: 0 });
   // Same guard the wheel handler uses, so anything it can produce can be restored.
   const MIN_SCALE = 1e-12;
   const MAX_SCALE = 1e12;
@@ -23,6 +24,16 @@
     return Number.isFinite(value) && Math.abs(value) <= MAX_CAMERA_CSS_PX;
   }
 
+  // A missing or non-finite angle is 0. Any other angle is wrapped into (-PI, PI].
+  function angleOf(value) {
+    if (!Number.isFinite(value)) return 0;
+    const TAU = 2 * Math.PI;
+    let r = value % TAU;
+    if (r <= -Math.PI) r += TAU;
+    else if (r > Math.PI) r -= TAU;
+    return r;
+  }
+
   // Returns the saved view, or the default view when nothing valid is saved.
   function loadView(storage) {
     try {
@@ -31,7 +42,7 @@
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object' &&
             isValidScale(parsed.scale) && isValidCamera(parsed.cameraX) && isValidCamera(parsed.cameraY)) {
-          return { scale: parsed.scale, cameraX: parsed.cameraX, cameraY: parsed.cameraY };
+          return { scale: parsed.scale, cameraX: parsed.cameraX, cameraY: parsed.cameraY, angle: angleOf(parsed.angle) };
         }
         return { ...DEFAULT_VIEW };
       }
@@ -46,8 +57,11 @@
   // Saves the view. Returns false when a value is invalid or storage refuses the write.
   function saveView(storage, view) {
     if (!storage || !view || !isValidScale(view.scale) || !isValidCamera(view.cameraX) || !isValidCamera(view.cameraY)) return false;
+    const data = { scale: view.scale, cameraX: view.cameraX, cameraY: view.cameraY };
+    const angle = angleOf(view.angle);
+    if (angle !== 0) data.angle = angle;
     try {
-      storage.setItem(KEY, JSON.stringify({ scale: view.scale, cameraX: view.cameraX, cameraY: view.cameraY }));
+      storage.setItem(KEY, JSON.stringify(data));
       return true;
     } catch (_) {
       return false;

@@ -30,13 +30,16 @@ if (traceWidthInput && typeof PracticePreferences !== 'undefined') {
 // the vector frame currently painted into the canvas backing store.
 // The view (zoom and camera position) is restored from the last session.
 // applyResize() copies it into the committed frame before the first paint.
-const savedView = typeof ViewZoom !== 'undefined' ? ViewZoom.loadView(appStorage) : { scale: 1, cameraX: 0, cameraY: 0 };
+const savedView = typeof ViewZoom !== 'undefined' ? ViewZoom.loadView(appStorage) : { scale: 1, cameraX: 0, cameraY: 0, angle: 0 };
 let cameraX = savedView.cameraX;
 let cameraY = savedView.cameraY;
 let scale = savedView.scale;
+// Camera angle in radians (screen = camera + scale * R(angle) * world). Always 0 until rotation is enabled.
+let cameraAngle = savedView.angle || 0;
 let committedCameraX = cameraX;
 let committedCameraY = cameraY;
 let committedScale = scale;
+let committedCameraAngle = cameraAngle;
 
 // Pan and glide move the camera many times a second, so settled commits schedule a
 // single write. Page hide and wheel zoom write immediately.
@@ -46,7 +49,7 @@ function saveViewNow() {
     clearTimeout(viewSaveTimer);
     viewSaveTimer = null;
   }
-  if (typeof ViewZoom !== 'undefined') ViewZoom.saveView(appStorage, { scale, cameraX, cameraY });
+  if (typeof ViewZoom !== 'undefined') ViewZoom.saveView(appStorage, { scale, cameraX, cameraY, angle: cameraAngle });
 }
 function saveViewSoon() {
   if (viewSaveTimer !== null) clearTimeout(viewSaveTimer);
@@ -64,8 +67,9 @@ const touchPoints = new Map();   // pointerId -> {x, y} for every finger on the 
 let penSeen = false;             // once a pen has been seen, a lone finger no longer draws
 let pendingTouch = null;         // {id, downX, downY, timer} while one finger waits to move or time out
 let touchStrokeId = null;        // pointerId that owns the open touch stroke, or null
-let touchGesture = null;         // {lastCx, lastCy, lastDist} while two or more fingers pan and zoom
+let touchGesture = null;         // {lastCx, lastCy, lastDist, lastAngle, accumDelta, rotationUnlocked} while two or more fingers pan, zoom and twist
 let touchGestureLatched = false; // set by a pinch; leftover fingers stay idle until all lift
+let rotationFrame = null;        // requestAnimationFrame id for the exact render while the canvas turns, or null
 
 let strokes = [];
 let currentStroke = null;
@@ -2860,17 +2864,31 @@ updatePracticeHUD();
 
 // --- Coordinate + stroke capture helpers ---
 
+// Canvas transform for a camera frame, in device pixels, as setTransform arguments:
+// screen = camera + scale * R(angle) * world, so a = dpr*s*cos, b = dpr*s*sin, c = -dpr*s*sin, d = dpr*s*cos.
+function cameraCanvasTransform(frameX, frameY, frameScale, frameAngle, dpr) {
+  const c = Math.cos(frameAngle);
+  const sn = Math.sin(frameAngle);
+  const k = dpr * frameScale;
+  return [k * c, k * sn, -k * sn, k * c, dpr * frameX, dpr * frameY];
+}
+
+// Inverse of the camera model above: client (screen) px to world units.
 function toWorld(clientX, clientY) {
+  const dx = clientX - cameraX;
+  const dy = clientY - cameraY;
+  const c = Math.cos(cameraAngle);
+  const sn = Math.sin(cameraAngle);
   return {
-    x: (clientX - cameraX) / scale,
-    y: (clientY - cameraY) / scale
+    x: (dx * c + dy * sn) / scale,
+    y: (-dx * sn + dy * c) / scale
   };
 }
 
-function viewportWorldBounds(cameraStateX, cameraStateY, cameraScale, paddingCss = VIEWPORT_QUERY_PADDING_CSS_PX) {
+function viewportWorldBounds(cameraStateX, cameraStateY, cameraScale, paddingCss = VIEWPORT_QUERY_PADDING_CSS_PX, cameraStateAngle = 0) {
   return ViewportMath.worldBounds(
     cameraStateX, cameraStateY, cameraScale,
-    window.innerWidth, window.innerHeight, paddingCss
+    window.innerWidth, window.innerHeight, paddingCss, cameraStateAngle
   );
 }
 
@@ -2930,8 +2948,13 @@ function beginPracticeStroke(clientX, clientY) {
 
 function acceptedClientPoint(point, clientX, clientY) {
   if (Number.isFinite(clientX) && Number.isFinite(clientY)) return { x: clientX, y: clientY };
-  // Future-safe fallback for internal callers that only supply world coords.
-  return { x: point.x * scale + cameraX, y: point.y * scale + cameraY };
+  // Future-safe fallback for internal callers that only supply world coords (forward camera model).
+  const c = Math.cos(cameraAngle);
+  const sn = Math.sin(cameraAngle);
+  return {
+    x: point.x * scale * c - point.y * scale * sn + cameraX,
+    y: point.x * scale * sn + point.y * scale * c + cameraY
+  };
 }
 
 function recordAcceptedPracticePoint(point, clientX, clientY, force = false) {
@@ -3072,17 +3095,10 @@ function renderFullScene() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.restore();
 
-  const worldViewport = viewportWorldBounds(committedCameraX, committedCameraY, committedScale);
+  const worldViewport = viewportWorldBounds(committedCameraX, committedCameraY, committedScale, VIEWPORT_QUERY_PADDING_CSS_PX, committedCameraAngle);
 
   ctx.save();
-  ctx.setTransform(
-    devicePixelRatioValue * committedScale,
-    0,
-    0,
-    devicePixelRatioValue * committedScale,
-    devicePixelRatioValue * committedCameraX,
-    devicePixelRatioValue * committedCameraY
-  );
+  ctx.setTransform(...cameraCanvasTransform(committedCameraX, committedCameraY, committedScale, committedCameraAngle, devicePixelRatioValue));
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   paintStrokesInBounds(worldViewport, false);
@@ -3097,8 +3113,8 @@ function renderFullScene() {
 // total stroke count. Only valid when the shift is a whole number of device
 // pixels (nothing is resampled); otherwise the caller falls back to a full
 // redraw. Expects committedCamera* to already hold the new camera.
-function renderPannedScene(previousCameraX, previousCameraY, previousScale) {
-  if (!canvasViewIsValid || previousScale !== committedScale) return false;
+function renderPannedScene(previousCameraX, previousCameraY, previousScale, previousAngle = 0) {
+  if (!canvasViewIsValid || previousScale !== committedScale || previousAngle !== committedCameraAngle) return false;
 
   const dpr = devicePixelRatioValue;
   const exactShiftX = (committedCameraX - previousCameraX) * dpr;
@@ -3120,9 +3136,6 @@ function renderPannedScene(previousCameraX, previousCameraY, previousScale) {
   if (shiftY > 0) exposed.push([columnStart, 0, columnWidth, shiftY]);
   else if (shiftY < 0) exposed.push([columnStart, height + shiftY, columnWidth, -shiftY]);
 
-  const scaleDevice = dpr * committedScale;
-  const paddingWorld = VIEWPORT_QUERY_PADDING_CSS_PX / Math.abs(committedScale);
-
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'copy';
@@ -3137,15 +3150,14 @@ function renderPannedScene(previousCameraX, previousCameraY, previousScale) {
     ctx.rect(rx, ry, rw, rh);
     ctx.clip();
     ctx.clearRect(rx, ry, rw, rh);
-    ctx.setTransform(scaleDevice, 0, 0, scaleDevice, dpr * committedCameraX, dpr * committedCameraY);
+    ctx.setTransform(...cameraCanvasTransform(committedCameraX, committedCameraY, committedScale, committedCameraAngle, dpr));
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    paintStrokesInBounds([
-      (rx / dpr - committedCameraX) / committedScale - paddingWorld,
-      (ry / dpr - committedCameraY) / committedScale - paddingWorld,
-      ((rx + rw) / dpr - committedCameraX) / committedScale + paddingWorld,
-      ((ry + rh) / dpr - committedCameraY) / committedScale + paddingWorld
-    ], true);
+    // Each exposed strip is converted through its four screen corners, so a rotated frame stays correct.
+    paintStrokesInBounds(ViewportMath.screenRectWorldBounds(
+      committedCameraX, committedCameraY, committedScale, committedCameraAngle,
+      rx / dpr, ry / dpr, (rx + rw) / dpr, (ry + rh) / dpr, VIEWPORT_QUERY_PADDING_CSS_PX
+    ), true);
     ctx.restore();
   }
   ctx.restore();
@@ -3168,7 +3180,7 @@ function cancelFullRedraw() {
 }
 
 function cameraStatesMatch() {
-  return cameraX === committedCameraX && cameraY === committedCameraY && scale === committedScale;
+  return cameraX === committedCameraX && cameraY === committedCameraY && scale === committedScale && cameraAngle === committedCameraAngle;
 }
 
 function clearCameraPreviewStyle() {
@@ -3186,7 +3198,8 @@ function applyCameraPreview() {
 
   const matrix = ViewportMath.previewMatrix(
     committedCameraX, committedCameraY, committedScale,
-    cameraX, cameraY, scale
+    cameraX, cameraY, scale,
+    committedCameraAngle, cameraAngle
   );
   if (!matrix) return;
 
@@ -3227,15 +3240,17 @@ function commitCameraExactNow(force = false) {
   const previousCameraX = committedCameraX;
   const previousCameraY = committedCameraY;
   const previousScale = committedScale;
+  const previousAngle = committedCameraAngle;
   committedCameraX = cameraX;
   committedCameraY = cameraY;
   committedScale = scale;
+  committedCameraAngle = cameraAngle;
   saveViewSoon();
 
   if (force || changed || !canvasViewIsValid) {
     // A plain pan of a valid exact bitmap can reuse it; forced commits and
     // zooms always repaint from the vector model.
-    const reused = !force && changed && renderPannedScene(previousCameraX, previousCameraY, previousScale);
+    const reused = !force && changed && renderPannedScene(previousCameraX, previousCameraY, previousScale, previousAngle);
     if (!reused) renderFullScene();
   }
 }
@@ -3248,7 +3263,8 @@ function adaptiveExactCommitIntervalMs() {
 function previewMetrics() {
   const matrix = ViewportMath.previewMatrix(
     committedCameraX, committedCameraY, committedScale,
-    cameraX, cameraY, scale
+    cameraX, cameraY, scale,
+    committedCameraAngle, cameraAngle
   );
   if (!matrix) return null;
   return {
@@ -3318,14 +3334,7 @@ function drawIncrementalSegment(stroke, startX, startY, endX, endY) {
   if (!canvasViewIsValid || cameraPreviewActive || !cameraStatesMatch()) return;
 
   ctx.save();
-  ctx.setTransform(
-    devicePixelRatioValue * scale,
-    0,
-    0,
-    devicePixelRatioValue * scale,
-    devicePixelRatioValue * cameraX,
-    devicePixelRatioValue * cameraY
-  );
+  ctx.setTransform(...cameraCanvasTransform(cameraX, cameraY, scale, cameraAngle, devicePixelRatioValue));
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   ctx.beginPath();
@@ -3363,6 +3372,7 @@ function applyResize() {
   committedCameraX = cameraX;
   committedCameraY = cameraY;
   committedScale = scale;
+  committedCameraAngle = cameraAngle;
   if (backingChanged || cssSizeChanged || !canvasViewIsValid) scheduleFullRedraw();
   renderTraceReference();
 }
@@ -3378,8 +3388,9 @@ applyResize();
 function updateCursorSize() {
   if (!customCursor) return;
   const brushSize = parseInt(brushSizeInput.value, 10);
-  const radius = (brushSize / 2) * scale;
-  const outerSize = Math.max(12, radius + 6) * 2;
+  if (!Number.isFinite(brushSize)) return;
+  const strokeDiameter = brushSize * scale;
+  const outerSize = Math.max(6, strokeDiameter + 2); // +2 = the 1px border on each side
   customCursor.style.width = `${outerSize}px`;
   customCursor.style.height = `${outerSize}px`;
 }
@@ -3906,16 +3917,36 @@ function releaseInputPointer(id) {
 // Plan: docs/implementation-plans/ART_TRAINER_TOUCH_STAGE1_PLAN.md
 const TOUCH_DRAW_DELAY_MS = 60; // a lone finger starts its stroke after this, or on a small move
 const TOUCH_DRAW_MOVE_PX = 2;
+// Two-finger twist (rotation). A twist must pass the dead zone before the canvas turns, so an
+// ordinary pinch or pan does not wobble it. Releasing within the snap range returns it upright.
+const ROTATION_DEAD_ZONE_RAD = 6 * Math.PI / 180;
+const ROTATION_SNAP_RAD = 5 * Math.PI / 180;
+const ROTATION_MIN_FINGER_DIST_PX = 30; // the finger angle is unstable when the fingers are this close
 
 function touchMidpointAndSpread() {
   const [a, b] = touchPoints.values();
-  return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, dist: Math.hypot(b.x - a.x, b.y - a.y) };
+  return {
+    cx: (a.x + b.x) / 2,
+    cy: (a.y + b.y) / 2,
+    dist: Math.hypot(b.x - a.x, b.y - a.y),
+    angle: Math.atan2(b.y - a.y, b.x - a.x)
+  };
 }
 
 function rebaseTouchGesture() {
   if (touchPoints.size < 2) return;
   const m = touchMidpointAndSpread();
-  touchGesture = { lastCx: m.cx, lastCy: m.cy, lastDist: m.dist };
+  // A new gesture starts locked unless the canvas is already turned. Re-basing inside one
+  // gesture (a third finger landing or lifting) keeps the current lock state.
+  const rotationUnlocked = touchGesture ? touchGesture.rotationUnlocked : cameraAngle !== 0;
+  touchGesture = {
+    lastCx: m.cx,
+    lastCy: m.cy,
+    lastDist: m.dist,
+    lastAngle: m.angle,
+    accumDelta: 0,
+    rotationUnlocked
+  };
 }
 
 function clearPendingTouch() {
@@ -3941,10 +3972,53 @@ function startPendingTouchStroke() {
 
 function endTouchGesture() {
   if (!touchGesture) return;
+  if (rotationFrame !== null) {
+    cancelAnimationFrame(rotationFrame);
+    rotationFrame = null;
+  }
+  // Releasing within a few degrees of upright snaps the canvas exactly upright about the last midpoint.
+  let snapped = false;
+  if (cameraAngle !== 0 && Math.abs(cameraAngle) < ROTATION_SNAP_RAD) {
+    const upright = ViewportMath.rotateAroundPoint(cameraX, cameraY, cameraAngle, touchGesture.lastCx, touchGesture.lastCy, -cameraAngle);
+    if (upright) {
+      cameraX = upright.cameraX;
+      cameraY = upright.cameraY;
+      cameraAngle = upright.angle;
+      snapped = true;
+    }
+  }
   touchGesture = null;
   isPanning = false;
   document.body.classList.remove('is-panning');
-  if (cameraPreviewActive || !cameraStatesMatch()) commitCameraExactNow();
+  updateRotationUi();
+  if (snapped) commitCameraExactNow(true);
+  else if (cameraPreviewActive || !cameraStatesMatch()) commitCameraExactNow();
+}
+
+// Turns one frame's change in finger angle into a canvas rotation step (radians).
+// Returns 0 while the fingers are too close, and holds back the first few degrees of a twist.
+function twistDeltaForFrame(m) {
+  const gesture = touchGesture;
+  const step = ViewportMath.normalizeAngle(m.angle - gesture.lastAngle);
+  gesture.lastAngle = m.angle;
+  if (m.dist < ROTATION_MIN_FINGER_DIST_PX) return 0;
+  if (gesture.rotationUnlocked) return step;
+  gesture.accumDelta += step;
+  if (Math.abs(gesture.accumDelta) < ROTATION_DEAD_ZONE_RAD) return 0;
+  // Past the dead zone, turn by the excess only, so the canvas does not jump.
+  const excess = gesture.accumDelta - Math.sign(gesture.accumDelta) * ROTATION_DEAD_ZONE_RAD;
+  gesture.rotationUnlocked = true;
+  gesture.accumDelta = 0;
+  return excess;
+}
+
+// A turned frame cannot use the preview path, so it renders exact, at most once per animation frame.
+function scheduleRotationRender() {
+  if (rotationFrame !== null) return;
+  rotationFrame = requestAnimationFrame(() => {
+    rotationFrame = null;
+    commitCameraExactNow(true);
+  });
 }
 
 function applyTouchGestureMove() {
@@ -3966,6 +4040,19 @@ function applyTouchGestureMove() {
       zoomed = true;
     }
   }
+  // Twist last, about the current midpoint.
+  const delta = twistDeltaForFrame(m);
+  let turned = false;
+  if (delta !== 0) {
+    const next = ViewportMath.rotateAroundPoint(cameraX, cameraY, cameraAngle, m.cx, m.cy, delta);
+    if (next) {
+      cameraX = next.cameraX;
+      cameraY = next.cameraY;
+      cameraAngle = next.angle;
+      turned = true;
+    }
+  }
+
   touchGesture.lastCx = m.cx;
   touchGesture.lastCy = m.cy;
   touchGesture.lastDist = m.dist;
@@ -3974,7 +4061,17 @@ function applyTouchGestureMove() {
     updateZoomReadout();
     saveViewSoon();
   }
+  if (turned) {
+    saveViewSoon();
+    updateRotationUi();
+  }
   updateCursorSize();
+
+  // The angle differs from the committed frame, so the preview cannot show it: render exact.
+  if (cameraAngle !== committedCameraAngle) {
+    scheduleRotationRender();
+    return;
+  }
 
   // No stroke can be open during a gesture, so there is no recognition scale to update.
   if (!canvasViewIsValid) {
@@ -4210,6 +4307,37 @@ function updateZoomReadout() {
   zoomIndicator.textContent = `${Math.round(scale * 100)}%`;
 }
 
+// --- Rotation reset: shown only while the canvas is turned ---
+const rotationResetButton = document.getElementById('rotation-reset-btn');
+
+function updateRotationUi() {
+  if (!rotationResetButton) return;
+  rotationResetButton.hidden = Math.abs(cameraAngle) < 1e-6;
+}
+
+// Turns the canvas back to upright about the centre of the viewport.
+function resetRotation() {
+  if (dataOperationInProgress || isDrawing || isPanning || cameraAngle === 0) return;
+  const turned = ViewportMath.rotateAroundPoint(
+    cameraX, cameraY, cameraAngle,
+    window.innerWidth / 2, window.innerHeight / 2, -cameraAngle
+  );
+  if (!turned) return;
+  if (promptRawCandidates.length) interruptActivePromptAttempt(false);
+  cameraX = turned.cameraX;
+  cameraY = turned.cameraY;
+  cameraAngle = turned.angle;
+  if (rotationFrame !== null) {
+    cancelAnimationFrame(rotationFrame);
+    rotationFrame = null;
+  }
+  commitCameraExactNow(true);
+  saveViewNow();
+  updateRotationUi();
+}
+
+rotationResetButton?.addEventListener('click', resetRotation);
+
 window.addEventListener('pagehide', saveViewNow);
 
 // Hides the chrome only. The tracing ghost (#trace-reference-layer) is never touched here.
@@ -4220,6 +4348,7 @@ function setUiHidden(hidden) {
 
 setUiHidden(DISPLAY_CONFIG.startUiHidden);
 updateZoomReadout();
+updateRotationUi();
 
 let isSpacePressed = false;
 window.addEventListener('keydown', (e) => {
@@ -4479,6 +4608,7 @@ document.getElementById('clear-btn')?.addEventListener('click', () => {
     committedCameraX = cameraX;
     committedCameraY = cameraY;
     committedScale = scale;
+    committedCameraAngle = cameraAngle;
     scheduleFullRedraw();
   }
   if (statsDrawerState.mode === 'relationships') renderStatsDrawer();

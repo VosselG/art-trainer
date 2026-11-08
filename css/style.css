@@ -398,6 +398,29 @@ html, body {
 }
 .zoom-indicator[hidden] { display: none; }
 
+/* Rotation reset: shown only while the canvas is turned. Sits directly above the zoom readout. */
+.rotation-reset-btn {
+  position: absolute;
+  bottom: 60px;
+  left: 24px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  color: var(--text-color);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  cursor: pointer;
+  z-index: 100;
+}
+.rotation-reset-btn[hidden] { display: none; }
+.rotation-reset-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.rotation-reset-btn:active { transform: translateY(1px); }
+
 /* F12: hide the interface. The tracing ghost (#trace-reference-layer) is not listed, so it stays. */
 body.ui-hidden .ui-element,
 body.ui-hidden #prompt-station,
