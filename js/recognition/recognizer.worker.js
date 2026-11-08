@@ -1,7 +1,7 @@
-// js/recognizer.worker.js
+// js/recognition/recognizer.worker.js
 // Off-main-thread stroke clustering + classification.
 
-importScripts('../lib/pdollar.js', './shape-classifier.js', './recognition-core.js');
+importScripts('../../lib/pdollar.js', './shape-classifier.js', './recognition-core.js');
 
 const recognizer = ShapeClassifier.createPrimitiveRecognizer();
 

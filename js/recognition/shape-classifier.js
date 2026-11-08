@@ -1,4 +1,4 @@
-// js/shape-classifier.js
+// js/recognition/shape-classifier.js
 // Shared, dependency-free geometry + ensemble shape classification engine.
 // Runs identically inside a Web Worker or on the main thread (fallback mode).
 // Requires lib/pdollar.js to be loaded first (for Point / PDollarRecognizer).

@@ -1,0 +1,572 @@
+// --- Event-driven Canvas 2D rendering + spatial culling ---
+
+let fullRedrawFrame = null;
+let previewFrame = null;
+let canvasViewIsValid = false;
+let cameraPreviewActive = false;
+let panCommitTimer = null;
+let wheelIdleTimer = null;
+let wheelMaxTimer = null;
+let lastExactCommitTime = 0;
+let lastExactRenderMs = 0;
+let recentExactRenderMsEMA = 0;
+let cameraGeneration = 0;
+let resizeFrame = null;
+
+function canvasBackgroundColor() {
+  return getComputedStyle(document.body).getPropertyValue('--bg-color').trim() || '#000000';
+}
+
+function drawStrokePath(targetCtx, stroke) {
+  if (!stroke || !Array.isArray(stroke.coords) || stroke.coords.length < 4) return;
+  const coords = stroke.coords;
+  targetCtx.beginPath();
+  targetCtx.lineWidth = stroke.width;
+  targetCtx.strokeStyle = stroke.color;
+  targetCtx.moveTo(coords[0], coords[1]);
+  for (let i = 2; i < coords.length; i += 2) targetCtx.lineTo(coords[i], coords[i + 1]);
+  targetCtx.stroke();
+}
+
+function strokeIntersects(stroke, bounds) {
+  return !!stroke && stroke.minX <= bounds[2] && stroke.maxX >= bounds[0] &&
+    stroke.minY <= bounds[3] && stroke.maxY >= bounds[1];
+}
+
+// Paints every stroke intersecting `worldBounds` with the context transform the
+// caller has already set. `strictBounds` forces a per-stroke bounds test even
+// when the spatial index reports that the whole drawing is inside the query,
+// which partial (strip) repaints need so they do not replay the entire drawing.
+function paintStrokesInBounds(worldBounds, strictBounds) {
+  const query = spatialGrid.query(worldBounds, strokes);
+
+  if (query.mode === 'all' && !strictBounds) {
+    for (let i = 0; i < strokes.length; i++) {
+      const stroke = strokes[i];
+      if (stroke === currentStroke) continue;
+      drawStrokePath(ctx, stroke);
+    }
+  } else if (query.mode === 'linear' || query.mode === 'all') {
+    for (let i = 0; i < strokes.length; i++) {
+      const stroke = strokes[i];
+      if (stroke === currentStroke) continue;
+      if (strokeIntersects(stroke, worldBounds)) drawStrokePath(ctx, stroke);
+    }
+  } else {
+    const ids = query.ids;
+    for (let i = 0; i < ids.length; i++) drawStrokePath(ctx, strokes[ids[i]]);
+  }
+
+  // Active strokes are intentionally not inserted into the spatial grid until
+  // completion, so an exact redraw during capture paints it separately.
+  if (currentStroke && strokeIntersects(currentStroke, worldBounds)) drawStrokePath(ctx, currentStroke);
+}
+
+function recordExactRender(renderStartedAt) {
+  const renderEndedAt = performance.now();
+  lastExactRenderMs = Math.max(0, renderEndedAt - renderStartedAt);
+  recentExactRenderMsEMA = recentExactRenderMsEMA === 0
+    ? lastExactRenderMs
+    : recentExactRenderMsEMA * 0.8 + lastExactRenderMs * 0.2;
+  lastExactCommitTime = renderEndedAt;
+}
+
+function renderFullScene() {
+  fullRedrawFrame = null;
+  const renderStartedAt = performance.now();
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.restore();
+
+  const worldViewport = viewportWorldBounds(committedCameraX, committedCameraY, committedScale, VIEWPORT_QUERY_PADDING_CSS_PX, committedCameraAngle);
+
+  ctx.save();
+  ctx.setTransform(...cameraCanvasTransform(committedCameraX, committedCameraY, committedScale, committedCameraAngle, devicePixelRatioValue));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  paintStrokesInBounds(worldViewport, false);
+  ctx.restore();
+
+  canvasViewIsValid = true;
+  recordExactRender(renderStartedAt);
+}
+
+// Pure-translation commit: shift the already-exact bitmap and repaint only the
+// strips the pan exposed, so cost follows the exposed area rather than the
+// total stroke count. Only valid when the shift is a whole number of device
+// pixels (nothing is resampled); otherwise the caller falls back to a full
+// redraw. Expects committedCamera* to already hold the new camera.
+function renderPannedScene(previousCameraX, previousCameraY, previousScale, previousAngle = 0) {
+  if (!canvasViewIsValid || previousScale !== committedScale || previousAngle !== committedCameraAngle) return false;
+
+  const dpr = devicePixelRatioValue;
+  const exactShiftX = (committedCameraX - previousCameraX) * dpr;
+  const exactShiftY = (committedCameraY - previousCameraY) * dpr;
+  const shiftX = Math.round(exactShiftX);
+  const shiftY = Math.round(exactShiftY);
+  if (Math.abs(exactShiftX - shiftX) > 1e-4 || Math.abs(exactShiftY - shiftY) > 1e-4) return false;
+
+  const width = canvas.width;
+  const height = canvas.height;
+  if (Math.abs(shiftX) >= width || Math.abs(shiftY) >= height) return false;
+
+  const renderStartedAt = performance.now();
+  const exposed = [];
+  if (shiftX > 0) exposed.push([0, 0, shiftX, height]);
+  else if (shiftX < 0) exposed.push([width + shiftX, 0, -shiftX, height]);
+  const columnStart = shiftX > 0 ? shiftX : 0;
+  const columnWidth = width - Math.abs(shiftX);
+  if (shiftY > 0) exposed.push([columnStart, 0, columnWidth, shiftY]);
+  else if (shiftY < 0) exposed.push([columnStart, height + shiftY, columnWidth, -shiftY]);
+
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'copy';
+  ctx.drawImage(canvas, shiftX, shiftY);
+  ctx.globalCompositeOperation = 'source-over';
+
+  for (let i = 0; i < exposed.length; i++) {
+    const [rx, ry, rw, rh] = exposed[i];
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.beginPath();
+    ctx.rect(rx, ry, rw, rh);
+    ctx.clip();
+    ctx.clearRect(rx, ry, rw, rh);
+    ctx.setTransform(...cameraCanvasTransform(committedCameraX, committedCameraY, committedScale, committedCameraAngle, dpr));
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    // Each exposed strip is converted through its four screen corners, so a rotated frame stays correct.
+    paintStrokesInBounds(ViewportMath.screenRectWorldBounds(
+      committedCameraX, committedCameraY, committedScale, committedCameraAngle,
+      rx / dpr, ry / dpr, (rx + rw) / dpr, (ry + rh) / dpr, VIEWPORT_QUERY_PADDING_CSS_PX
+    ), true);
+    ctx.restore();
+  }
+  ctx.restore();
+
+  recordExactRender(renderStartedAt);
+  return true;
+}
+
+function scheduleFullRedraw() {
+  canvasViewIsValid = false;
+  if (fullRedrawFrame !== null) return;
+  fullRedrawFrame = requestAnimationFrame(renderFullScene);
+}
+
+function cancelFullRedraw() {
+  if (fullRedrawFrame !== null) {
+    cancelAnimationFrame(fullRedrawFrame);
+    fullRedrawFrame = null;
+  }
+}
+
+function cameraStatesMatch() {
+  return cameraX === committedCameraX && cameraY === committedCameraY && scale === committedScale && cameraAngle === committedCameraAngle;
+}
+
+function clearCameraPreviewStyle() {
+  cameraPreviewActive = false;
+  canvas.classList.remove('camera-preview-active');
+  canvas.style.transform = '';
+}
+
+function applyCameraPreview() {
+  previewFrame = null;
+  if (cameraStatesMatch()) {
+    clearCameraPreviewStyle();
+    return;
+  }
+
+  const matrix = ViewportMath.previewMatrix(
+    committedCameraX, committedCameraY, committedScale,
+    cameraX, cameraY, scale,
+    committedCameraAngle, cameraAngle
+  );
+  if (!matrix) return;
+
+  cameraPreviewActive = true;
+  canvas.classList.add('camera-preview-active');
+  canvas.style.transform = `matrix(${matrix.ratio}, 0, 0, ${matrix.ratio}, ${matrix.tx}, ${matrix.ty})`;
+}
+
+function requestCameraPreview() {
+  if (previewFrame !== null) return;
+  previewFrame = requestAnimationFrame(applyCameraPreview);
+}
+
+function clearCameraTimers() {
+  if (panCommitTimer !== null) clearTimeout(panCommitTimer);
+  if (wheelIdleTimer !== null) clearTimeout(wheelIdleTimer);
+  if (wheelMaxTimer !== null) clearTimeout(wheelMaxTimer);
+  panCommitTimer = null;
+  wheelIdleTimer = null;
+  wheelMaxTimer = null;
+}
+
+function cancelCameraScheduling() {
+  cameraGeneration++;
+  clearCameraTimers();
+  if (previewFrame !== null) {
+    cancelAnimationFrame(previewFrame);
+    previewFrame = null;
+  }
+}
+
+function commitCameraExactNow(force = false) {
+  cancelCameraScheduling();
+  cancelFullRedraw();
+  clearCameraPreviewStyle();
+
+  const changed = !cameraStatesMatch();
+  const previousCameraX = committedCameraX;
+  const previousCameraY = committedCameraY;
+  const previousScale = committedScale;
+  const previousAngle = committedCameraAngle;
+  committedCameraX = cameraX;
+  committedCameraY = cameraY;
+  committedScale = scale;
+  committedCameraAngle = cameraAngle;
+  saveViewSoon();
+
+  if (force || changed || !canvasViewIsValid) {
+    // A plain pan of a valid exact bitmap can reuse it; forced commits and
+    // zooms always repaint from the vector model.
+    const reused = !force && changed && renderPannedScene(previousCameraX, previousCameraY, previousScale, previousAngle);
+    if (!reused) renderFullScene();
+  }
+}
+
+function adaptiveExactCommitIntervalMs() {
+  const costBased = recentExactRenderMsEMA * PAN_RENDER_COST_MULTIPLIER;
+  return Math.max(PAN_MIN_EXACT_COMMIT_MS, Math.min(PAN_MAX_EXACT_COMMIT_MS, costBased || PAN_MIN_EXACT_COMMIT_MS));
+}
+
+function previewMetrics() {
+  const matrix = ViewportMath.previewMatrix(
+    committedCameraX, committedCameraY, committedScale,
+    cameraX, cameraY, scale,
+    committedCameraAngle, cameraAngle
+  );
+  if (!matrix) return null;
+  return {
+    matrix,
+    exposureExceeded:
+      Math.abs(matrix.tx) >= window.innerWidth * PAN_EXPOSURE_FRACTION ||
+      Math.abs(matrix.ty) >= window.innerHeight * PAN_EXPOSURE_FRACTION,
+    zoomRatioExceeded: matrix.ratio < ZOOM_PREVIEW_RATIO_MIN || matrix.ratio > ZOOM_PREVIEW_RATIO_MAX
+  };
+}
+
+function schedulePanExactCommit() {
+  const metrics = previewMetrics();
+  const forceSoon = !!(metrics && metrics.exposureExceeded);
+
+  if (panCommitTimer !== null) {
+    if (!forceSoon) return;
+    clearTimeout(panCommitTimer);
+    panCommitTimer = null;
+  }
+
+  const generation = cameraGeneration;
+  const elapsed = Math.max(0, performance.now() - lastExactCommitTime);
+  const minimumInterval = adaptiveExactCommitIntervalMs();
+  const delay = forceSoon ? 0 : Math.max(0, minimumInterval - elapsed);
+  panCommitTimer = setTimeout(() => {
+    panCommitTimer = null;
+    if (generation !== cameraGeneration || !isPanning) return;
+    commitCameraExactNow();
+  }, delay);
+}
+
+function scheduleWheelExactCommit() {
+  const generation = cameraGeneration;
+  const metrics = previewMetrics();
+
+  // Once a transformed bitmap has moved too far from its committed zoom,
+  // refresh it before scaling artifacts become distracting.
+  if (metrics && metrics.zoomRatioExceeded) {
+    commitCameraExactNow();
+    return;
+  }
+
+  if (wheelIdleTimer !== null) clearTimeout(wheelIdleTimer);
+  wheelIdleTimer = setTimeout(() => {
+    wheelIdleTimer = null;
+    if (generation !== cameraGeneration) return;
+    commitCameraExactNow();
+  }, WHEEL_IDLE_COMMIT_MS);
+
+  if (wheelMaxTimer === null) {
+    const adaptiveMax = Math.max(
+      WHEEL_MIN_MAX_PREVIEW_MS,
+      Math.min(WHEEL_MAX_MAX_PREVIEW_MS, adaptiveExactCommitIntervalMs() * 2)
+    );
+    wheelMaxTimer = setTimeout(() => {
+      wheelMaxTimer = null;
+      if (generation !== cameraGeneration) return;
+      commitCameraExactNow();
+    }, adaptiveMax);
+  }
+}
+
+function drawIncrementalSegment(stroke, startX, startY, endX, endY) {
+  // Incremental painting is valid only against an exact frame at the live
+  // camera. beginStroke() forces this condition after camera previews.
+  if (!canvasViewIsValid || cameraPreviewActive || !cameraStatesMatch()) return;
+
+  ctx.save();
+  ctx.setTransform(...cameraCanvasTransform(cameraX, cameraY, scale, cameraAngle, devicePixelRatioValue));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.lineWidth = stroke.width;
+  ctx.strokeStyle = stroke.color;
+  ctx.moveTo(startX, startY);
+  ctx.lineTo(endX, endY);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function applyResize() {
+  resizeFrame = null;
+  cancelCameraScheduling();
+  clearCameraPreviewStyle();
+
+  const nextDpr = window.devicePixelRatio || 1;
+  const cssWidth = Math.max(1, window.innerWidth);
+  const cssHeight = Math.max(1, window.innerHeight);
+  const targetWidth = Math.max(1, Math.round(cssWidth * nextDpr));
+  const targetHeight = Math.max(1, Math.round(cssHeight * nextDpr));
+  const backingChanged = canvas.width !== targetWidth || canvas.height !== targetHeight;
+  const widthCss = `${cssWidth}px`;
+  const heightCss = `${cssHeight}px`;
+  const cssSizeChanged = canvas.style.width !== widthCss || canvas.style.height !== heightCss;
+
+  devicePixelRatioValue = nextDpr;
+  if (backingChanged) {
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+  }
+  if (canvas.style.width !== widthCss) canvas.style.width = widthCss;
+  if (canvas.style.height !== heightCss) canvas.style.height = heightCss;
+
+  committedCameraX = cameraX;
+  committedCameraY = cameraY;
+  committedScale = scale;
+  committedCameraAngle = cameraAngle;
+  if (backingChanged || cssSizeChanged || !canvasViewIsValid) scheduleFullRedraw();
+  renderTraceReference();
+}
+
+function scheduleResize() {
+  if (resizeFrame !== null) return;
+  resizeFrame = requestAnimationFrame(applyResize);
+}
+
+window.addEventListener('resize', scheduleResize);
+applyResize();
+
+function updateCursorSize() {
+  if (!customCursor) return;
+  const brushSize = parseInt(brushSizeInput.value, 10);
+  if (!Number.isFinite(brushSize)) return;
+  const strokeDiameter = brushSize * scale;
+  const outerSize = Math.max(6, strokeDiameter + 2); // +2 = the 1px border on each side
+  customCursor.style.width = `${outerSize}px`;
+  customCursor.style.height = `${outerSize}px`;
+  customCursor.classList.toggle('is-small', outerSize < 14);
+}
+
+function beginStroke(clientX, clientY) {
+  if (isDrawing || isPanning) return;
+
+  // Never paint incrementally into a temporarily transformed bitmap.
+  if (cameraPreviewActive || !cameraStatesMatch() || !canvasViewIsValid) commitCameraExactNow(true);
+
+  isDrawing = true;
+  document.body.classList.add('is-drawing');
+  hasUnsavedChanges = true;
+
+  const brushSize = parseInt(brushSizeInput.value, 10);
+  const color = getComputedStyle(document.body).getPropertyValue('--text-color').trim();
+  const firstPoint = toWorld(clientX, clientY);
+  const radius = brushSize / 2;
+
+  currentStroke = {
+    width: brushSize,
+    color,
+    coords: [firstPoint.x, firstPoint.y],
+    minX: firstPoint.x - radius,
+    minY: firstPoint.y - radius,
+    maxX: firstPoint.x + radius,
+    maxY: firstPoint.y + radius
+  };
+  strokes.push(currentStroke);
+  currentStrokeIndex = strokes.length - 1;
+  activeRecognitionMeta = createRecognitionMeta(firstPoint.x, firstPoint.y);
+  beginPracticeStroke(clientX, clientY);
+}
+
+function appendStrokePoint(point, force = false, clientX = null, clientY = null) {
+  if (!isDrawing || !currentStroke) return false;
+
+  const coords = currentStroke.coords;
+  const previousX = coords[coords.length - 2];
+  const previousY = coords[coords.length - 1];
+  const dx = point.x - previousX;
+  const dy = point.y - previousY;
+  if (dx * dx + dy * dy <= 1e-20) return false;
+
+  if (!force && !StrokeOptimizer.shouldAcceptFlatPoint(
+    coords,
+    point.x,
+    point.y,
+    scale,
+    SAMPLE_MIN_DISTANCE_CSS_PX,
+    SAMPLE_MAX_WORLD_DISTANCE
+  )) return false;
+
+  coords.push(point.x, point.y);
+  recordAcceptedPracticePoint(point, clientX, clientY, force);
+  const radius = currentStroke.width / 2;
+  currentStroke.minX = Math.min(currentStroke.minX, point.x - radius);
+  currentStroke.minY = Math.min(currentStroke.minY, point.y - radius);
+  currentStroke.maxX = Math.max(currentStroke.maxX, point.x + radius);
+  currentStroke.maxY = Math.max(currentStroke.maxY, point.y + radius);
+  updateRecognitionBBox(point.x, point.y);
+  drawIncrementalSegment(currentStroke, previousX, previousY, point.x, point.y);
+  hasUnsavedChanges = true;
+  return true;
+}
+
+function finishStroke(clientX, clientY) {
+  if (!isDrawing || !currentStroke) return;
+
+  // Preserve the true release endpoint even when closer than the live sample threshold.
+  if (Number.isFinite(clientX) && Number.isFinite(clientY)) appendStrokePoint(toWorld(clientX, clientY), true, clientX, clientY);
+
+  const captureScale = activeRecognitionMeta ? activeRecognitionMeta.scale : scale;
+  if (activeRecognitionMeta) activeRecognitionMeta.endTime = performance.now();
+
+  const cornerAnalysis = CornerAnalysis.analyzeStroke(currentStroke.coords, captureScale);
+  const directionAnalysis = StrokeDirectionAnalysis.analyzeSubpaths(
+    activePracticeStroke ? activePracticeStroke.directionSubpaths : []
+  );
+  const recognitionMeta = recognitionMetaSnapshot();
+  const promptStrokeRawCoords = currentStroke.coords.slice();
+  const completedPracticeDistance = activePracticeStroke ? activePracticeStroke.pathDistanceCssPx : 0;
+  // Account the finishing stroke before recognition can answer. This keeps the
+  // synchronous fallback and asynchronous worker paths prompt-equivalent.
+  if (Number.isFinite(completedPracticeDistance) && completedPracticeDistance > 0) {
+    const promptBeforeRecognition = promptSession.snapshot();
+    if (promptBeforeRecognition.state === 'active' && promptBeforeRecognition.active) {
+      const drawingMs = activePracticeStroke && Number.isFinite(activePracticeStroke.gestureStartMs)
+        ? Math.max(0, performance.now() - activePracticeStroke.gestureStartMs) : 0;
+      promptSession.recordStroke(drawingMs);
+      capturePromptRawEvidence(recognitionMeta,activePracticeStroke);
+    }
+  }
+  if (recognitionMeta) recognitionEngine.addStroke(recognitionMeta, currentStroke.coords);
+
+  simplifyCurrentStroke(captureScale);
+  // <=2-point strokes do not need simplification, but still need exact final bounds.
+  StrokeStore.recomputeBounds(currentStroke);
+
+  if (currentStroke.coords.length >= 4) {
+    spatialGrid.insert(currentStrokeIndex, [
+      currentStroke.minX,
+      currentStroke.minY,
+      currentStroke.maxX,
+      currentStroke.maxY
+    ]);
+  }
+
+  // Record one coherent lifetime practice event only for a real, non-zero
+  // drawing gesture. Recognition success/failure has no effect on telemetry.
+  if (Number.isFinite(completedPracticeDistance) && completedPracticeDistance > 0) {
+    if (practiceStats.recordStroke({
+      distanceCssPx: completedPracticeDistance,
+      cornerAnglesDeg: cornerAnalysis.anglesDeg
+    })) updatePracticeHUD();
+    historyStats.recordStroke({
+      distanceCssPx: completedPracticeDistance,
+      cornerAnglesDeg: cornerAnalysis.anglesDeg,
+      directionRuns: directionAnalysis.runs
+    });
+  }
+  if (directionAnalysis.runs.length > 0) {
+    strokeDirectionStats.recordRuns(directionAnalysis.runs);
+  }
+  if (Number.isFinite(completedPracticeDistance) && completedPracticeDistance > 0) {
+    historyStats.updateCoverage(buildCoverageSnapshot());
+
+    const promptBeforeStroke = promptSession.snapshot();
+    if (promptBeforeStroke.state === 'active' && promptBeforeStroke.active) {
+      for (const run of directionAnalysis.runs || []) promptDirectionCandidates.push({ ...run });
+      if (promptDirectionCandidates.length > 32) promptDirectionCandidates.splice(0, promptDirectionCandidates.length - 32);
+      for (const corner of cornerAnalysis.corners || []) promptCornerCandidates.push({ angleDeg: Number(corner.angleDeg), legRatio: Number(corner.legRatio), leftLegCssPx: Number(corner.leftLegCssPx), rightLegCssPx: Number(corner.rightLegCssPx), overallScaleCssPx: Number(corner.overallScaleCssPx) });
+      if (promptCornerCandidates.length > 32) promptCornerCandidates.splice(0, promptCornerCandidates.length - 32);
+      const livePrompt = promptSession.snapshot();
+      const target = livePrompt.active && livePrompt.active.target;
+      if (target && ['form','formComposition'].includes(target.family)) {
+        const practicePaths=activePracticeStroke?.directionSubpaths||[],boundary=Number.isInteger(activePracticeStroke?.promptBoundarySubpathIndex)?activePracticeStroke.promptBoundarySubpathIndex:0,endedAtMs=Date.now();
+        for(const [pathIndex,path] of practicePaths.slice(boundary).entries()){
+          const cssCoords=Array.from(path||[]);if(cssCoords.length<4)continue;
+          const formStrokeBase={id:`${recognitionMeta?recognitionMeta.id:recognitionStrokeId}:${pathIndex}`,coords:cssCoords,scale:1,sequence:++promptFormStrokeSequence,endedAtMs};
+          if(typeof FormAttemptMatcher!=='undefined'&&FormAttemptMatcher&&typeof FormAttemptMatcher.boundsOfStroke==='function')formStrokeBase.bounds=FormAttemptMatcher.boundsOfStroke(formStrokeBase);
+          promptFormStrokes.push(formStrokeBase);
+        }
+        if (promptFormStrokes.length > 96) promptFormStrokes.splice(0, promptFormStrokes.length - 96);
+        queueFormPromptAnalysis();
+      }
+      updatePromptApproximation();
+      if(target&&['direction','corner','primitive'].includes(target.family)&&promptApproximationResult?.accepted)completeActivePrompt({source:'attempt-evaluator',evaluatorResult:promptApproximationResult});
+    }
+  }
+  if (statsDrawerState.mode === 'stroke-direction' && directionAnalysis.runs.length > 0) {
+    renderStatsDrawer();
+  } else if (statsDrawerState.mode === 'corner-angles' && cornerAnalysis.anglesDeg.length > 0) {
+    renderStatsDrawer();
+  } else if (statsDrawerState.mode === 'history' && completedPracticeDistance > 0) {
+    renderStatsDrawer();
+  }
+
+  currentStroke = null;
+  currentStrokeIndex = -1;
+  activeRecognitionMeta = null;
+  activePracticeStroke = null;
+  isDrawing = false;
+  document.body.classList.remove('is-drawing');
+  scheduleAutosaveAfterCompletedStroke();
+}
+
+brushSizeInput.addEventListener('input', (e) => {
+  sizeDisplay.textContent = `${e.target.value}px`;
+  updateCursorSize();
+});
+
+const toolGroup = document.querySelector('.tool-group');
+toolGroup.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if(dataOperationInProgress)return;
+  const step = e.deltaY < 0 ? 1 : -1;
+  const currentValue = parseInt(brushSizeInput.value, 10);
+  const min = parseInt(brushSizeInput.min, 10);
+  const max = parseInt(brushSizeInput.max, 10);
+
+  let newValue = currentValue + step;
+  if (newValue < min) newValue = min;
+  if (newValue > max) newValue = max;
+
+  if (newValue !== currentValue) {
+    brushSizeInput.value = newValue;
+    brushSizeInput.dispatchEvent(new Event('input'));
+  }
+});
+
+inputSurface.addEventListener('contextmenu', e => e.preventDefault());
+

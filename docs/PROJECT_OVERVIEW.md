@@ -24,25 +24,11 @@ art-trainer/
 ├── css/
 │   └── style.css
 ├── js/
-│   ├── main.js
-│   ├── recognizer.worker.js
-│   ├── shape-classifier.js
-│   ├── shape-counts.js
-│   ├── practice-stats.js
-│   ├── corner-analysis.js
-│   ├── stroke-direction-analysis.js
-│   ├── stroke-direction-stats.js
-│   ├── shape-variation-stats.js
-│   ├── coverage-analysis.js
-│   ├── history-stats.js
-│   ├── shape-relationship-analysis.js
-│   ├── shape-relationship-stats.js
-│   ├── glide-math.js
-│   ├── spatial-index.js
-│   ├── stroke-optimizer.js
-│   ├── stroke-store.js
-│   ├── stroke-persistence.js
-│   └── viewport-math.js
+│   ├── app/                  (the app script, split into 18 files; see below)
+│   ├── core/                 (storage, stroke store, viewport/zoom/glide math, backup, telemetry codecs)
+│   ├── recognition/          (shape classifier, recognizer and form-detector workers, form analysis)
+│   ├── practice/             (prompt generation, matching, session, evaluator, adaptive selector)
+│   └── stats/                (stats views and analysis for the drawer)
 ├── lib/
 │   └── pdollar.js
 ├── tests/
@@ -52,6 +38,29 @@ art-trainer/
 ```
 
 Replacement release ZIPs intentionally exclude both `.git/` and `single_file_repo/`.
+
+### `js/app/`
+
+The app script was `js/main.js`. It is now split into 18 plain scripts, loaded in numeric order by `index.html`. They share one global scope, so the order matters.
+
+- `01-state.js` — top-level state: canvas, camera, stroke and persistence flags.
+- `02-stores.js` — persistence keys and the telemetry stores.
+- `03-recognition-engine.js` — recognition engine (Worker-backed, main-thread fallback).
+- `04-shape-hud.js` — shape HUD counts.
+- `05-prompt-card.js` — prompt randomizer card: rendering and controls.
+- `06-prompt-lifecycle.js` — prompt attempt lifecycle: evidence, approximation, completion, skip, stop.
+- `07-stats-distributions.js` — stats drawer: variation numbers, distribution bars, coverage and heatmaps.
+- `08-stats-views.js` — stats drawer: shared element helpers and Shapes views.
+- `09-history-views.js` — stats drawer: History and Relationships views.
+- `10-data-settings.js` — Settings: resets, backup export and restore.
+- `11-stats-drawer.js` — stats drawer shell, open/close and Shapes subview navigation.
+- `12-stroke-capture.js` — coordinate conversion and stroke capture helpers.
+- `13-render-and-strokes.js` — canvas 2D rendering, spatial culling and stroke simplification.
+- `14-glide-and-pan.js` — glide navigation and mouse/pen pan.
+- `15-input-touch.js` — canvas input: pointer handling and touch gestures (pan, pinch, twist).
+- `16-input-pointer.js` — ends an active drag when a gesture loses its pointerup.
+- `17-view-controls.js` — zoom readout, F12 interface toggle and rotation reset.
+- `18-autosave-export.js` — incremental autosave, Download PNG and Clear Canvas.
 
 ## 3. Runtime Architecture
 
@@ -73,7 +82,7 @@ canvas directly (classic pan). Glide: the pointer is locked
 virtual stick: direction and distance from centre set a lerped view velocity, with a dead
 zone. Drawing is disabled while gliding; wheel zoom works (centred while locked). Middle
 click, `Esc`, window blur or the browser releasing the lock exits. A centre ring/dot
-indicator replaces the ring cursor. Math lives in `js/glide-math.js`; the loop runs only
+indicator replaces the ring cursor. Math lives in `js/core/glide-math.js`; the loop runs only
 while the view is moving. The glide camera is quantised to whole device pixels so pan
 commits always use the scroll-blit path. Plan/outcome:
 `docs/implementation-plans/ART_TRAINER_GLIDE_NAVIGATION_PLAN.md`.
@@ -144,7 +153,7 @@ The drawer is event-driven. Hidden views do not render continuously, and the pag
 ### Prompt card
 
 - **Idle:** one row of category chips (Line, Shape, Angle, Mixed), each showing its completed count. Dimension (2D/Mixed/3D) and Breadth (Simple/Varied/Full) sit in a collapsed **Options** section; Dimension is still hidden for Line and Angle. **Start practice** follows, then a collapsed **Completed** breakdown: Line, Angle, Triangle, Rectangle, Circle, Relationship, Composition, 3D form, and Total.
-- **Counts** come from `PromptStats.completedTally(snapshot)` in `js/prompt-stats.js`. It reads the existing `byFamily` and `byTargetType` completed counts, so it needs no new storage key and backfills existing history. Only `completed` outcomes count; skipped, stopped and try-again outcomes do not. Duplicate terminal events are counted once. Shape counts triangles, squares (reported as Rectangle) and circles. Counters update in memory as soon as an outcome is applied, so they stay correct when storage is session-only.
+- **Counts** come from `PromptStats.completedTally(snapshot)` in `js/stats/prompt-stats.js`. It reads the existing `byFamily` and `byTargetType` completed counts, so it needs no new storage key and backfills existing history. Only `completed` outcomes count; skipped, stopped and try-again outcomes do not. Duplicate terminal events are counted once. Shape counts triangles, squares (reported as Rectangle) and circles. Counters update in memory as soon as an outcome is applied, so they stay correct when storage is session-only.
 - **Completion:** the flash reads `Recognized - <Category> <n>`, using the category the prompt was started from.
 - **Active:** the instruction title, the reference preview, one approximation line, Try again / Skip / Stop, and a single trace toggle with collapsed controls. The eyebrow and the coaching line are gone from the card.
 - **Warnings:** the session-only message is no longer shown on the card. The "held for recovery" notice appears in Settings under Backups & restore, next to the storage status.
@@ -310,7 +319,7 @@ Stores remain isolated so corruption/reset of one telemetry family does not auto
 art-trainer-view
 ```
 
-Zoom scale and camera position (`js/view-zoom.js`). This is a viewing preference, not telemetry, so no telemetry reset changes it.
+Zoom scale and camera position (`js/core/view-zoom.js`). This is a viewing preference, not telemetry, so no telemetry reset changes it.
 
 ## 6. Reset Semantics
 

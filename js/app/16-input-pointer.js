@@ -1,0 +1,107 @@
+// A gesture can end without a pointerup: the window loses focus, the browser takes the
+// gesture over, or a tablet drops pen contact. Closing the stroke here prevents a latched
+// isDrawing flag, which would reject every later stroke until the page was reloaded.
+function abandonActiveDrag() {
+  if (isDrawing) finishStroke(lastMouseX, lastMouseY);
+  if (isDrawing) {
+    // finishStroke bails out when there is no stroke object; force a clean idle state.
+    isDrawing = false;
+    currentStroke = null;
+    currentStrokeIndex = -1;
+    activeRecognitionMeta = null;
+    activePracticeStroke = null;
+    document.body.classList.remove('is-drawing');
+  }
+  endPanDrag();
+  panPress = null;
+  inputPointerId = null;
+  resetTouchInput();
+}
+
+inputSurface.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'pen') penSeen = true;
+  if (e.pointerType === 'touch') { handleTouchDown(e); return; }
+  if (!acceptsPointerInput(e)) return;
+  if(dataOperationInProgress){e.preventDefault();return;}
+  // A primary press while a stroke is still open means its pointerup never arrived.
+  if (e.button === 0 && isDrawing) abandonActiveDrag();
+  inputPointerId = e.pointerId;
+  captureInputPointer(e.pointerId);
+  if (PAN_BUTTONS.includes(e.button)) {
+    // A quick middle or right click toggles glide mode; holding and moving drags the
+    // canvas directly. Which one it is gets decided as the press unfolds.
+    e.preventDefault();
+    if (glide.active) exitGlide();
+    else panPress = { button: e.button, x: e.clientX, y: e.clientY, time: performance.now(), dragging: false };
+  } else if (e.button === 0 && !isDrawing && !glide.active) {
+    beginStroke(e.clientX, e.clientY);
+  }
+
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'pen') penSeen = true;
+  if (e.pointerType === 'touch') { handleTouchMove(e); return; }
+  if (!acceptsPointerInput(e)) return;
+  const ownsGesture = inputPointerId === null || e.pointerId === inputPointerId;
+  if (glide.active) {
+    glideHandleMove(e);
+  } else if (panPress && ownsGesture && (panPress.dragging || beginPanDragIfMoved(e))) {
+    if (isDrawing) syncPracticeInputPosition(e.clientX, e.clientY);
+    cameraX += e.clientX - lastMouseX;
+    cameraY += e.clientY - lastMouseY;
+    updateCursorSize();
+    if (isDrawing || !canvasViewIsValid) {
+      commitCameraExactNow(true);
+    } else {
+      requestCameraPreview();
+      schedulePanExactCommit();
+    }
+  } else if (isDrawing && currentStroke && ownsGesture && touchStrokeId === null) {
+    appendStrokePoint(toWorld(e.clientX, e.clientY), false, e.clientX, e.clientY);
+  }
+
+  if (customCursor) {
+    customCursor.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate3d(-50%, -50%, 0)`;
+  }
+
+  lastMouseX = e.clientX;
+  lastMouseY = e.clientY;
+});
+
+window.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'touch') { handleTouchEnd(e, false); return; }
+  if (!acceptsPointerInput(e)) return;
+  if (inputPointerId !== null && e.pointerId !== inputPointerId) return;
+  if (panPress && e.button === panPress.button) {
+    const press = panPress;
+    const wasDragging = press.dragging;
+    endPanDrag();
+    panPress = null;
+    const quick = performance.now() - press.time <= PAN_CLICK_MAX_MS;
+    // A pen presses its barrel button to pan; a quick pen click must not latch glide
+    // mode, which would silently disable drawing until Esc or a middle click exits it.
+    const mayToggleGlide = (e.pointerType || 'mouse') !== 'pen';
+    if (!wasDragging && quick && mayToggleGlide && !isDrawing && !glide.active) enterGlide(press.x, press.y);
+  } else if (e.button === 0 && isDrawing && touchStrokeId === null) {
+    finishStroke(e.clientX, e.clientY);
+  }
+  releaseInputPointer(e.pointerId);
+  if (!isDrawing && !panPress) inputPointerId = null;
+});
+
+window.addEventListener('pointercancel', (e) => {
+  if (e.pointerType === 'touch') { handleTouchEnd(e, true); return; }
+  if (!acceptsPointerInput(e)) return;
+  if (inputPointerId !== null && e.pointerId !== inputPointerId) return;
+  abandonActiveDrag();
+});
+
+function isInteractiveKeyboardTarget(target) {
+  if (!target || typeof target !== 'object') return false;
+  const tag = typeof target.tagName === 'string' ? target.tagName.toUpperCase() : '';
+  return tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || target.isContentEditable === true;
+}
+
