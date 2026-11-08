@@ -80,6 +80,14 @@ commits always use the scroll-blit path. Plan/outcome:
 
 ### Input geometry
 
+Canvas input uses **Pointer Events** (`pointerdown` / `pointermove` / `pointerup` /
+`pointercancel`) so a mouse and a pen drive drawing, panning and glide through one path. Touch
+is deliberately ignored. A gesture captures its pointer, and a cancelled, blurred or otherwise
+interrupted gesture is always finalised, so a lost `pointerup` cannot disable drawing for the
+rest of the session. See
+`docs/implementation-plans/ART_TRAINER_PEN_INPUT_TIER1_IMPLEMENTATION_PLAN.md` and
+`tests/pen-selftest.html`.
+
 Incoming points are conservatively distance-filtered. At stroke finish:
 
 1. the release endpoint is preserved;

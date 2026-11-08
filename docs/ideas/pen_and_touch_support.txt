@@ -1,0 +1,4 @@
+Add support for:
+- pen support for windows
+- pen or touch support on phone or tablet
+- touch gestures like two finger drag to pan, pinch to zoom.

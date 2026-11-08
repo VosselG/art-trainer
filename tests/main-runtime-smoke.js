@@ -42,6 +42,13 @@ function eventTarget(extra = {}) {
     },
     dispatch(type, event = {}) {
       if (!('preventDefault' in event)) event.preventDefault = () => {};
+      // Canvas input is modelled as Pointer Events. Unless a scenario says otherwise it
+      // describes a primary mouse, so existing gestures keep their original meaning.
+      if (/^pointer(down|move|up|cancel)$/.test(type)) {
+        if (event.pointerId === undefined) event.pointerId = 1;
+        if (event.pointerType === undefined) event.pointerType = 'mouse';
+        if (event.isPrimary === undefined) event.isPrimary = true;
+      }
       for (const fn of listeners.get(type) || []) fn(event);
     },
     dispatchEvent(event) {
@@ -71,6 +78,12 @@ const canvas = eventTarget({
   toBlob: fn => fn({})
 });
 const inputSurface = eventTarget();
+// Pointer capture is part of the canvas input contract. Record calls so the smoke
+// test can assert that a gesture owns its pointer and releases it again.
+const capturedPointers = new Set();
+inputSurface.setPointerCapture = id => { capturedPointers.add(id); };
+inputSurface.releasePointerCapture = id => { capturedPointers.delete(id); };
+inputSurface.hasPointerCapture = id => capturedPointers.has(id);
 const brush = eventTarget({ value: '1', min: '1', max: '100' });
 const sizeDisplay = eventTarget({ textContent: '' });
 const cursor = eventTarget();
@@ -585,14 +598,14 @@ assert.strictEqual(storage.get('art-trainer-strokes'), legacyStrokeJSON, 'load-o
 
 // Draw a dense straight stroke. Runtime history should use flat coords and RDP
 // should compress the persistent version to its endpoints.
-inputSurface.dispatch('mousedown', { button: 0, clientX: 100, clientY: 100 });
+inputSurface.dispatch('pointerdown', { button: 0, clientX: 100, clientY: 100 });
 assert(body.classList.contains('is-drawing'), 'drawing should mark the body as drawing');
 vm.runInContext('window.saveSession()', sandbox);
 assert.strictEqual(storage.get('art-trainer-strokes'), legacyStrokeJSON, 'unfinished stroke must not trigger legacy migration/autosave');
 for (let i = 1; i <= 500; i++) {
-  sandbox.dispatchWindow('mousemove', { clientX: 100 + i * 0.05, clientY: 100 });
+  sandbox.dispatchWindow('pointermove', { clientX: 100 + i * 0.05, clientY: 100 });
 }
-sandbox.dispatchWindow('mouseup', { button: 0, clientX: 125, clientY: 100 });
+sandbox.dispatchWindow('pointerup', { button: 0, clientX: 125, clientY: 100 });
 assert(!body.classList.contains('is-drawing'), 'drawing interaction class should clear at stroke end');
 assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), 1, 'one real drawing gesture should count once');
 assert.strictEqual(vm.runInContext('strokeDirectionStats.snapshot().runCount', sandbox), 1, 'straight gesture should contribute one direction run');
@@ -658,10 +671,10 @@ const expectedZoomPathDistance = 100 + Math.hypot(100, 50);
 for (const testScale of [0.25, 0.5, 1, 2, 4]) {
   const before = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox);
   vm.runInContext(`cameraX = 0; cameraY = 0; committedCameraX = 0; committedCameraY = 0; scale = ${testScale}; committedScale = ${testScale}; canvasViewIsValid = true;`, sandbox);
-  inputSurface.dispatch('mousedown', { button: 0, clientX: 100, clientY: 100 });
-  sandbox.dispatchWindow('mousemove', { clientX: 200, clientY: 100 });
-  sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 150 });
-  sandbox.dispatchWindow('mouseup', { button: 0, clientX: 300, clientY: 150 });
+  inputSurface.dispatch('pointerdown', { button: 0, clientX: 100, clientY: 100 });
+  sandbox.dispatchWindow('pointermove', { clientX: 200, clientY: 100 });
+  sandbox.dispatchWindow('pointermove', { clientX: 300, clientY: 150 });
+  sandbox.dispatchWindow('pointerup', { button: 0, clientX: 300, clientY: 150 });
   const contribution = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox) - before;
   assert(Math.abs(contribution - expectedZoomPathDistance) < 1e-9, `distance must be zoom-invariant at scale ${testScale}, got ${contribution}`);
 }
@@ -684,23 +697,23 @@ assert(wiggleContribution > 30, 'pre-simplification accepted path should remain 
 // A middle click mid-stroke must not start glide mode: the stroke simply keeps drawing.
 const beforeMiddleDuringStroke = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox);
 const cameraBeforeMiddleClick = vm.runInContext('[cameraX, cameraY]', sandbox);
-inputSurface.dispatch('mousedown', { button: 0, clientX: 700, clientY: 300 });
-sandbox.dispatchWindow('mousemove', { clientX: 710, clientY: 300 });
-inputSurface.dispatch('mousedown', { button: 1, clientX: 710, clientY: 300 });
-sandbox.dispatchWindow('mouseup', { button: 1, clientX: 710, clientY: 300 });
+inputSurface.dispatch('pointerdown', { button: 0, clientX: 700, clientY: 300 });
+sandbox.dispatchWindow('pointermove', { clientX: 710, clientY: 300 });
+inputSurface.dispatch('pointerdown', { button: 1, clientX: 710, clientY: 300 });
+sandbox.dispatchWindow('pointerup', { button: 1, clientX: 710, clientY: 300 });
 assert.strictEqual(vm.runInContext('glide.active', sandbox), false, 'middle click mid-stroke must not enter glide mode');
-sandbox.dispatchWindow('mousemove', { clientX: 810, clientY: 300 });
-sandbox.dispatchWindow('mousemove', { clientX: 820, clientY: 300 });
-sandbox.dispatchWindow('mouseup', { button: 0, clientX: 820, clientY: 300 });
+sandbox.dispatchWindow('pointermove', { clientX: 810, clientY: 300 });
+sandbox.dispatchWindow('pointermove', { clientX: 820, clientY: 300 });
+sandbox.dispatchWindow('pointerup', { button: 0, clientX: 820, clientY: 300 });
 const middleDuringStrokeContribution = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox) - beforeMiddleDuringStroke;
 assert(Math.abs(middleDuringStrokeContribution - 120) < 1e-9, `the whole stroke should count as drawing distance, got ${middleDuringStrokeContribution}`);
 assert.deepStrictEqual(vm.runInContext('[cameraX, cameraY]', sandbox), cameraBeforeMiddleClick, 'middle click mid-stroke must not move the camera');
 
 // Space-key drawing routes through the same lifetime tracker.
 const countBeforeSpace = vm.runInContext('practiceStats.getStrokeCount()', sandbox);
-sandbox.dispatchWindow('mousemove', { clientX: 900, clientY: 400 });
+sandbox.dispatchWindow('pointermove', { clientX: 900, clientY: 400 });
 sandbox.dispatchWindow('keydown', { code: 'Space' });
-sandbox.dispatchWindow('mousemove', { clientX: 915, clientY: 400 });
+sandbox.dispatchWindow('pointermove', { clientX: 915, clientY: 400 });
 sandbox.dispatchWindow('keyup', { code: 'Space' });
 assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), countBeforeSpace + 1, 'Space drawing should count as one stroke');
 
@@ -726,8 +739,8 @@ const readCamera = () => vm.runInContext('({ x: cameraX, y: cameraY, scale })', 
 const glideState = () => vm.runInContext('({ active: glide.active, mode: glide.mode, vx: glide.vx, vy: glide.vy, sx: glide.stickX, sy: glide.stickY })', sandbox);
 const runFrames = (count, ms = 16) => { for (let i = 0; i < count; i++) { advanceTime(ms); flushRaf(); } };
 const middleClick = (x = 300, y = 200) => {
-  inputSurface.dispatch('mousedown', { button: 1, clientX: x, clientY: y });
-  sandbox.dispatchWindow('mouseup', { button: 1, clientX: x, clientY: y });
+  inputSurface.dispatch('pointerdown', { button: 1, clientX: x, clientY: y });
+  sandbox.dispatchWindow('pointerup', { button: 1, clientX: x, clientY: y });
 };
 const glideIsOff = () => !body.classList.contains('is-gliding') && !body.classList.contains('is-panning') &&
   !body.classList.contains('glide-locked') && !glideState().active && !vm.runInContext('isPanning', sandbox);
@@ -742,7 +755,7 @@ assert.strictEqual(activeRafCount(), 0, 'entering glide must not start a render 
 
 // Drawing is disabled while gliding (mouse and Space).
 const strokesBeforeGlideDraw = vm.runInContext('strokes.length', sandbox);
-inputSurface.dispatch('mousedown', { button: 0, clientX: 310, clientY: 210 });
+inputSurface.dispatch('pointerdown', { button: 0, clientX: 310, clientY: 210 });
 sandbox.dispatchWindow('keydown', { code: 'Space' });
 assert.strictEqual(vm.runInContext('isDrawing', sandbox), false, 'drawing must be refused while gliding');
 sandbox.dispatchWindow('keyup', { code: 'Space' });
@@ -750,7 +763,7 @@ assert.strictEqual(vm.runInContext('strokes.length', sandbox), strokesBeforeGlid
 
 // Dead zone: a small push does nothing and the loop idles by itself.
 const cameraAtGlideStart = readCamera();
-sandbox.dispatchWindow('mousemove', { clientX: 305, clientY: 200 });
+sandbox.dispatchWindow('pointermove', { clientX: 305, clientY: 200 });
 runFrames(5);
 assert.deepStrictEqual(readCamera(), cameraAtGlideStart, 'a push inside the dead zone must not move the camera');
 assert.strictEqual(activeRafCount(), 0, 'the glide loop must go idle inside the dead zone');
@@ -758,7 +771,7 @@ assert.strictEqual(activeRafCount(), 0, 'the glide loop must go idle inside the 
 // Push right: the view eases up to speed (lerp) and moves right (camera x decreases).
 const blitsBeforeGlide = drawImageCalls;
 const maxSpeedFor = stick => vm.runInContext(`GlideMath.stickToTargetVelocity(${stick}, 0, GlideMath.maxSpeedPxPerSecond(innerWidth, innerHeight)).x`, sandbox);
-sandbox.dispatchWindow('mousemove', { clientX: 400, clientY: 200 });
+sandbox.dispatchWindow('pointermove', { clientX: 400, clientY: 200 });
 runFrames(1);
 const firstFrame = glideState();
 assert(firstFrame.vx > 0 && firstFrame.vx < maxSpeedFor(100) * 0.3, 'speed must ramp up smoothly, not jump to the target');
@@ -775,30 +788,30 @@ const pendingShiftDevicePx = vm.runInContext('(cameraX - committedCameraX) * dev
 assert(Math.abs(pendingShiftDevicePx - Math.round(pendingShiftDevicePx)) < 1e-6, 'glide camera moves in whole device pixels');
 
 // Pushing further goes faster.
-sandbox.dispatchWindow('mousemove', { clientX: 360, clientY: 200 });
+sandbox.dispatchWindow('pointermove', { clientX: 360, clientY: 200 });
 runFrames(80);
 const slowSpeed = glideState().vx;
-sandbox.dispatchWindow('mousemove', { clientX: 440, clientY: 200 });
+sandbox.dispatchWindow('pointermove', { clientX: 440, clientY: 200 });
 runFrames(80);
 const fastSpeed = glideState().vx;
 assert(slowSpeed > 0 && fastSpeed > slowSpeed, 'a deeper push must glide faster');
 
 // Left, down and up.
 const beforeLeft = readCamera();
-sandbox.dispatchWindow('mousemove', { clientX: 200, clientY: 200 });
+sandbox.dispatchWindow('pointermove', { clientX: 200, clientY: 200 });
 runFrames(80);
 assert(readCamera().x > beforeLeft.x, 'pushing left moves the view left');
-sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 300 });
+sandbox.dispatchWindow('pointermove', { clientX: 300, clientY: 300 });
 const beforeDown = readCamera();
 runFrames(80);
 assert(readCamera().y < beforeDown.y, 'pushing down moves the view down');
-sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 100 });
+sandbox.dispatchWindow('pointermove', { clientX: 300, clientY: 100 });
 const beforeUp = readCamera();
 runFrames(80);
 assert(readCamera().y > beforeUp.y, 'pushing up moves the view up');
 
 // Releasing the stick decays the glide and the loop stops itself (no idle render loop).
-sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 200 });
+sandbox.dispatchWindow('pointermove', { clientX: 300, clientY: 200 });
 let settleFrames = 0;
 while (activeRafCount() > 0 && settleFrames < 400) { runFrames(1); settleFrames++; }
 assert(settleFrames < 400, 'glide loop must stop once the stick is released');
@@ -815,7 +828,7 @@ assert.strictEqual(activeRafCount(), 0, 'exiting glide must return to idle');
 // Escape and window blur also exit, even mid-glide.
 for (const exitInput of [() => sandbox.dispatchWindow('keydown', { key: 'Escape', code: 'Escape', target: {} }), () => sandbox.dispatchWindow('blur', {})]) {
   middleClick();
-  sandbox.dispatchWindow('mousemove', { clientX: 420, clientY: 230 });
+  sandbox.dispatchWindow('pointermove', { clientX: 420, clientY: 230 });
   runFrames(3);
   assert(canvas.style.transform.includes('matrix'), 'mid-glide there is a pending compositor preview');
   exitInput();
@@ -837,10 +850,10 @@ const centreWorldAfter = vm.runInContext('toWorld(innerWidth / 2, innerHeight / 
 assert(Math.abs(centreWorldBefore.x - centreWorldAfter.x) < 1e-6 && Math.abs(centreWorldBefore.y - centreWorldAfter.y) < 1e-6, 'zoom while locked is centred');
 advanceTime(400); flushRaf();
 // Movement deltas accumulate into the stick and clamp at the max radius.
-sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 200, movementX: 60, movementY: 0 });
-sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 200, movementX: 60, movementY: 0 });
+sandbox.dispatchWindow('pointermove', { clientX: 300, clientY: 200, movementX: 60, movementY: 0 });
+sandbox.dispatchWindow('pointermove', { clientX: 300, clientY: 200, movementX: 60, movementY: 0 });
 assert.strictEqual(glideState().sx, 120, 'locked stick accumulates movement deltas');
-sandbox.dispatchWindow('mousemove', { clientX: 300, clientY: 200, movementX: 1000, movementY: 0 });
+sandbox.dispatchWindow('pointermove', { clientX: 300, clientY: 200, movementX: 1000, movementY: 0 });
 assert.strictEqual(glideState().sx, vm.runInContext('GlideMath.DEFAULTS.maxRadius', sandbox), 'locked stick clamps at the maximum radius');
 assert(String(glideIndicatorDotEl.style.transform).includes('translate3d(20px'), 'indicator dot shows the deflection');
 // A zoom mid-glide must not snap the camera back: the loop re-syncs to the zoomed camera.
@@ -859,11 +872,11 @@ assert.strictEqual(activeRafCount(), 0);
 inputSurface.requestPointerLock = () => {};
 middleClick();
 assert.strictEqual(glideState().mode, 'pending');
-sandbox.dispatchWindow('mousemove', { clientX: 400, clientY: 200 });
+sandbox.dispatchWindow('pointermove', { clientX: 400, clientY: 200 });
 assert.strictEqual(glideState().sx, 0, 'stick input is ignored while pointer lock is pending');
 dispatchDocument('pointerlockerror');
 assert.strictEqual(glideState().mode, 'anchor', 'pointer lock errors fall back to the anchored stick');
-sandbox.dispatchWindow('mousemove', { clientX: 340, clientY: 200 });
+sandbox.dispatchWindow('pointermove', { clientX: 340, clientY: 200 });
 assert.strictEqual(glideState().sx, 40);
 middleClick();
 assert(glideIsOff());
@@ -883,7 +896,7 @@ delete inputSurface.requestPointerLock;
 // Expensive scenes back off intermediate exact pan commits beyond the old fixed 33ms cadence.
 vm.runInContext('recentExactRenderMsEMA = 40; lastExactCommitTime = performance.now();', sandbox);
 middleClick(500, 300);
-sandbox.dispatchWindow('mousemove', { clientX: 800, clientY: 300 });
+sandbox.dispatchWindow('pointermove', { clientX: 800, clientY: 300 });
 advanceTime(16); flushRaf();
 assert(canvas.style.transform.includes('matrix'), 'a glide frame applies a compositor preview');
 advanceTime(34);
@@ -903,22 +916,22 @@ assert(glideIsOff());
 // Holding the middle button and moving drags the canvas directly (no glide mode).
 vm.runInContext('commitCameraExactNow(true)', sandbox);
 const dragStartCamera = readCamera();
-inputSurface.dispatch('mousedown', { button: 1, clientX: 400, clientY: 300 });
-sandbox.dispatchWindow('mousemove', { clientX: 402, clientY: 301 });
+inputSurface.dispatch('pointerdown', { button: 1, clientX: 400, clientY: 300 });
+sandbox.dispatchWindow('pointermove', { clientX: 402, clientY: 301 });
 assert.deepStrictEqual(readCamera(), dragStartCamera, 'jitter below the drag threshold must not pan');
-sandbox.dispatchWindow('mousemove', { clientX: 450, clientY: 320 });
+sandbox.dispatchWindow('pointermove', { clientX: 450, clientY: 320 });
 assert.strictEqual(glideState().active, false, 'a held drag must not enter glide mode');
 assert(vm.runInContext('isPanning', sandbox) && body.classList.contains('is-panning'), 'holding and moving starts a direct drag');
 assert.strictEqual(readCamera().x, dragStartCamera.x + 50, 'drag pans by the full distance since the press (x)');
 assert.strictEqual(readCamera().y, dragStartCamera.y + 20, 'drag pans by the full distance since the press (y)');
-sandbox.dispatchWindow('mouseup', { button: 1, clientX: 450, clientY: 320 });
+sandbox.dispatchWindow('pointerup', { button: 1, clientX: 450, clientY: 320 });
 assert(glideIsOff(), 'releasing a drag ends panning without entering glide');
 assert(vm.runInContext('cameraStatesMatch()', sandbox), 'releasing a drag commits an exact frame');
 
 // A slow press-and-release without movement is a hold, not a click: nothing happens.
-inputSurface.dispatch('mousedown', { button: 1, clientX: 400, clientY: 300 });
+inputSurface.dispatch('pointerdown', { button: 1, clientX: 400, clientY: 300 });
 advanceTime(600);
-sandbox.dispatchWindow('mouseup', { button: 1, clientX: 400, clientY: 300 });
+sandbox.dispatchWindow('pointerup', { button: 1, clientX: 400, clientY: 300 });
 assert(glideIsOff(), 'a long still hold must not toggle glide mode');
 
 // A quick click still toggles glide on, and the next click toggles it off.
@@ -930,21 +943,21 @@ assert(glideIsOff(), 'a second click leaves glide mode');
 // The right button pans and toggles glide exactly like the middle button.
 vm.runInContext('commitCameraExactNow(true)', sandbox);
 const rightDragStartCamera = readCamera();
-inputSurface.dispatch('mousedown', { button: 2, clientX: 400, clientY: 300 });
-sandbox.dispatchWindow('mousemove', { clientX: 402, clientY: 301 });
+inputSurface.dispatch('pointerdown', { button: 2, clientX: 400, clientY: 300 });
+sandbox.dispatchWindow('pointermove', { clientX: 402, clientY: 301 });
 assert.deepStrictEqual(readCamera(), rightDragStartCamera, 'right-button jitter below the drag threshold must not pan');
-sandbox.dispatchWindow('mousemove', { clientX: 450, clientY: 320 });
+sandbox.dispatchWindow('pointermove', { clientX: 450, clientY: 320 });
 assert.strictEqual(glideState().active, false, 'a held right-button drag must not enter glide mode');
 assert(vm.runInContext('isPanning', sandbox) && body.classList.contains('is-panning'), 'holding and moving the right button starts a direct drag');
 assert.strictEqual(readCamera().x, rightDragStartCamera.x + 50, 'right drag pans by the full distance since the press (x)');
 assert.strictEqual(readCamera().y, rightDragStartCamera.y + 20, 'right drag pans by the full distance since the press (y)');
-sandbox.dispatchWindow('mouseup', { button: 2, clientX: 450, clientY: 320 });
+sandbox.dispatchWindow('pointerup', { button: 2, clientX: 450, clientY: 320 });
 assert(glideIsOff(), 'releasing a right-button drag ends panning without entering glide');
 assert(vm.runInContext('cameraStatesMatch()', sandbox), 'releasing a right-button drag commits an exact frame');
 
 const rightClick = (x = 400, y = 300) => {
-  inputSurface.dispatch('mousedown', { button: 2, clientX: x, clientY: y });
-  sandbox.dispatchWindow('mouseup', { button: 2, clientX: x, clientY: y });
+  inputSurface.dispatch('pointerdown', { button: 2, clientX: x, clientY: y });
+  sandbox.dispatchWindow('pointerup', { button: 2, clientX: x, clientY: y });
 };
 rightClick(400, 300);
 assert.strictEqual(glideState().active, true, 'a quick right click enters glide mode');
@@ -952,10 +965,10 @@ rightClick(400, 300);
 assert(glideIsOff(), 'a second quick right click leaves glide mode');
 
 // A middle-button release must not end a right-button press, and vice versa.
-inputSurface.dispatch('mousedown', { button: 2, clientX: 400, clientY: 300 });
-sandbox.dispatchWindow('mouseup', { button: 1, clientX: 400, clientY: 300 });
+inputSurface.dispatch('pointerdown', { button: 2, clientX: 400, clientY: 300 });
+sandbox.dispatchWindow('pointerup', { button: 1, clientX: 400, clientY: 300 });
 advanceTime(600);
-sandbox.dispatchWindow('mouseup', { button: 2, clientX: 400, clientY: 300 });
+sandbox.dispatchWindow('pointerup', { button: 2, clientX: 400, clientY: 300 });
 assert(glideIsOff(), 'a held right button is not ended by a middle release, and a slow hold does not toggle glide');
 
 // Camera commit rules shared with the scroll-blit pan path.
@@ -992,9 +1005,9 @@ assert.strictEqual(activeRafCount(), 0, 'wheel camera work must return to idle')
 inputSurface.dispatch('wheel', { deltaY: 1, clientX: 400, clientY: 250 });
 flushRaf();
 assert(canvas.style.transform.includes('matrix'));
-inputSurface.dispatch('mousedown', { button: 0, clientX: 410, clientY: 260 });
+inputSurface.dispatch('pointerdown', { button: 0, clientX: 410, clientY: 260 });
 assert.strictEqual(canvas.style.transform, '', 'beginStroke should force exact camera synchronization');
-sandbox.dispatchWindow('mouseup', { button: 0, clientX: 420, clientY: 260 });
+sandbox.dispatchWindow('pointerup', { button: 0, clientX: 420, clientY: 260 });
 
 // Resize events coalesce and a same-size resize does not queue a second full redraw.
 sandbox.dispatchWindow('resize', {});
@@ -1022,8 +1035,8 @@ assert(vm.runInContext('__fallbackResults.some(r => r.name === "Circle")', sandb
 // A bare click creates no accepted path and must not count as practice.
 const countBeforeZeroClick = vm.runInContext('practiceStats.getStrokeCount()', sandbox);
 const distanceBeforeZeroClick = vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox);
-inputSurface.dispatch('mousedown', { button: 0, clientX: 500, clientY: 500 });
-sandbox.dispatchWindow('mouseup', { button: 0, clientX: 500, clientY: 500 });
+inputSurface.dispatch('pointerdown', { button: 0, clientX: 500, clientY: 500 });
+sandbox.dispatchWindow('pointerup', { button: 0, clientX: 500, clientY: 500 });
 assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), countBeforeZeroClick);
 assert.strictEqual(vm.runInContext('practiceStats.getStrokeDistanceCssPx()', sandbox), distanceBeforeZeroClick);
 
@@ -1031,22 +1044,22 @@ assert.strictEqual(vm.runInContext('practiceStats.getStrokeDistanceCssPx()', san
 const cornersBeforeL = vm.runInContext('practiceStats.getCornerCount()', sandbox);
 const binsBeforeL = vm.runInContext('practiceStats.getAngleBins()', sandbox);
 vm.runInContext('cameraX = 0; cameraY = 0; committedCameraX = 0; committedCameraY = 0; scale = 1; committedScale = 1; canvasViewIsValid = true;', sandbox);
-inputSurface.dispatch('mousedown', { button: 0, clientX: 100, clientY: 600 });
-sandbox.dispatchWindow('mousemove', { clientX: 100, clientY: 680 });
-sandbox.dispatchWindow('mousemove', { clientX: 180, clientY: 680 });
-sandbox.dispatchWindow('mouseup', { button: 0, clientX: 180, clientY: 680 });
+inputSurface.dispatch('pointerdown', { button: 0, clientX: 100, clientY: 600 });
+sandbox.dispatchWindow('pointermove', { clientX: 100, clientY: 680 });
+sandbox.dispatchWindow('pointermove', { clientX: 180, clientY: 680 });
+sandbox.dispatchWindow('pointerup', { button: 0, clientX: 180, clientY: 680 });
 assert.strictEqual(vm.runInContext('practiceStats.getCornerCount()', sandbox), cornersBeforeL + 1, 'L stroke should count one corner');
 assert.strictEqual(String(cornerCountHud.innerText), String(cornersBeforeL + 1));
 assert.strictEqual(vm.runInContext('practiceStats.getAngleBins()["90-120"]', sandbox), binsBeforeL['90-120'] + 1, 'right angle should land in the 90-120 bucket');
 
 const cornersBeforeZig = vm.runInContext('practiceStats.getCornerCount()', sandbox);
 const binsBeforeZig = vm.runInContext('practiceStats.getAngleBins()', sandbox);
-inputSurface.dispatch('mousedown', { button: 0, clientX: 250, clientY: 600 });
-sandbox.dispatchWindow('mousemove', { clientX: 290, clientY: 560 });
-sandbox.dispatchWindow('mousemove', { clientX: 330, clientY: 600 });
-sandbox.dispatchWindow('mousemove', { clientX: 370, clientY: 560 });
-sandbox.dispatchWindow('mousemove', { clientX: 410, clientY: 600 });
-sandbox.dispatchWindow('mouseup', { button: 0, clientX: 410, clientY: 600 });
+inputSurface.dispatch('pointerdown', { button: 0, clientX: 250, clientY: 600 });
+sandbox.dispatchWindow('pointermove', { clientX: 290, clientY: 560 });
+sandbox.dispatchWindow('pointermove', { clientX: 330, clientY: 600 });
+sandbox.dispatchWindow('pointermove', { clientX: 370, clientY: 560 });
+sandbox.dispatchWindow('pointermove', { clientX: 410, clientY: 600 });
+sandbox.dispatchWindow('pointerup', { button: 0, clientX: 410, clientY: 600 });
 assert.strictEqual(vm.runInContext('practiceStats.getCornerCount()', sandbox), cornersBeforeZig + 3, 'zigzag should contribute multiple corners');
 assert.strictEqual(vm.runInContext('practiceStats.getAngleBins()["90-120"]', sandbox), binsBeforeZig['90-120'] + 3, 'zigzag corners should land in the right-angle bucket');
 
@@ -1383,5 +1396,73 @@ traceReferenceLayer.hidden = true;
 sandbox.dispatchWindow('keydown', { key: 'F12', code: 'F12', repeat: true });
 assert(!body.classList.contains('ui-hidden'), 'an auto-repeated F12 keydown does not toggle the interface');
 
-console.log('Main runtime smoke passed: counts preserved, v3 chunk storage, camera preview/commit, Phase 9 prompt integration, idle rendering, safe clear, zoom readout and F12 toggle.');
+// --- Pen input (Pointer Events) ---
+// A pen draws exactly like a mouse, touch is not a drawing input, a gesture always
+// releases its pointer, and no gesture can latch drawing off for the session.
+// Plan: docs/implementation-plans/ART_TRAINER_PEN_INPUT_TIER1_IMPLEMENTATION_PLAN.md
+const pen = { pointerId: 7, pointerType: 'pen' };
+const penStrokeCountBefore = vm.runInContext('practiceStats.getStrokeCount()', sandbox);
+const penStrokeTotalBefore = vm.runInContext('strokes.length', sandbox);
+
+inputSurface.dispatch('pointerdown', { ...pen, button: 0, buttons: 1, clientX: 600, clientY: 400 });
+assert(body.classList.contains('is-drawing'), 'a pen pointerdown starts a stroke');
+assert(capturedPointers.has(7), 'a pen stroke captures its pointer');
+sandbox.dispatchWindow('pointermove', { ...pen, buttons: 1, clientX: 640, clientY: 400 });
+sandbox.dispatchWindow('pointermove', { ...pen, buttons: 1, clientX: 680, clientY: 400 });
+sandbox.dispatchWindow('pointerup', { ...pen, button: 0, clientX: 680, clientY: 400 });
+assert(!body.classList.contains('is-drawing'), 'a pen pointerup ends the stroke');
+assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), penStrokeCountBefore + 1, 'a pen stroke is counted once');
+assert.strictEqual(vm.runInContext('strokes.length', sandbox), penStrokeTotalBefore + 1, 'a pen stroke stores exactly one stroke');
+assert(!capturedPointers.has(7), 'a finished pen stroke releases its pointer');
+
+// Pen hover still drives the custom cursor but must never draw.
+const hoverTransformBefore = cursor.style.transform;
+sandbox.dispatchWindow('pointermove', { ...pen, buttons: 0, clientX: 700, clientY: 420 });
+assert.notStrictEqual(cursor.style.transform, hoverTransformBefore, 'pen hover moves the custom cursor');
+assert.strictEqual(vm.runInContext('strokes.length', sandbox), penStrokeTotalBefore + 1, 'pen hover does not start a stroke');
+
+// Touch is deliberately not a drawing input.
+const touchStrokeTotalBefore = vm.runInContext('strokes.length', sandbox);
+inputSurface.dispatch('pointerdown', { pointerId: 9, pointerType: 'touch', button: 0, buttons: 1, clientX: 200, clientY: 200 });
+sandbox.dispatchWindow('pointermove', { pointerId: 9, pointerType: 'touch', buttons: 1, clientX: 260, clientY: 260 });
+sandbox.dispatchWindow('pointerup', { pointerId: 9, pointerType: 'touch', button: 0, clientX: 260, clientY: 260 });
+assert(!body.classList.contains('is-drawing'), 'a touch pointerdown does not start a stroke');
+assert.strictEqual(vm.runInContext('strokes.length', sandbox), touchStrokeTotalBefore, 'touch input leaves the drawing untouched');
+
+// A cancelled gesture keeps its ink but must leave the app able to draw.
+const cancelCountBefore = vm.runInContext('practiceStats.getStrokeCount()', sandbox);
+inputSurface.dispatch('pointerdown', { pointerId: 11, pointerType: 'pen', button: 0, buttons: 1, clientX: 300, clientY: 500 });
+sandbox.dispatchWindow('pointermove', { pointerId: 11, pointerType: 'pen', buttons: 1, clientX: 380, clientY: 500 });
+sandbox.dispatchWindow('pointercancel', { pointerId: 11, pointerType: 'pen' });
+assert(!body.classList.contains('is-drawing'), 'a cancelled pen gesture stops drawing');
+assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), cancelCountBefore + 1, 'a cancelled pen gesture keeps the ink it drew');
+
+// Losing the window mid-stroke must not latch drawing off.
+inputSurface.dispatch('pointerdown', { pointerId: 12, pointerType: 'pen', button: 0, buttons: 1, clientX: 320, clientY: 520 });
+sandbox.dispatchWindow('pointermove', { pointerId: 12, pointerType: 'pen', buttons: 1, clientX: 400, clientY: 520 });
+sandbox.dispatchWindow('blur', {});
+assert(!body.classList.contains('is-drawing'), 'blurring mid-stroke closes the stroke instead of latching');
+
+// A primary press whose pointerup never arrived is recovered on the next press.
+const orphanCountBefore = vm.runInContext('practiceStats.getStrokeCount()', sandbox);
+inputSurface.dispatch('pointerdown', { pointerId: 13, pointerType: 'pen', button: 0, buttons: 1, clientX: 500, clientY: 500 });
+sandbox.dispatchWindow('pointermove', { pointerId: 13, pointerType: 'pen', buttons: 1, clientX: 560, clientY: 500 });
+inputSurface.dispatch('pointerdown', { pointerId: 14, pointerType: 'pen', button: 0, buttons: 1, clientX: 600, clientY: 550 });
+assert(body.classList.contains('is-drawing'), 'a new pen press recovers from a missing pointerup');
+assert.strictEqual(vm.runInContext('practiceStats.getStrokeCount()', sandbox), orphanCountBefore + 1, 'the orphaned stroke is closed and counted');
+sandbox.dispatchWindow('pointermove', { pointerId: 14, pointerType: 'pen', buttons: 1, clientX: 640, clientY: 550 });
+sandbox.dispatchWindow('pointerup', { pointerId: 14, pointerType: 'pen', button: 0, clientX: 640, clientY: 550 });
+assert(!body.classList.contains('is-drawing'), 'drawing works normally after orphan recovery');
+
+// A pen barrel click pans but must not latch glide mode; a mouse right click still toggles it.
+inputSurface.dispatch('pointerdown', { pointerId: 15, pointerType: 'pen', button: 2, buttons: 2, clientX: 700, clientY: 300 });
+sandbox.dispatchWindow('pointerup', { pointerId: 15, pointerType: 'pen', button: 2, clientX: 700, clientY: 300 });
+assert.strictEqual(vm.runInContext('glide.active', sandbox), false, 'a quick pen barrel click does not toggle glide mode');
+inputSurface.dispatch('pointerdown', { pointerId: 1, pointerType: 'mouse', button: 2, buttons: 2, clientX: 700, clientY: 300 });
+sandbox.dispatchWindow('pointerup', { pointerId: 1, pointerType: 'mouse', button: 2, clientX: 700, clientY: 300 });
+assert.strictEqual(vm.runInContext('glide.active', sandbox), true, 'a quick mouse right click still toggles glide mode');
+sandbox.dispatchWindow('keydown', { key: 'Escape', code: 'Escape', target: {} });
+assert.strictEqual(vm.runInContext('glide.active', sandbox), false, 'Escape still exits glide mode');
+
+console.log('Main runtime smoke passed: counts preserved, v3 chunk storage, camera preview/commit, Phase 9 prompt integration, idle rendering, safe clear, zoom readout, pen pointer input and F12 toggle.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

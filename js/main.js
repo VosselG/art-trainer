@@ -57,6 +57,8 @@ let isPanning = false;
 let isDrawing = false;
 let lastMouseX = window.innerWidth / 2;
 let lastMouseY = window.innerHeight / 2;
+// Pointer that currently owns a canvas gesture (a stroke or a pan drag); null when idle.
+let inputPointerId = null;
 
 let strokes = [];
 let currentStroke = null;
@@ -3778,7 +3780,11 @@ document.addEventListener('pointerlockerror', () => {
 });
 window.addEventListener('blur', exitGlide);
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') exitGlide();
+  if (document.visibilityState === 'hidden') {
+    // A hidden page stops receiving the rest of the gesture, so close it first.
+    abandonActiveDrag();
+    exitGlide();
+  }
 });
 
 // --- Middle/right-button press: click toggles glide, hold-and-drag pans directly ---
@@ -3817,8 +3823,8 @@ function endPanDrag() {
 }
 
 window.addEventListener('blur', () => {
-  endPanDrag();
-  panPress = null;
+  // A blurred window stops receiving pointerup, so close any live gesture here.
+  abandonActiveDrag();
 });
 
 inputSurface.addEventListener('wheel', (e) => {
@@ -3857,8 +3863,61 @@ inputSurface.addEventListener('wheel', (e) => {
   }
 }, { passive: false });
 
-inputSurface.addEventListener('mousedown', (e) => {
+// --- Canvas input ---
+// Pointer Events carry mouse, pen and touch. Only mouse and pen are drawing inputs;
+// touch is ignored so a palm or a finger cannot start a stroke. A gesture captures its
+// pointer so a stroke survives the pointer leaving the surface, and any gesture that
+// ends without a pointerup is finalised, so drawing can never latch off for the session.
+// Plan: docs/implementation-plans/ART_TRAINER_PEN_INPUT_TIER1_IMPLEMENTATION_PLAN.md
+const INPUT_POINTER_TYPES = new Set(['mouse', 'pen']);
+
+function acceptsPointerInput(e) {
+  // A missing pointerType is treated as a mouse (older fixtures and embeds omit it).
+  return INPUT_POINTER_TYPES.has(e.pointerType || 'mouse');
+}
+
+function captureInputPointer(id) {
+  if (id === null || id === undefined) return;
+  if (typeof inputSurface.setPointerCapture !== 'function') return;
+  try { inputSurface.setPointerCapture(id); } catch (_) { /* the pointer is already gone */ }
+}
+
+function releaseInputPointer(id) {
+  if (id === null || id === undefined) return;
+  if (typeof inputSurface.releasePointerCapture !== 'function') return;
+  try {
+    if (typeof inputSurface.hasPointerCapture !== 'function' || inputSurface.hasPointerCapture(id)) {
+      inputSurface.releasePointerCapture(id);
+    }
+  } catch (_) { /* nothing was captured */ }
+}
+
+// A gesture can end without a pointerup: the window loses focus, the browser takes the
+// gesture over, or a tablet drops pen contact. Closing the stroke here prevents a latched
+// isDrawing flag, which would reject every later stroke until the page was reloaded.
+function abandonActiveDrag() {
+  if (isDrawing) finishStroke(lastMouseX, lastMouseY);
+  if (isDrawing) {
+    // finishStroke bails out when there is no stroke object; force a clean idle state.
+    isDrawing = false;
+    currentStroke = null;
+    currentStrokeIndex = -1;
+    activeRecognitionMeta = null;
+    activePracticeStroke = null;
+    document.body.classList.remove('is-drawing');
+  }
+  endPanDrag();
+  panPress = null;
+  inputPointerId = null;
+}
+
+inputSurface.addEventListener('pointerdown', (e) => {
+  if (!acceptsPointerInput(e)) return;
   if(dataOperationInProgress){e.preventDefault();return;}
+  // A primary press while a stroke is still open means its pointerup never arrived.
+  if (e.button === 0 && isDrawing) abandonActiveDrag();
+  inputPointerId = e.pointerId;
+  captureInputPointer(e.pointerId);
   if (PAN_BUTTONS.includes(e.button)) {
     // A quick middle or right click toggles glide mode; holding and moving drags the
     // canvas directly. Which one it is gets decided as the press unfolds.
@@ -3873,10 +3932,12 @@ inputSurface.addEventListener('mousedown', (e) => {
   lastMouseY = e.clientY;
 });
 
-window.addEventListener('mousemove', (e) => {
+window.addEventListener('pointermove', (e) => {
+  if (!acceptsPointerInput(e)) return;
+  const ownsGesture = inputPointerId === null || e.pointerId === inputPointerId;
   if (glide.active) {
     glideHandleMove(e);
-  } else if (panPress && (panPress.dragging || beginPanDragIfMoved(e))) {
+  } else if (panPress && ownsGesture && (panPress.dragging || beginPanDragIfMoved(e))) {
     if (isDrawing) syncPracticeInputPosition(e.clientX, e.clientY);
     cameraX += e.clientX - lastMouseX;
     cameraY += e.clientY - lastMouseY;
@@ -3887,7 +3948,7 @@ window.addEventListener('mousemove', (e) => {
       requestCameraPreview();
       schedulePanExactCommit();
     }
-  } else if (isDrawing && currentStroke) {
+  } else if (isDrawing && currentStroke && ownsGesture) {
     appendStrokePoint(toWorld(e.clientX, e.clientY), false, e.clientX, e.clientY);
   }
 
@@ -3899,17 +3960,30 @@ window.addEventListener('mousemove', (e) => {
   lastMouseY = e.clientY;
 });
 
-window.addEventListener('mouseup', (e) => {
+window.addEventListener('pointerup', (e) => {
+  if (!acceptsPointerInput(e)) return;
+  if (inputPointerId !== null && e.pointerId !== inputPointerId) return;
   if (panPress && e.button === panPress.button) {
     const press = panPress;
     const wasDragging = press.dragging;
     endPanDrag();
     panPress = null;
     const quick = performance.now() - press.time <= PAN_CLICK_MAX_MS;
-    if (!wasDragging && quick && !isDrawing && !glide.active) enterGlide(press.x, press.y);
+    // A pen presses its barrel button to pan; a quick pen click must not latch glide
+    // mode, which would silently disable drawing until Esc or a middle click exits it.
+    const mayToggleGlide = (e.pointerType || 'mouse') !== 'pen';
+    if (!wasDragging && quick && mayToggleGlide && !isDrawing && !glide.active) enterGlide(press.x, press.y);
   } else if (e.button === 0 && isDrawing) {
     finishStroke(e.clientX, e.clientY);
   }
+  releaseInputPointer(e.pointerId);
+  if (!isDrawing && !panPress) inputPointerId = null;
+});
+
+window.addEventListener('pointercancel', (e) => {
+  if (!acceptsPointerInput(e)) return;
+  if (inputPointerId !== null && e.pointerId !== inputPointerId) return;
+  abandonActiveDrag();
 });
 
 function isInteractiveKeyboardTarget(target) {
