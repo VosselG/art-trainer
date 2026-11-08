@@ -15,9 +15,16 @@ body {
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background-color: var(--bg-color);
   color: var(--text-color);
-  overflow: hidden; 
+  overflow: hidden;
   width: 100vw;
   height: 100vh;
+  /* No double-tap zoom on buttons; they stay tappable. */
+  touch-action: manipulation;
+}
+
+/* Stops pull-to-refresh and overscroll bounce on touch screens. */
+html, body {
+  overscroll-behavior: none;
 }
 
 #canvas-background {
@@ -65,6 +72,11 @@ body {
   z-index: 3;
   cursor: none;
   background: transparent;
+  /* The browser must not claim touch or pen gestures (scroll, zoom) from the drawing surface. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #infinite-canvas.camera-preview-active {

@@ -59,6 +59,13 @@ let lastMouseX = window.innerWidth / 2;
 let lastMouseY = window.innerHeight / 2;
 // Pointer that currently owns a canvas gesture (a stroke or a pan drag); null when idle.
 let inputPointerId = null;
+// Touch input (stage 1): see the touch section under "Canvas input".
+const touchPoints = new Map();   // pointerId -> {x, y} for every finger on the surface
+let penSeen = false;             // once a pen has been seen, a lone finger no longer draws
+let pendingTouch = null;         // {id, downX, downY, timer} while one finger waits to move or time out
+let touchStrokeId = null;        // pointerId that owns the open touch stroke, or null
+let touchGesture = null;         // {lastCx, lastCy, lastDist} while two or more fingers pan and zoom
+let touchGestureLatched = false; // set by a pinch; leftover fingers stay idle until all lift
 
 let strokes = [];
 let currentStroke = null;
@@ -3892,6 +3899,192 @@ function releaseInputPointer(id) {
   } catch (_) { /* nothing was captured */ }
 }
 
+// --- Touch (stage 1) ---
+// One finger draws like a mouse left-button stroke. Two fingers pan and pinch-zoom around
+// their midpoint. Once a pen has been seen, a lone finger no longer draws (palm rejection).
+// Touch never goes through inputPointerId, so mouse and pen handling is unchanged.
+// Plan: docs/implementation-plans/ART_TRAINER_TOUCH_STAGE1_PLAN.md
+const TOUCH_DRAW_DELAY_MS = 60; // a lone finger starts its stroke after this, or on a small move
+const TOUCH_DRAW_MOVE_PX = 2;
+
+function touchMidpointAndSpread() {
+  const [a, b] = touchPoints.values();
+  return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, dist: Math.hypot(b.x - a.x, b.y - a.y) };
+}
+
+function rebaseTouchGesture() {
+  if (touchPoints.size < 2) return;
+  const m = touchMidpointAndSpread();
+  touchGesture = { lastCx: m.cx, lastCy: m.cy, lastDist: m.dist };
+}
+
+function clearPendingTouch() {
+  if (pendingTouch === null) return;
+  clearTimeout(pendingTouch.timer);
+  pendingTouch = null;
+}
+
+// Starts the lone finger's stroke at its touch-down point, then catches up to where it is now.
+function startPendingTouchStroke() {
+  const pending = pendingTouch;
+  clearPendingTouch();
+  if (!pending || dataOperationInProgress || isDrawing || isPanning || touchGesture || touchGestureLatched) return;
+  const current = touchPoints.get(pending.id);
+  if (!current) return;
+  beginStroke(pending.downX, pending.downY);
+  if (!isDrawing) return;
+  touchStrokeId = pending.id;
+  lastMouseX = current.x;
+  lastMouseY = current.y;
+  appendStrokePoint(toWorld(current.x, current.y), false, current.x, current.y);
+}
+
+function endTouchGesture() {
+  if (!touchGesture) return;
+  touchGesture = null;
+  isPanning = false;
+  document.body.classList.remove('is-panning');
+  if (cameraPreviewActive || !cameraStatesMatch()) commitCameraExactNow();
+}
+
+function applyTouchGestureMove() {
+  if (touchPoints.size < 2) return;
+  const m = touchMidpointAndSpread();
+  const oldScale = scale;
+  // Pan by the midpoint's movement first, then zoom around the midpoint's new position.
+  cameraX += m.cx - touchGesture.lastCx;
+  cameraY += m.cy - touchGesture.lastCy;
+  const factor = touchGesture.lastDist > 0 ? m.dist / touchGesture.lastDist : 1;
+  const proposedScale = oldScale * factor;
+  let zoomed = false;
+  if (factor !== 1 && Number.isFinite(proposedScale) && proposedScale > 1e-12) {
+    const next = ViewportMath.zoomAroundPoint(cameraX, cameraY, oldScale, proposedScale, m.cx, m.cy);
+    if (next) {
+      cameraX = next.cameraX;
+      cameraY = next.cameraY;
+      scale = next.scale;
+      zoomed = true;
+    }
+  }
+  touchGesture.lastCx = m.cx;
+  touchGesture.lastCy = m.cy;
+  touchGesture.lastDist = m.dist;
+
+  if (zoomed) {
+    updateZoomReadout();
+    saveViewSoon();
+  }
+  updateCursorSize();
+
+  // No stroke can be open during a gesture, so there is no recognition scale to update.
+  if (!canvasViewIsValid) {
+    commitCameraExactNow(true);
+  } else {
+    requestCameraPreview();
+    if (zoomed) scheduleWheelExactCommit();
+    else schedulePanExactCommit();
+  }
+}
+
+function handleTouchDown(e) {
+  // A mouse or pen stroke, a mouse pan or glide already owns the canvas: this finger is not ours.
+  if (dataOperationInProgress || glide.active || (isDrawing && touchStrokeId === null) || (isPanning && !touchGesture)) return;
+  touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  captureInputPointer(e.pointerId);
+
+  if (touchPoints.size >= 2) {
+    clearPendingTouch(); // a lone finger that has not moved yet has drawn nothing
+    if (touchStrokeId !== null) {
+      // The second finger closes the first finger's stroke cleanly instead of leaving it open.
+      const owner = touchPoints.get(touchStrokeId);
+      finishStroke(owner ? owner.x : lastMouseX, owner ? owner.y : lastMouseY);
+      touchStrokeId = null;
+    }
+    if (!touchGesture) {
+      if (promptRawCandidates.length) interruptActivePromptAttempt(false);
+      isPanning = true;
+      document.body.classList.add('is-panning');
+    }
+    touchGestureLatched = true;
+    rebaseTouchGesture();
+    return;
+  }
+
+  if (!penSeen && !touchGestureLatched) {
+    pendingTouch = {
+      id: e.pointerId,
+      downX: e.clientX,
+      downY: e.clientY,
+      timer: setTimeout(startPendingTouchStroke, TOUCH_DRAW_DELAY_MS)
+    };
+  }
+}
+
+function handleTouchMove(e) {
+  const point = touchPoints.get(e.pointerId);
+  if (!point || dataOperationInProgress) return;
+  point.x = e.clientX;
+  point.y = e.clientY;
+
+  if (touchGesture) {
+    applyTouchGestureMove();
+    return;
+  }
+  if (pendingTouch !== null && pendingTouch.id === e.pointerId) {
+    if (Math.hypot(point.x - pendingTouch.downX, point.y - pendingTouch.downY) < TOUCH_DRAW_MOVE_PX) return;
+    startPendingTouchStroke();
+  }
+  if (isDrawing && touchStrokeId === e.pointerId) {
+    lastMouseX = point.x;
+    lastMouseY = point.y;
+    appendStrokePoint(toWorld(point.x, point.y), false, point.x, point.y);
+  }
+  if (customCursor) {
+    customCursor.style.transform = `translate3d(${point.x}px, ${point.y}px, 0) translate3d(-50%, -50%, 0)`;
+  }
+}
+
+function handleTouchEnd(e, cancelled) {
+  const point = touchPoints.get(e.pointerId);
+  if (!point) return;
+  const x = cancelled ? point.x : e.clientX;
+  const y = cancelled ? point.y : e.clientY;
+
+  if (pendingTouch !== null && pendingTouch.id === e.pointerId) {
+    // A quick tap that never moved far enough to start a stroke leaves a dot, like a mouse click.
+    const down = pendingTouch;
+    clearPendingTouch();
+    if (!cancelled && !dataOperationInProgress && !isDrawing && !isPanning) {
+      beginStroke(down.downX, down.downY);
+      finishStroke(x, y);
+    }
+  } else if (touchStrokeId === e.pointerId) {
+    // A cancelled finger still keeps the stroke it has drawn.
+    touchStrokeId = null;
+    finishStroke(x, y);
+  }
+
+  touchPoints.delete(e.pointerId);
+  releaseInputPointer(e.pointerId);
+  if (touchPoints.size < 2) endTouchGesture();
+  else if (touchGesture) rebaseTouchGesture(); // lifting one of three fingers changes the first-two pair
+  if (touchPoints.size === 0) {
+    clearPendingTouch();
+    touchGestureLatched = false;
+    touchStrokeId = null;
+  }
+}
+
+// Ends every touch stroke and gesture. Used when the gesture can no longer finish normally.
+function resetTouchInput() {
+  clearPendingTouch();
+  endTouchGesture();
+  for (const id of touchPoints.keys()) releaseInputPointer(id);
+  touchPoints.clear();
+  touchStrokeId = null;
+  touchGestureLatched = false;
+}
+
 // A gesture can end without a pointerup: the window loses focus, the browser takes the
 // gesture over, or a tablet drops pen contact. Closing the stroke here prevents a latched
 // isDrawing flag, which would reject every later stroke until the page was reloaded.
@@ -3909,9 +4102,12 @@ function abandonActiveDrag() {
   endPanDrag();
   panPress = null;
   inputPointerId = null;
+  resetTouchInput();
 }
 
 inputSurface.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'pen') penSeen = true;
+  if (e.pointerType === 'touch') { handleTouchDown(e); return; }
   if (!acceptsPointerInput(e)) return;
   if(dataOperationInProgress){e.preventDefault();return;}
   // A primary press while a stroke is still open means its pointerup never arrived.
@@ -3933,6 +4129,8 @@ inputSurface.addEventListener('pointerdown', (e) => {
 });
 
 window.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'pen') penSeen = true;
+  if (e.pointerType === 'touch') { handleTouchMove(e); return; }
   if (!acceptsPointerInput(e)) return;
   const ownsGesture = inputPointerId === null || e.pointerId === inputPointerId;
   if (glide.active) {
@@ -3948,7 +4146,7 @@ window.addEventListener('pointermove', (e) => {
       requestCameraPreview();
       schedulePanExactCommit();
     }
-  } else if (isDrawing && currentStroke && ownsGesture) {
+  } else if (isDrawing && currentStroke && ownsGesture && touchStrokeId === null) {
     appendStrokePoint(toWorld(e.clientX, e.clientY), false, e.clientX, e.clientY);
   }
 
@@ -3961,6 +4159,7 @@ window.addEventListener('pointermove', (e) => {
 });
 
 window.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'touch') { handleTouchEnd(e, false); return; }
   if (!acceptsPointerInput(e)) return;
   if (inputPointerId !== null && e.pointerId !== inputPointerId) return;
   if (panPress && e.button === panPress.button) {
@@ -3973,7 +4172,7 @@ window.addEventListener('pointerup', (e) => {
     // mode, which would silently disable drawing until Esc or a middle click exits it.
     const mayToggleGlide = (e.pointerType || 'mouse') !== 'pen';
     if (!wasDragging && quick && mayToggleGlide && !isDrawing && !glide.active) enterGlide(press.x, press.y);
-  } else if (e.button === 0 && isDrawing) {
+  } else if (e.button === 0 && isDrawing && touchStrokeId === null) {
     finishStroke(e.clientX, e.clientY);
   }
   releaseInputPointer(e.pointerId);
@@ -3981,6 +4180,7 @@ window.addEventListener('pointerup', (e) => {
 });
 
 window.addEventListener('pointercancel', (e) => {
+  if (e.pointerType === 'touch') { handleTouchEnd(e, true); return; }
   if (!acceptsPointerInput(e)) return;
   if (inputPointerId !== null && e.pointerId !== inputPointerId) return;
   abandonActiveDrag();
