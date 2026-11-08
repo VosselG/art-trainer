@@ -73,7 +73,7 @@ canvas directly (classic pan). Glide: the pointer is locked
 virtual stick: direction and distance from centre set a lerped view velocity, with a dead
 zone. Drawing is disabled while gliding; wheel zoom works (centred while locked). Middle
 click, `Esc`, window blur or the browser releasing the lock exits. A centre ring/dot
-indicator replaces the crosshair. Math lives in `js/glide-math.js`; the loop runs only
+indicator replaces the ring cursor. Math lives in `js/glide-math.js`; the loop runs only
 while the view is moving. The glide camera is quantised to whole device pixels so pan
 commits always use the scroll-blit path. Plan/outcome:
 `docs/implementation-plans/ART_TRAINER_GLIDE_NAVIGATION_PLAN.md`.

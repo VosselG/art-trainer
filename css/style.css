@@ -420,25 +420,6 @@ body.ui-hidden #stats-cluster {
   transition: none !important;
   will-change: transform;
 }
-.cursor-crosshair-h, .cursor-crosshair-v {
-  position: absolute;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
-}
-.cursor-crosshair-h {
-  top: 50%;
-  left: -12px;
-  right: -12px;
-  height: 1px;
-  transform: translateY(-50%);
-}
-.cursor-crosshair-v {
-  left: 50%;
-  top: -12px;
-  bottom: -12px;
-  width: 1px;
-  transform: translateX(-50%);
-}
 
 /* Glide mode: the real pointer is locked to the centre, so the crosshair is
    replaced by a ring whose dot shows how hard the virtual stick is pushed. */
