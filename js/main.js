@@ -3393,6 +3393,7 @@ function updateCursorSize() {
   const outerSize = Math.max(6, strokeDiameter + 2); // +2 = the 1px border on each side
   customCursor.style.width = `${outerSize}px`;
   customCursor.style.height = `${outerSize}px`;
+  customCursor.classList.toggle('is-small', outerSize < 14);
 }
 
 function beginStroke(clientX, clientY) {
