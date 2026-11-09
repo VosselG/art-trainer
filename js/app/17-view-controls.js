@@ -79,7 +79,6 @@ window.addEventListener('keydown', (e) => {
     if (isInteractiveKeyboardTarget(e.target)) return;
     e.preventDefault();
     isSpacePressed = true;
-    if (!isPanning && !isDrawing) beginStroke(lastMouseX, lastMouseY);
   }
 });
 
@@ -88,8 +87,12 @@ window.addEventListener('keyup', (e) => {
     if (isInteractiveKeyboardTarget(e.target)) return;
     e.preventDefault();
     isSpacePressed = false;
-    if (isDrawing) finishStroke(lastMouseX, lastMouseY);
   }
+});
+
+// A Space released while the window was unfocused never reaches keyup, so clear it here.
+window.addEventListener('blur', () => {
+  isSpacePressed = false;
 });
 
 updateCursorSize();

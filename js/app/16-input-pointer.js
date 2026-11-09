@@ -33,6 +33,10 @@ inputSurface.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     if (glide.active) exitGlide();
     else panPress = { button: e.button, x: e.clientX, y: e.clientY, time: performance.now(), dragging: false };
+  } else if (e.button === 0 && isSpacePressed && !isDrawing && !glide.active) {
+    // Space + primary press pans instead of drawing.
+    e.preventDefault();
+    panPress = { button: 0, x: e.clientX, y: e.clientY, time: performance.now(), dragging: false, spaceDrag: true };
   } else if (e.button === 0 && !isDrawing && !glide.active) {
     beginStroke(e.clientX, e.clientY);
   }
@@ -83,7 +87,7 @@ window.addEventListener('pointerup', (e) => {
     const quick = performance.now() - press.time <= PAN_CLICK_MAX_MS;
     // A pen presses its barrel button to pan; a quick pen click must not latch glide
     // mode, which would silently disable drawing until Esc or a middle click exits it.
-    const mayToggleGlide = (e.pointerType || 'mouse') !== 'pen';
+    const mayToggleGlide = (e.pointerType || 'mouse') !== 'pen' && !press.spaceDrag;
     if (!wasDragging && quick && mayToggleGlide && !isDrawing && !glide.active) enterGlide(press.x, press.y);
   } else if (e.button === 0 && isDrawing && touchStrokeId === null) {
     finishStroke(e.clientX, e.clientY);

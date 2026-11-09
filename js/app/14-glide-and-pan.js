@@ -229,7 +229,8 @@ let panPress = null; // { button, x, y, time, dragging } while a pan button is d
 function beginPanDragIfMoved(e) {
   const press = panPress;
   if (!press || press.dragging) return !!press;
-  if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < PAN_DRAG_THRESHOLD_PX) return false;
+  // A Space press starts dragging at once; right and middle presses wait for the threshold.
+  if (!press.spaceDrag && Math.hypot(e.clientX - press.x, e.clientY - press.y) < PAN_DRAG_THRESHOLD_PX) return false;
   press.dragging = true;
   if (promptRawCandidates.length || (isDrawing && !activePracticeStroke?.promptCameraInterrupted)) {
     interruptActivePromptAttempt(false);
