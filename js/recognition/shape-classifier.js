@@ -365,10 +365,10 @@
   // short triangular moving average suppresses jitter whose spatial scale is
   // below the grid window. Unlike a permissive raw-length threshold, this
   // leaves real retracing and oversketch loops in the measured path.
-  function smoothPathForMeasurement(path) {
+  function smoothPathForMeasurement(path, zoom) {
     if(!Array.isArray(path)||path.length<4)return path||[];
     const rawLength=inkPathLength([path]);if(!(rawLength>0))return path;
-    const count=Math.max(5,Math.min(4096,Math.ceil(rawLength/TUNING.INK_LENGTH_SAMPLE_SPACING_CSS)+1));
+    const count=Math.max(5,Math.min(4096,Math.ceil(rawLength*(zoom>0?zoom:1)/TUNING.INK_LENGTH_SAMPLE_SPACING_CSS)+1));
     const sampled=resampleOpenPath(path,count),radius=TUNING.INK_LENGTH_SMOOTHING_RADIUS_SAMPLES;
     if(sampled.length<radius*2+3)return sampled;
     const smoothed=sampled.map((_,i)=>{let x=0,y=0,wSum=0;for(let k=-radius;k<=radius;k++){const at=Math.max(0,Math.min(sampled.length-1,i+k)),w=radius+1-Math.abs(k);x+=sampled[at].x*w;y+=sampled[at].y*w;wSum+=w;}return{x:x/wSum,y:y/wSum};});
@@ -377,12 +377,12 @@
     return smoothed;
   }
 
-  function measurementPoints(strokePaths) {
-    return (strokePaths||[]).flatMap(path=>smoothPathForMeasurement(path));
+  function measurementPoints(strokePaths, zoom) {
+    return (strokePaths||[]).flatMap(path=>smoothPathForMeasurement(path, zoom));
   }
 
-  function estimatedInkPathLength(strokePaths) {
-    return (strokePaths||[]).reduce((total,path)=>total+inkPathLength([smoothPathForMeasurement(path)]),0);
+  function estimatedInkPathLength(strokePaths, zoom) {
+    return (strokePaths||[]).reduce((total,path)=>total+inkPathLength([smoothPathForMeasurement(path, zoom)]),0);
   }
 
   // Splits a merged $P-style point cloud back into per-stroke arrays by ID.
@@ -428,7 +428,7 @@
     const points=resampleInkPaths(strokePaths,TUNING.MAX_FIT_POINTS);if(points.length<8)return{accepted:false,reason:'too-few-fit-points',pointCount:points.length};
     const scale=Number.isFinite(scaleSummary&&scaleSummary.median)&&scaleSummary.median>0?scaleSummary.median:1,diagonalCss=diagonal*scale,small=diagonalCss<TUNING.SMALL_SHAPE_DIAGONAL_CSS,rmsRatio=small?TUNING.SMALL_MAX_BOUNDARY_RMS_DIAGONAL:name==='Circle'?TUNING.CIRCLE_MAX_BOUNDARY_RMS_DIAGONAL:TUNING.MAX_BOUNDARY_RMS_DIAGONAL,p90Ratio=small?TUNING.SMALL_MAX_BOUNDARY_P90_DIAGONAL:name==='Circle'?TUNING.CIRCLE_MAX_BOUNDARY_P90_DIAGONAL:TUNING.MAX_BOUNDARY_P90_DIAGONAL,toleranceCss=Math.max(1.5,rmsRatio*diagonalCss),toleranceWorld=toleranceCss/scale,p90LimitCss=Math.max(3,p90Ratio*diagonalCss),distances=[],coveredBins=new Set();let edgeCovered=[],boundaryLength=0;
     if(name==='Circle'){
-      const model=ellipseModel(measurementPoints(strokePaths));if(!model)return{accepted:false,reason:'incompatible-topology'};
+      const model=ellipseModel(measurementPoints(strokePaths, scale));if(!model)return{accepted:false,reason:'incompatible-topology'};
       const c=Math.cos(model.theta),s=Math.sin(model.theta),bins=64;
       boundaryLength=2*Math.PI*Math.sqrt((model.a*model.a+model.b*model.b)/2);
       const supportRadius=Math.max(1,Math.ceil(toleranceWorld/boundaryLength*bins));
@@ -439,10 +439,10 @@
       else vertices=minAreaRect(hull).corners;
       if(!vertices||vertices.length!==(name==='Triangle'?3:4))return{accepted:false,reason:'incompatible-topology',vertexCount:vertices&&vertices.length};
       const segments=vertices.map((a,i)=>({a,b:vertices[(i+1)%vertices.length],bins:new Set()}));boundaryLength=segments.reduce((sum,e)=>sum+Math.hypot(e.b.x-e.a.x,e.b.y-e.a.y),0);
-      for(const p of points){let best=Infinity,bestSegment=-1,bestT=0;for(let i=0;i<segments.length;i++){const e=segments[i],dx=e.b.x-e.a.x,dy=e.b.y-e.a.y,len2=dx*dx+dy*dy,t=len2>0?Math.max(0,Math.min(1,((p.x-e.a.x)*dx+(p.y-e.a.y)*dy)/len2)):0,d=Math.hypot(p.x-(e.a.x+t*dx),p.y-(e.a.y+t*dy));if(d<best){best=d;bestSegment=i;bestT=t;}}distances.push(best);if(best<=toleranceWorld&&bestSegment>=0){const bins=segments[bestSegment].bins,len=Math.sqrt((segments[bestSegment].b.x-segments[bestSegment].a.x)**2+(segments[bestSegment].b.y-segments[bestSegment].a.y)**2),idx=Math.min(63,Math.floor(bestT*64)),support=Math.max(1,Math.ceil(toleranceWorld/Math.max(1,len)*64));for(let delta=-support;delta<=support;delta++)bins.add(Math.max(0,Math.min(63,idx+delta)));}}
+      for(const p of points){let best=Infinity,bestSegment=-1,bestT=0;for(let i=0;i<segments.length;i++){const e=segments[i],dx=e.b.x-e.a.x,dy=e.b.y-e.a.y,len2=dx*dx+dy*dy,t=len2>0?Math.max(0,Math.min(1,((p.x-e.a.x)*dx+(p.y-e.a.y)*dy)/len2)):0,d=Math.hypot(p.x-(e.a.x+t*dx),p.y-(e.a.y+t*dy));if(d<best){best=d;bestSegment=i;bestT=t;}}distances.push(best);if(best<=toleranceWorld&&bestSegment>=0){const bins=segments[bestSegment].bins,len=Math.sqrt((segments[bestSegment].b.x-segments[bestSegment].a.x)**2+(segments[bestSegment].b.y-segments[bestSegment].a.y)**2),idx=Math.min(63,Math.floor(bestT*64)),support=Math.max(1,Math.ceil(toleranceWorld/Math.max(1e-9,len)*64));for(let delta=-support;delta<=support;delta++)bins.add(Math.max(0,Math.min(63,idx+delta)));}}
       edgeCovered=segments.map(e=>e.bins.size/64);for(let i=0;i<segments.length;i++)for(const bin of segments[i].bins)coveredBins.add(i*64+bin);
     }
-    const sorted=distances.slice().sort((a,b)=>a-b),rmsCss=Math.sqrt(distances.reduce((sum,d)=>sum+d*d,0)/Math.max(1,distances.length))*scale,p90Css=(sorted[Math.min(sorted.length-1,Math.floor(.9*sorted.length))]||0)*scale,coverage=name==='Circle'?coveredBins.size/64:coveredBins.size/(edgeCovered.length*64),minEdgeCoverage=edgeCovered.length?Math.min(...edgeCovered):coverage,inkPerimeterRatio=estimatedInkPathLength(strokePaths)/Math.max(1e-9,boundaryLength),rawInkPerimeterRatio=inkPathLength(strokePaths)/Math.max(1e-9,boundaryLength);
+    const sorted=distances.slice().sort((a,b)=>a-b),rmsCss=Math.sqrt(distances.reduce((sum,d)=>sum+d*d,0)/Math.max(1,distances.length))*scale,p90Css=(sorted[Math.min(sorted.length-1,Math.floor(.9*sorted.length))]||0)*scale,coverage=name==='Circle'?coveredBins.size/64:coveredBins.size/(edgeCovered.length*64),minEdgeCoverage=edgeCovered.length?Math.min(...edgeCovered):coverage,inkPerimeterRatio=estimatedInkPathLength(strokePaths, scale)/Math.max(1e-9,boundaryLength),rawInkPerimeterRatio=inkPathLength(strokePaths)/Math.max(1e-9,boundaryLength);
     const reason=rmsCss>toleranceCss?'excessive-boundary-error':p90Css>p90LimitCss?'excessive-boundary-error':coverage<TUNING.MIN_OUTLINE_COVERAGE?'insufficient-outline-coverage':minEdgeCoverage<TUNING.MIN_EDGE_COVERAGE?'insufficient-edge-coverage':inkPerimeterRatio<TUNING.MIN_INK_RATIO||inkPerimeterRatio>TUNING.MAX_INK_RATIO?'incompatible-topology':null;
     return{accepted:!reason,reason,pointCount:points.length,boundaryRmsCss:rmsCss,boundaryP90Css:p90Css,coverage,minEdgeCoverage,inkPerimeterRatio,rawInkPerimeterRatio,toleranceCss,p90LimitCss};
   }
@@ -860,7 +860,7 @@
 
     // --- Gate 2: ink coverage. Does the ink actually trace the hull it claims? ---
     // An X or an L encloses a large hull the pen never travelled around.
-    const rawInkLength=inkPathLength(strokePoints),inkLength=estimatedInkPathLength(strokePoints);
+    const rawInkLength=inkPathLength(strokePoints),inkLength=estimatedInkPathLength(strokePoints, zoom);
     const inkRatio = inkLength / perimeter;
     if (inkRatio < T.MIN_INK_RATIO || inkRatio > T.MAX_INK_RATIO) {
       return reject('ink-hull-mismatch', { inkRatio,rawInkRatio:rawInkLength/perimeter });

@@ -18,6 +18,11 @@ function abandonActiveDrag() {
   resetTouchInput();
 }
 
+// Time (performance.now) a right-button pan gesture was last active. The browser fires `contextmenu` right after the
+// button is released, on whatever element is then under the pointer (often UI), so it is swallowed for a short while.
+let rightPanActiveAtMs = -1e9;
+const RIGHT_PAN_CONTEXT_MENU_GRACE_MS = 400;
+
 inputSurface.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'pen') penSeen = true;
   if (e.pointerType === 'touch') { handleTouchDown(e); return; }
@@ -34,6 +39,7 @@ inputSurface.addEventListener('pointerdown', (e) => {
   inputPointerId = e.pointerId;
   captureInputPointer(e.pointerId);
   if (PAN_BUTTONS.includes(e.button)) {
+    if (e.button === 2) rightPanActiveAtMs = performance.now();
     // A quick middle or right click toggles glide mode; holding and moving drags the
     // canvas directly. Which one it is gets decided as the press unfolds.
     e.preventDefault();
@@ -55,6 +61,7 @@ window.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'pen') penSeen = true;
   if (e.pointerType === 'touch') { handleTouchMove(e); return; }
   if (!acceptsPointerInput(e)) return;
+  if (panPress && panPress.button === 2 && e.pointerId === panPress.pointerId) rightPanActiveAtMs = performance.now();
   if (panPress && e.pointerId === panPress.pointerId && typeof e.buttons === 'number'
       && (e.buttons & buttonMask(panPress.button)) === 0) dropPanPress();
   const ownsGesture = inputPointerId === null || e.pointerId === inputPointerId;
@@ -91,6 +98,7 @@ window.addEventListener('pointerup', (e) => {
     const press = panPress;
     const wasDragging = press.dragging;
     endPanDrag();
+    if (press.button === 2) rightPanActiveAtMs = performance.now();
     panPress = null;
     const quick = performance.now() - press.time <= PAN_CLICK_MAX_MS;
     // A pen presses its barrel button to pan; a quick pen click must not latch glide
@@ -115,6 +123,13 @@ window.addEventListener('pointercancel', (e) => {
 window.addEventListener('pointerout', (e) => {
   if (panPress && e.relatedTarget === null && (e.pointerType === 'pen' || e.pointerId === panPress.pointerId)) dropPanPress();
 });
+
+// Swallows the context menu a right-button pan would otherwise open when released over UI (see the constants above).
+window.addEventListener('contextmenu', (e) => {
+  if ((panPress && panPress.button === 2) || performance.now() - rightPanActiveAtMs < RIGHT_PAN_CONTEXT_MENU_GRACE_MS) {
+    e.preventDefault();
+  }
+}, true);
 
 function isInteractiveKeyboardTarget(target) {
   if (!target || typeof target !== 'object') return false;
