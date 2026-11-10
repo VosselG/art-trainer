@@ -255,6 +255,18 @@ function endPanDrag() {
   if (cameraPreviewActive || !cameraStatesMatch()) commitCameraExactNow();
 }
 
+// Ends the pan press completely, even when no pointerup told us the button was released.
+function dropPanPress() {
+  if (!panPress) return;
+  endPanDrag();            // clears isPanning/is-panning and does the exact commit (it is a no-op unless dragging)
+  panPress = null;
+  releaseInputPointer(inputPointerId);
+  if (!isDrawing) inputPointerId = null;
+}
+
+// PointerEvent.buttons bits: 1 = primary/tip, 2 = secondary/barrel, 4 = middle.
+function buttonMask(button) { return button === 0 ? 1 : button === 2 ? 2 : button === 1 ? 4 : 0; }
+
 window.addEventListener('blur', () => {
   // A blurred window stops receiving pointerup, so close any live gesture here.
   abandonActiveDrag();

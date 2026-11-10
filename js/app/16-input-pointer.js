@@ -23,6 +23,7 @@ inputSurface.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch') { handleTouchDown(e); return; }
   if (!acceptsPointerInput(e)) return;
   if(dataOperationInProgress){e.preventDefault();return;}
+  if (panPress) dropPanPress();
   // A primary press while a stroke is still open means its pointerup never arrived.
   if (e.button === 0 && isDrawing) abandonActiveDrag();
   inputPointerId = e.pointerId;
@@ -49,6 +50,7 @@ window.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'pen') penSeen = true;
   if (e.pointerType === 'touch') { handleTouchMove(e); return; }
   if (!acceptsPointerInput(e)) return;
+  if (panPress && typeof e.buttons === 'number' && (e.buttons & buttonMask(panPress.button)) === 0) dropPanPress();
   const ownsGesture = inputPointerId === null || e.pointerId === inputPointerId;
   if (glide.active) {
     glideHandleMove(e);
@@ -79,7 +81,7 @@ window.addEventListener('pointerup', (e) => {
   if (e.pointerType === 'touch') { handleTouchEnd(e, false); return; }
   if (!acceptsPointerInput(e)) return;
   if (inputPointerId !== null && e.pointerId !== inputPointerId) return;
-  if (panPress && e.button === panPress.button) {
+  if (panPress && (e.button === panPress.button || e.pointerType === 'pen')) {
     const press = panPress;
     const wasDragging = press.dragging;
     endPanDrag();
