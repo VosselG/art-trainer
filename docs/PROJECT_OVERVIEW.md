@@ -355,6 +355,8 @@ All reset implementations cancel pending debounced writes before writing the res
 
 `Clear Canvas` is separate from Settings resets.
 
+`Ctrl/Cmd+Z` clears the canvas like the Clear Canvas button, with no undo.
+
 It clears:
 
 - drawing strokes / drawing persistence chunks;

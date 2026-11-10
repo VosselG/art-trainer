@@ -124,5 +124,32 @@ window.addEventListener('keydown', (e) => {
   zoomByFactorAt(zoomIn ? 1.1 : 1 / 1.1, pivotX, pivotY);
 });
 
+// Ctrl+Z (Cmd+Z on Mac) clears the canvas, exactly like the Clear Canvas button. No undo.
+window.addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;        // Shift+Ctrl+Z (redo) is not ours
+  if (e.code !== 'KeyZ' && e.key !== 'z') return;
+  if (e.repeat) return;                                                   // holding the key must not re-fire
+  if (dataOperationInProgress || isDrawing || isPanning) return;          // never wipe mid-stroke / mid-drag
+  if (isInteractiveKeyboardTarget(e.target)) return;                      // typing in an input keeps its own undo
+  e.preventDefault();
+  clearCanvasNow();
+});
+
+// Mouse/pen clicks on a button leave it focused; drop that focus so later keys don't show a focus ring
+// on it or count as "typing". Keyboard-activated clicks (detail 0) keep focus for Tab users.
+document.addEventListener('click', (e) => {
+  if (e.detail === 0) return;
+  const el = e.target && e.target.closest ? e.target.closest('button') : null;
+  if (el && typeof el.blur === 'function') el.blur();
+}, true);
+
+// After a pointer drags a range slider (brush size, trace opacity/width), drop its focus so the zoom and
+// tool keys work again. Text fields, textareas and selects keep focus: they need it.
+document.addEventListener('pointerup', (e) => {
+  if (e.target && e.target.matches && e.target.matches('input[type="range"]')) {
+    setTimeout(() => e.target.blur(), 0);
+  }
+});
+
 updateCursorSize();
 

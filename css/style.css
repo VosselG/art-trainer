@@ -27,6 +27,10 @@ html, body {
   overscroll-behavior: none;
 }
 
+/* Keeps the UI from being selected or highlighted by taps, drags or key presses. Text fields stay selectable. */
+html, body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+
 #canvas-background {
   position: fixed;
   inset: 0;

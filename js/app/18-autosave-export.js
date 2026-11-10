@@ -173,7 +173,8 @@ document.getElementById('download-btn')?.addEventListener('click', () => {
 
 // --- Clear Canvas Logic ---
 
-document.getElementById('clear-btn')?.addEventListener('click', () => {
+// Shared by the Clear Canvas button and Ctrl/Cmd+Z (see 17-view-controls.js).
+function clearCanvasNow() {
   if(dataOperationInProgress)return;
   // Persist lifetime telemetry before deleting disposable canvas history.
   shapeCountsStore.flush();
@@ -226,4 +227,6 @@ document.getElementById('clear-btn')?.addEventListener('click', () => {
   }
   if (statsDrawerState.mode === 'relationships') renderStatsDrawer();
   if (promptCardOpen) renderPromptCard();
-});
+}
+
+document.getElementById('clear-btn')?.addEventListener('click', () => clearCanvasNow());
