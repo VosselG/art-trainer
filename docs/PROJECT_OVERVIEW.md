@@ -80,7 +80,7 @@ A quick middle or right click toggles **glide mode**; holding either button and 
 canvas directly (classic pan). Holding **Space** and dragging with the left mouse button or pen pans the canvas; Space no longer draws. Glide: the pointer is locked
 (`requestPointerLock`, falling back to an anchored stick if refused) and the mouse moves a
 virtual stick: direction and distance from centre set a lerped view velocity, with a dead
-zone. Drawing is disabled while gliding; wheel zoom works (centred while locked). Middle
+zone. Drawing is disabled while gliding; wheel zoom works (centred while locked). The keys `]`/`[` (also `+`/`-`, `=`/`_`, numpad `+`/`-`) zoom in/out around the pointer, so tablet express keys mapped to those keys can zoom. Middle
 click, `Esc`, window blur or the browser releasing the lock exits. A centre ring/dot
 indicator replaces the ring cursor. Math lives in `js/core/glide-math.js`; the loop runs only
 while the view is moving. The glide camera is quantised to whole device pixels so pan

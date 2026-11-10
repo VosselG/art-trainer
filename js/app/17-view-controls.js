@@ -95,5 +95,19 @@ window.addEventListener('blur', () => {
   isSpacePressed = false;
 });
 
+// Zoom keys (a tablet's express keys send ] and [). Zooms around the pen or pointer.
+window.addEventListener('keydown', (e) => {
+  const zoomIn = e.key === ']' || e.key === '+' || e.key === '=' || e.code === 'BracketRight' || e.code === 'NumpadAdd';
+  const zoomOut = e.key === '[' || e.key === '-' || e.key === '_' || e.code === 'BracketLeft' || e.code === 'NumpadSubtract';
+  if (!zoomIn && !zoomOut) return;
+  if (e.altKey || e.defaultPrevented) return;
+  if (dataOperationInProgress) return;
+  if (isInteractiveKeyboardTarget(e.target)) return;
+  e.preventDefault();
+  const pivotX = glide.active && glide.mode === 'locked' ? window.innerWidth / 2 : lastMouseX;
+  const pivotY = glide.active && glide.mode === 'locked' ? window.innerHeight / 2 : lastMouseY;
+  zoomByFactorAt(zoomIn ? 1.1 : 1 / 1.1, pivotX, pivotY);
+});
+
 updateCursorSize();
 

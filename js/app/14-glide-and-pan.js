@@ -260,18 +260,12 @@ window.addEventListener('blur', () => {
   abandonActiveDrag();
 });
 
-inputSurface.addEventListener('wheel', (e) => {
-  e.preventDefault();
-  if(dataOperationInProgress)return;
-  const zoomFactor = 1.1;
+// Zooms by zoomFactor (>1 zooms in, <1 zooms out) around the screen point (zoomX, zoomY).
+function zoomByFactorAt(zoomFactor, zoomX, zoomY) {
   const oldScale = scale;
-  const proposedScale = e.deltaY > 0 ? oldScale / zoomFactor : oldScale * zoomFactor;
+  const proposedScale = oldScale * zoomFactor;
   if (!Number.isFinite(proposedScale) || proposedScale <= 1e-12) return;
 
-  // The locked pointer's coordinates are frozen, so zoom around the centre
-  // where the glide indicator is drawn.
-  const zoomX = glide.active && glide.mode === 'locked' ? window.innerWidth / 2 : e.clientX;
-  const zoomY = glide.active && glide.mode === 'locked' ? window.innerHeight / 2 : e.clientY;
   const zoomed = ViewportMath.zoomAroundPoint(cameraX, cameraY, oldScale, proposedScale, zoomX, zoomY);
   if (!zoomed) return;
   if(promptRawCandidates.length||(isDrawing&&!activePracticeStroke?.promptCameraInterrupted)){interruptActivePromptAttempt(false);if(isDrawing&&activePracticeStroke){activePracticeStroke.promptBoundarySubpathIndex=activePracticeStroke.directionSubpaths.length;activePracticeStroke.promptCameraInterrupted=true;}}
@@ -294,5 +288,17 @@ inputSurface.addEventListener('wheel', (e) => {
     requestCameraPreview();
     scheduleWheelExactCommit();
   }
+}
+
+inputSurface.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if(dataOperationInProgress)return;
+  const zoomFactor = e.deltaY > 0 ? 1 / 1.1 : 1.1;
+
+  // The locked pointer's coordinates are frozen, so zoom around the centre
+  // where the glide indicator is drawn.
+  const zoomX = glide.active && glide.mode === 'locked' ? window.innerWidth / 2 : e.clientX;
+  const zoomY = glide.active && glide.mode === 'locked' ? window.innerHeight / 2 : e.clientY;
+  zoomByFactorAt(zoomFactor, zoomX, zoomY);
 }, { passive: false });
 
