@@ -77,7 +77,7 @@ Normal drawing paints only the newest accepted segment. Exact redraws query a ru
 ### Navigation (glide)
 
 A quick middle or right click toggles **glide mode**; holding either button and moving drags the
-canvas directly (classic pan). Holding **Space** and dragging with the left mouse button or pen pans the canvas; Space no longer draws. Glide: the pointer is locked
+canvas directly (classic pan). Holding **Space** or **E** and dragging with the left mouse button or pen pans the canvas; neither key draws. Glide: the pointer is locked
 (`requestPointerLock`, falling back to an anchored stick if refused) and the mouse moves a
 virtual stick: direction and distance from centre set a lerped view velocity, with a dead
 zone. Drawing is disabled while gliding; wheel zoom works (centred while locked). The keys `]`/`[` (also `+`/`-`, `=`/`_`, numpad `+`/`-`) zoom in/out around the pointer, so tablet express keys mapped to those keys can zoom. Middle

@@ -23,7 +23,12 @@ inputSurface.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch') { handleTouchDown(e); return; }
   if (!acceptsPointerInput(e)) return;
   if(dataOperationInProgress){e.preventDefault();return;}
-  if (panPress) dropPanPress();
+  if (panPress) {
+    // A different pointer (e.g. the pen tip while the top button, a separate mouse pointer, holds a pan)
+    // must neither draw nor steal ownership of the gesture.
+    if (e.pointerId !== panPress.pointerId) return;
+    dropPanPress(); // same pointer pressed again: the earlier pointerup was lost
+  }
   // A primary press while a stroke is still open means its pointerup never arrived.
   if (e.button === 0 && isDrawing) abandonActiveDrag();
   inputPointerId = e.pointerId;
@@ -33,11 +38,11 @@ inputSurface.addEventListener('pointerdown', (e) => {
     // canvas directly. Which one it is gets decided as the press unfolds.
     e.preventDefault();
     if (glide.active) exitGlide();
-    else panPress = { button: e.button, x: e.clientX, y: e.clientY, time: performance.now(), dragging: false };
-  } else if (e.button === 0 && isSpacePressed && !isDrawing && !glide.active) {
-    // Space + primary press pans instead of drawing.
+    else panPress = { button: e.button, x: e.clientX, y: e.clientY, time: performance.now(), dragging: false, pointerId: e.pointerId };
+  } else if (e.button === 0 && isPanKeyHeld() && !isDrawing && !glide.active) {
+    // Space or E + primary press pans instead of drawing.
     e.preventDefault();
-    panPress = { button: 0, x: e.clientX, y: e.clientY, time: performance.now(), dragging: false, spaceDrag: true };
+    panPress = { button: 0, x: e.clientX, y: e.clientY, time: performance.now(), dragging: false, spaceDrag: true, pointerId: e.pointerId };
   } else if (e.button === 0 && !isDrawing && !glide.active) {
     beginStroke(e.clientX, e.clientY);
   }
@@ -50,7 +55,8 @@ window.addEventListener('pointermove', (e) => {
   if (e.pointerType === 'pen') penSeen = true;
   if (e.pointerType === 'touch') { handleTouchMove(e); return; }
   if (!acceptsPointerInput(e)) return;
-  if (panPress && typeof e.buttons === 'number' && (e.buttons & buttonMask(panPress.button)) === 0) dropPanPress();
+  if (panPress && e.pointerId === panPress.pointerId && typeof e.buttons === 'number'
+      && (e.buttons & buttonMask(panPress.button)) === 0) dropPanPress();
   const ownsGesture = inputPointerId === null || e.pointerId === inputPointerId;
   if (glide.active) {
     glideHandleMove(e);
@@ -81,7 +87,7 @@ window.addEventListener('pointerup', (e) => {
   if (e.pointerType === 'touch') { handleTouchEnd(e, false); return; }
   if (!acceptsPointerInput(e)) return;
   if (inputPointerId !== null && e.pointerId !== inputPointerId) return;
-  if (panPress && (e.button === panPress.button || e.pointerType === 'pen')) {
+  if (panPress && e.button === panPress.button) {
     const press = panPress;
     const wasDragging = press.dragging;
     endPanDrag();
@@ -103,6 +109,11 @@ window.addEventListener('pointercancel', (e) => {
   if (!acceptsPointerInput(e)) return;
   if (inputPointerId !== null && e.pointerId !== inputPointerId) return;
   abandonActiveDrag();
+});
+
+// Best effort: a pen leaving detection range (or the owning pointer leaving the window) ends a pan.
+window.addEventListener('pointerout', (e) => {
+  if (panPress && e.relatedTarget === null && (e.pointerType === 'pen' || e.pointerId === panPress.pointerId)) dropPanPress();
 });
 
 function isInteractiveKeyboardTarget(target) {

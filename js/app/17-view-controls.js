@@ -59,7 +59,10 @@ setUiHidden(DISPLAY_CONFIG.startUiHidden);
 updateZoomReadout();
 updateRotationUi();
 
-let isSpacePressed = false;
+// Keys that act as a pan modifier while held (Space, E). Drawing is never started by them.
+const panKeysDown = new Set();
+function isPanKeyHeld() { return panKeysDown.size > 0; }
+
 window.addEventListener('keydown', (e) => {
   if (e.key === 'F12' || e.code === 'F12') {
     e.preventDefault();
@@ -74,11 +77,19 @@ window.addEventListener('keydown', (e) => {
     closeStatsDrawer();
     return;
   }
-  if (e.code === 'Space' && !isSpacePressed) {
+  if (e.code === 'Space' && !panKeysDown.has('space')) {
     if(dataOperationInProgress)return;
     if (isInteractiveKeyboardTarget(e.target)) return;
     e.preventDefault();
-    isSpacePressed = true;
+    panKeysDown.add('space');
+  }
+  // E: same as Space, but only without Ctrl/Meta/Alt, so shortcuts keep working.
+  const isE = e.code === 'KeyE' || e.key === 'e' || e.key === 'E';
+  if (isE && !e.ctrlKey && !e.metaKey && !e.altKey && !panKeysDown.has('e')) {
+    if(dataOperationInProgress)return;
+    if (isInteractiveKeyboardTarget(e.target)) return;
+    e.preventDefault();
+    panKeysDown.add('e');
   }
 });
 
@@ -86,13 +97,17 @@ window.addEventListener('keyup', (e) => {
   if (e.code === 'Space') {
     if (isInteractiveKeyboardTarget(e.target)) return;
     e.preventDefault();
-    isSpacePressed = false;
+    panKeysDown.delete('space');
+  } else if (e.code === 'KeyE' || e.key === 'e' || e.key === 'E') {
+    if (isInteractiveKeyboardTarget(e.target)) return;
+    e.preventDefault();
+    panKeysDown.delete('e');
   }
 });
 
-// A Space released while the window was unfocused never reaches keyup, so clear it here.
+// A key released while the window was unfocused never reaches keyup, so clear them here.
 window.addEventListener('blur', () => {
-  isSpacePressed = false;
+  panKeysDown.clear();
 });
 
 // Zoom keys (a tablet's express keys send ] and [). Zooms around the pen or pointer.
