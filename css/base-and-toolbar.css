@@ -39,16 +39,20 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   pointer-events: none;
 }
 
-/* The ghost uses a difference blend over the canvas, so it shows the inverse of whatever strokes lie beneath it. */
+/* The tracing ghost sits BEHIND the strokes by default (between the background and the canvas) in a plain muted colour, so drawn lines cover it. With the "Guide in front of strokes" setting it moves in front and uses a difference blend, so it shows the inverse of whatever strokes lie beneath it. */
 #trace-reference-layer {
   position: fixed;
   left: 50%;
   top: 50%;
-  z-index: 3;
+  z-index: 1;
   transform: translate(-50%, -50%);
+  color: #9db4d6;
+  pointer-events: none;
+}
+#trace-reference-layer.trace-in-front {
+  z-index: 3;
   color: #ffffff;
   mix-blend-mode: difference;
-  pointer-events: none;
 }
 #trace-reference-layer[hidden] { display: none; }
 #trace-reference-layer svg { display: block; width: 100%; height: 100%; overflow: visible; }

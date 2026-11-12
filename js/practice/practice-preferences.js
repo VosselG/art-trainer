@@ -11,7 +11,7 @@
   const MAX_RULES = 1000;
   const MAX_INSIGHT_TEXT = 500;
   const MAX_INSIGHTS = 5000;
-  const DEFAULTS = Object.freeze({ version: VERSION, trace: Object.freeze({ enabled: false, opacity: 0.15, widthCssPx: 320 }), includeDrawingInBackup: false, lastExportRequestedAtMs: null, rules: Object.freeze({ nextId: 1, items: Object.freeze([]) }), insights: Object.freeze({ nextId: 1, items: Object.freeze([]) }) });
+  const DEFAULTS = Object.freeze({ version: VERSION, trace: Object.freeze({ enabled: false, opacity: 0.15, widthCssPx: 320, inFront: false }), includeDrawingInBackup: false, lastExportRequestedAtMs: null, rules: Object.freeze({ nextId: 1, items: Object.freeze([]) }), insights: Object.freeze({ nextId: 1, items: Object.freeze([]) }) });
   const clone = value => JSON.parse(JSON.stringify(value));
   function validateRules(value) {
     if (value === undefined) return { nextId: 1, items: [] };
@@ -67,13 +67,14 @@
     if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== VERSION) return null;
     const t = value.trace;
     if (!t || typeof t !== 'object' || typeof t.enabled !== 'boolean' || !Number.isFinite(t.opacity) || t.opacity < 0 || t.opacity > 1 || !Number.isInteger(t.widthCssPx) || t.widthCssPx < 64 || t.widthCssPx > MAX_TRACE_WIDTH_CSS_PX || typeof value.includeDrawingInBackup !== 'boolean') return null;
+    if (t.inFront !== undefined && typeof t.inFront !== 'boolean') return null;
     const last = value.lastExportRequestedAtMs == null ? null : value.lastExportRequestedAtMs;
     if (last !== null && (!Number.isFinite(last) || last < 0)) return null;
     const rules = validateRules(value.rules);
     if (!rules) return null;
     const insights = validateInsights(value.insights, rules);
     if (!insights) return null;
-    return { version: VERSION, trace: { enabled: t.enabled, opacity: t.opacity, widthCssPx: t.widthCssPx }, includeDrawingInBackup: value.includeDrawingInBackup, lastExportRequestedAtMs: last, rules, insights };
+    return { version: VERSION, trace: { enabled: t.enabled, opacity: t.opacity, widthCssPx: t.widthCssPx, inFront: t.inFront === true }, includeDrawingInBackup: value.includeDrawingInBackup, lastExportRequestedAtMs: last, rules, insights };
   }
   function create(storage, options = {}) {
     if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') throw new Error('PracticePreferences requires storage.');

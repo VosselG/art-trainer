@@ -207,6 +207,7 @@ function traceTransformChanged(a,b){if(!a||!b)return true;return Math.abs(a.disp
 function renderTraceReference(snapshot=promptSession.snapshot()){
   const layer=document.getElementById('trace-reference-layer'),prefs=practicePreferences?.snapshot();
   if(!layer||!prefs||typeof TraceReference==='undefined')return null;
+  layer.classList.toggle('trace-in-front',!!prefs.trace.inFront);
   const active=snapshot.state==='active'?snapshot.active:null;
   if(!active){layer.hidden=true;layer.replaceChildren();return null;}
   const visible=!!(prefs.trace.enabled&&prefs.trace.opacity>0),fit=visible?TraceReference.fit(prefs.trace.widthCssPx,window.innerWidth,window.innerHeight,active?.target):null;

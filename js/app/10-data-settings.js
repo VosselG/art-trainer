@@ -131,7 +131,7 @@ function performResetDomain(domain) {
     updatePracticeHUD();
     statsDrawerState.resetMessage = domain === 'all-telemetry' ? 'All counters and telemetry reset. Drawing preserved.' :
         domain === 'adaptive-learning' ? 'Adaptive learning reset. Practice history and your drawing were preserved.' :
-        domain === 'trace-preferences' ? 'Tracing reset to off with the default opacity and size.' : 'Reset complete.';
+        domain === 'trace-preferences' ? 'Tracing reset to off, behind the strokes, with the default opacity and size.' : 'Reset complete.';
   } else {
     statsDrawerState.resetMessage = 'Reset could not be fully saved. Check browser storage.';
     console.warn('Telemetry reset failed:', result && result.error);
@@ -517,7 +517,7 @@ function renderSettingsView(container) {
   section.appendChild(actions);
   container.appendChild(section);
   section = createStatsSection('Tracing', 'Reference assistance');
-  const trace = practicePreferences?.snapshot().trace || {enabled: false, opacity: 0.15, widthCssPx: 320};
+  const trace = practicePreferences?.snapshot().trace || {enabled: false, opacity: 0.15, widthCssPx: 320, inFront: false};
   const traceOption = createStatsElement('label', 'settings-option-row');
   const traceToggle = createStatsElement('input', 'settings-option-checkbox');
   traceToggle.type = 'checkbox';
@@ -530,6 +530,18 @@ function renderSettingsView(container) {
   traceOption.appendChild(traceToggle);
   traceOption.appendChild(createStatsElement('span', '', 'Enable tracing by default'));
   section.appendChild(traceOption);
+  const inFrontOption = createStatsElement('label', 'settings-option-row');
+  const inFrontToggle = createStatsElement('input', 'settings-option-checkbox');
+  inFrontToggle.type = 'checkbox';
+  inFrontToggle.checked = !!trace.inFront;
+  inFrontToggle.addEventListener('change', () => {
+    changeTracePreferences({inFront: !!inFrontToggle.checked});
+    statsDrawerState.backupMessage = 'Tracing preference updated. Storage status is shown above.';
+    renderStatsDrawer();
+  });
+  inFrontOption.appendChild(inFrontToggle);
+  inFrontOption.appendChild(createStatsElement('span', '', 'Guide in front of strokes'));
+  section.appendChild(inFrontOption);
   const addTraceSlider = (key, title, min, max, step, value, text) => {
     const row = createStatsElement('label', 'settings-trace-slider-row'), copy = createStatsElement('span',
         'settings-trace-slider-copy', title), output = createStatsElement('output', '', text), input =
@@ -556,7 +568,7 @@ function renderSettingsView(container) {
   addTraceSlider('widthCssPx', 'Preferred guide width', 64, PracticePreferences.MAX_TRACE_WIDTH_CSS_PX, 1, trace.widthCssPx,
       `${trace.widthCssPx} px`);
   appendResetRow(section, 'Reset tracing preferences', 'trace-preferences',
-      'Returns tracing to off, 15% opacity, and 320 px.');
+      'Returns tracing to off, 15% opacity, 320 px, and behind the strokes.');
   container.appendChild(section);
   section = createStatsSection('Adaptive practice', 'Learning is separate for freehand and traced prompts');
   if (adaptivePracticeStats) {

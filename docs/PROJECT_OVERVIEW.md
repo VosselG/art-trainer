@@ -104,16 +104,17 @@ Prompts are generated and tracked by the prompt card (`js/app/05-prompt-card.js`
 - **Completed** (`#prompt-completed`) is a collapsed details section. It lists **Line, Corner, Triangle, Rectangle, Circle, Arch, Relationship, Composition, 3D form, Total**. The card header reads `Completed - <Category> <n>` for a moment after each completion.
 - **Active prompt:** a reference preview (`#prompt-reference`) with the approximation percentage (`#prompt-approximation`). The percentage is a plain number and is not a pass or fail mark.
 - **Buttons:**
-  - **Trace prompt** (`#prompt-trace-toggle`) shows or hides the trace guide over the canvas.
+  - **Trace prompt** (`#prompt-trace-toggle`) shows or hides the trace guide (behind the strokes, or in front if **Guide in front of strokes** is on).
   - **Try again** records the current attempt and starts a fresh attempt for the same prompt.
   - **Skip** records the prompt as skipped and starts the next one.
   - **Stop** ends the prompt. If the prompt was already recognised as completed, Stop only cancels the automatic next prompt.
 
 ### Trace reference
 
-- The trace guide is drawn over the canvas (`js/practice/trace-reference.js`). Its layer uses `mix-blend-mode: difference` (`css/base-and-toolbar.css`), so it stays visible over any stroke colour.
-- Defaults: tracing **off**, **15%** opacity and **320 px** width (`js/practice/practice-preferences.js`).
-- Settings → **Tracing** (heading "Reference assistance") has the checkbox **Enable tracing by default**, the sliders **Guide opacity** (0 to 1) and **Preferred guide width** (64 px up to `MAX_TRACE_WIDTH_CSS_PX`, which is 2400), and the reset row **Reset tracing preferences**.
+- The trace guide is drawn behind the strokes by default (`js/practice/trace-reference.js`). Its layer (`#trace-reference-layer`, `css/base-and-toolbar.css`) sits between the background and the canvas, `z-index: 1`, in a plain muted colour, so drawn strokes cover it and keep the attention.
+- With **Guide in front of strokes** on, the layer gets the class `trace-in-front` (`z-index: 3`, white, `mix-blend-mode: difference`), so it shows the inverse of whatever strokes lie beneath it, as it did before this setting existed.
+- Defaults: tracing **off**, **15%** opacity, **320 px** width, guide **behind** the strokes (`js/practice/practice-preferences.js`).
+- Settings → **Tracing** (heading "Reference assistance") has the checkboxes **Enable tracing by default** and **Guide in front of strokes** (off by default), the sliders **Guide opacity** (0 to 1) and **Preferred guide width** (64 px up to `MAX_TRACE_WIDTH_CSS_PX`, which is 2400), and the reset row **Reset tracing preferences**.
 - The guide does not fade or move away as you improve. This is intentional (see section 1).
 
 ### Adaptive practice
@@ -253,7 +254,7 @@ Key: `art-trainer-practice-preferences`. Version 1.
 ```text
 {
   version: 1,
-  trace: { enabled: false, opacity: 0.15, widthCssPx: 320 },
+  trace: { enabled: false, opacity: 0.15, widthCssPx: 320, inFront: false },   // inFront is optional on load: saves and backups without it load as false
   includeDrawingInBackup: false,      // stored and validated, but not read by Export all (see section 9)
   lastExportRequestedAtMs: null,
   rules: { nextId: 1, items: [ { id, text, startedAtMs, endedAtMs, strokes } ] },
@@ -349,12 +350,12 @@ Settings → **Reset data** is a collapsed section at the bottom. Each reset ask
 | 3D Form Practice statistics | the six prompted form counts and form-pair practice | |
 | Reset adaptive learning | the adaptive model and summaries | history, telemetry, settings and the drawing |
 | **Reset all counters and telemetry** | every telemetry store above, **and the adaptive learning**; pending prompt completions are discarded | the drawing and any active prompt; **rules and insights** |
-| Reset tracing preferences (in the Tracing section, outside Reset data) | the trace settings: off, 15% opacity, 320 px | rules, insights, everything else |
+| Reset tracing preferences (in the Tracing section, outside Reset data) | the trace settings: off, 15% opacity, 320 px, guide behind the strokes | rules, insights, everything else |
 
 Notes:
 
 - **Reset all counters and telemetry** also resets adaptive learning. Resetting only the telemetry does not.
-- Reset tracing preferences touches only the `trace` field of the preferences record. It does not touch rules or insights.
+- Reset tracing preferences touches only the `trace` field of the preferences record. It returns the guide to behind the strokes (`inFront: false`). It does not touch rules or insights.
 - No reset row touches the drawing.
 
 ### Clear Canvas
@@ -435,7 +436,7 @@ These rules come from `.agents/AGENTS.md` and the owner's decisions.
 
 | File | Contents |
 | --- | --- |
-| `css/base-and-toolbar.css` | base page, canvas, the left toolbar, Save/Clear buttons, the trace layer and its blend |
+| `css/base-and-toolbar.css` | base page, canvas, the left toolbar, Save/Clear buttons, the trace layer and its in-front blend |
 | `css/hud.css` | the HUD: shape and practice rows, counts, the utility strip, the stats cluster and the F12 hide rules |
 | `css/cursor-and-glide.css` | cursors, glide indicator and pan states |
 | `css/stats-views.css` | the shared stats drawer parts: totals, coverage, direction rose, shape maps, variation bars, the storage warning |
@@ -483,7 +484,7 @@ Use this after changing the area named on the left.
 | Touch and pen (`15-input-touch.js`, `16-input-pointer.js`) | one finger draws after a short delay; two fingers pan, pinch and twist; once a pen is used, a finger does not draw. Lift the pointer outside the window and check the drag ends. |
 | F12 and `config.js` | press F12 with and without a prompt active; the trace guide stays visible; set `startUiHidden: true` and reload. |
 | Prompt card and categories | each chip; Start practice; a completed prompt (the card shows Completed and the next prompt starts); Try again; Skip; Stop after a completion (only the auto-next is cancelled). |
-| Trace guide (`trace-reference.js`, Trace prompt, Settings → Tracing) | Trace prompt on and off; the opacity and width sliders; Enable tracing by default; the difference blend over both light and dark strokes. |
+| Trace guide (`trace-reference.js`, Trace prompt, Settings → Tracing) | Trace prompt on and off; the opacity and width sliders; Enable tracing by default; Guide in front of strokes off (guide behind, strokes cover it) and on (guide in front, inverted over strokes). |
 | Shape recognition (`shape-classifier.js`, `03-recognition-engine.js`) | draw a triangle, a rectangle and a circle; check the HUD counts go up by one each. Draw a few loose strokes and check how the counts respond. |
 | Stats drawer views | each shape (Overview, Distribution, Map), Line directions, Corner angles, and closing with the same row again and with Close. |
 | History (`09-history-views.js`, `history-stats.js`) | the 7D, 30D and All ranges; the Overview, Shapes, Coverage and Prompts subviews; a count after drawing a shape. |
