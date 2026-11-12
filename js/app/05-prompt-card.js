@@ -315,7 +315,7 @@ function renderPromptCard() {
       frame.classList.remove('is-leaving', 'is-entering-start');
     }
   }
-  for (const id of ['prompt-try-again', 'prompt-skip']) { const b = document.getElementById(id); if (b) b.disabled = acknowledging; }
+  for (const id of ['prompt-skip']) { const b = document.getElementById(id); if (b) b.disabled = acknowledging; }
   const prefs=practicePreferences?.snapshot();
   const traceButton=document.getElementById('prompt-trace-toggle');
   if(traceButton){traceButton.setAttribute('aria-pressed',prefs?.trace.enabled?'true':'false');traceButton.disabled=!!isDrawing;}

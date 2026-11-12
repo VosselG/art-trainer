@@ -8,12 +8,14 @@
   max-width: calc(100vw - 32px);
 }
 .prompt-card {
-  width: min(330px, calc(100vw - 32px));
+  --prompt-preview-width: 220px;
+  --prompt-card-padding: 12px;
+  width: min(calc(var(--prompt-preview-width) + 2 * var(--prompt-card-padding)), calc(100vw - 32px));
   max-height: min(560px, calc(100vh - 32px));
   overflow: auto;
   overflow-x: hidden;
   box-sizing: border-box;
-  padding: 12px;
+  padding: var(--prompt-card-padding);
   border: 1px solid var(--panel-border);
   border-radius: 10px;
   background: rgba(18,18,18,.97);
@@ -24,11 +26,12 @@
 }
 .prompt-card[hidden] { display: none; }
 .prompt-card-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; min-height:31px; }
-.prompt-title { margin-top:2px; font-size:13px; font-weight:600; line-height:1.2; max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.prompt-card-header > div:first-child { min-width:0; flex:1; }
+.prompt-title { margin-top:2px; font-size:13px; font-weight:600; line-height:1.2; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .prompt-idle { display:grid; align-content:start; gap:9px; }
 .prompt-active { display:grid; gap:6px; min-height:0; }
 .prompt-mode-selector { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
-.prompt-category-selector { grid-template-columns:repeat(3,1fr); }
+.prompt-category-selector { grid-template-columns:repeat(2,1fr); }
 .prompt-mode-button, .prompt-primary-button, .prompt-secondary-button {
   appearance:none; border:1px solid rgba(255,255,255,.09); border-radius:6px;
   background:rgba(255,255,255,.045); color:var(--text-color); font:inherit; cursor:pointer;
@@ -38,7 +41,7 @@
 .prompt-primary-button { min-height:34px; font-size:11px; font-weight:600; }
 .prompt-secondary-button { min-height:28px; padding:4px 11px; font-size:10px; opacity:.65; }
 .prompt-primary-button:hover, .prompt-primary-button:focus-visible, .prompt-secondary-button:hover, .prompt-secondary-button:focus-visible { background:rgba(255,255,255,.095); opacity:1; }
-.prompt-reference-frame { position:relative; width:min(220px, 100%); justify-self:center; margin-bottom:12px; --prompt-slide-distance: 80px; transition: opacity 1000ms cubic-bezier(0.22, 1, 0.36, 1), transform 1000ms cubic-bezier(0.22, 1, 0.36, 1); }
+.prompt-reference-frame { position:relative; width:min(var(--prompt-preview-width), 100%); justify-self:center; margin-bottom:12px; --prompt-slide-distance: 80px; transition: opacity 1000ms cubic-bezier(0.22, 1, 0.36, 1), transform 1000ms cubic-bezier(0.22, 1, 0.36, 1); }
 /* The 1000 ms here and PROMPT_COMPLETION_DELAY_MS in js/app/06-prompt-lifecycle.js (1000 ms leave + 100 ms gap) go together. */
 .prompt-reference-frame.is-leaving { opacity: 0; transform: translateX(var(--prompt-slide-distance)); }
 .prompt-reference-frame.is-leaving .prompt-approximation { visibility: hidden; }
@@ -46,25 +49,29 @@
 .prompt-reference { display:grid; place-items:center; width:100%; aspect-ratio:11/9; border-radius:8px; background:rgba(255,255,255,.025); overflow:hidden; box-sizing:border-box; }
 .prompt-reference-svg { width:100%; height:100%; display:block; flex:none; }
 .prompt-approximation { position:absolute; right:7px; bottom:5px; font-size:10px; line-height:1; opacity:.55; font-variant-numeric:tabular-nums; white-space:nowrap; pointer-events:none; }
-.prompt-trace-toggle { margin-right:auto; white-space:nowrap; }
+.prompt-trace-toggle { justify-self:start; white-space:nowrap; }
 .prompt-trace-toggle[aria-pressed="true"] { opacity:1; background:rgba(255,255,255,.1); }
-.prompt-category-chip { display:flex; align-items:center; justify-content:center; gap:4px; min-width:0; }
+.prompt-category-chip { display:flex; align-items:center; justify-content:center; gap:4px; min-width:0; padding-inline:4px; }
 .prompt-chip-count { font-size:9px; font-weight:600; opacity:.62; font-variant-numeric:tabular-nums; }
 .prompt-completed summary { cursor:pointer; font-size:10px; font-weight:600; opacity:.7; }
 .prompt-tally { display:grid; gap:3px; padding-top:4px; font-size:10px; font-variant-numeric:tabular-nums; }
 .prompt-tally-row { display:flex; justify-content:space-between; gap:8px; opacity:.8; }
-.prompt-actions { display:flex; align-items:center; justify-content:flex-end; gap:6px; }
+.prompt-actions { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; gap:6px; width:min(var(--prompt-preview-width), 100%); justify-self:center; }
+#prompt-stop { justify-self:center; }
+#prompt-skip { justify-self:end; }
+.prompt-icon-button { display:inline-flex; align-items:center; justify-content:center; min-width:34px; padding:4px 9px; }
+.prompt-icon-button svg { display:block; }
 .prompt-idle[hidden], .prompt-active[hidden] { display:none; }
 .prompt-secondary-button:disabled { opacity:.3; cursor:default; }
 #utility-randomizer { font-size:14px; }
 @media (max-width:720px) {
   .prompt-station { top:16px; right:16px; }
-  .prompt-card { width:min(330px, calc(100vw - 32px)); max-height:min(560px, calc(100vh - 32px)); padding:10px; }
+  .prompt-card { --prompt-card-padding:10px; max-height:min(560px, calc(100vh - 32px)); }
 }
 @media (max-height:430px) {
   .prompt-station { top:12px; right:12px; }
   .prompt-card { max-height:calc(100vh - 24px); }
   .prompt-active { gap:4px; }
-  .prompt-reference-frame { width:min(160px, 100%); }
+  .prompt-card { --prompt-preview-width:160px; width:min(244px, calc(100vw - 32px)); }
 }
 @media (prefers-reduced-motion:reduce) { .prompt-card { scroll-behavior:auto; } }

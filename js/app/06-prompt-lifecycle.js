@@ -189,20 +189,6 @@ function stopActivePrompt() {
   return true;
 }
 
-function tryAgainActivePrompt(){
-  if(dataOperationInProgress)return false;
-  const snap=promptSession.snapshot();if(snap.state!=='active'||!snap.active||isDrawing||isPanning)return false;
-  const evaluation=updatePromptApproximation();
-  if(promptRawCandidates.length){
-    const quality=Number.isFinite(evaluation?.quality)?evaluation.quality:(Number.isFinite(evaluation?.percent)?evaluation.percent/100:null);
-    promptSession.recordFinalizedAttempt({quality,percent:evaluation?.percent??null,components:evaluation?.components||{},metrics:evaluation?.metrics||{},candidateId:evaluation?.candidateId||null,finalizedAtMs:Date.now(),attemptSequence:snap.active.attemptSequence||0,evidenceAvailable:!!evaluation?.evidenceAvailable});
-  }
-  promptSession.beginAttempt(recognitionStrokeId,false);
-  clearPromptCandidateEvidence();
-  const note=document.getElementById('prompt-attempt-note');if(note)note.textContent='Attempt recorded. The next strokes start a fresh attempt for this prompt.';
-  renderPromptCard();return true;
-}
-
 function queueFormPromptAnalysis() {
   const snap = promptSession.snapshot();
   if (snap.state !== 'active' || !snap.active || !['form','formComposition'].includes(snap.active.target.family)) return;
@@ -252,7 +238,6 @@ function initializePromptRandomizerUI() {
   });
   document.getElementById('prompt-close')?.addEventListener('click', () => { if (promptSession.snapshot().state === 'idle') setPromptCardOpen(false); });
   document.getElementById('prompt-randomize')?.addEventListener('click', startRandomPrompt);
-  document.getElementById('prompt-try-again')?.addEventListener('click',tryAgainActivePrompt);
   document.getElementById('prompt-skip')?.addEventListener('click', skipActivePrompt);
   document.getElementById('prompt-stop')?.addEventListener('click', stopActivePrompt);
   const promptChipChoices={line:['line',null],angle:['angle',null],arch:['arch',null],shape:['shape','2d'],form:['shape','3d'],mixed:['mixed','mixed']};

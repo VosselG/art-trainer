@@ -292,7 +292,7 @@
       const expectedRatio = Math.min(leftTarget, rightTarget) / Math.max(leftTarget, rightTarget);
       const totalSize = actualLeftLength + actualRightLength;
       const angleError = Math.abs(interiorAngle - (Number(target.match?.angleDeg) || 90));
-      const orientationError = angular(inAngle, Number(target.match?.orientationDeg) || 0, 180);
+      const orientationError = angular(inAngle, Number(target.match?.orientationDeg) || 0, 360);
       const meanLegRms = (fitA.rms + fitB.rms) / 2;
       const angleQuality = exp(deadband(angleError, 2), 26);
       const orientationQuality = exp(deadband(orientationError, 2), 26);
@@ -350,11 +350,9 @@
     const reference = PromptGeometry?.targetContours(target)?.find(contour => !contour.marker)?.points;
     let best = null;
     for (const stroke of strokes) {
-      for (const traversal of ['forward', 'reverse']) {
-        const points = traversal === 'forward' ? stroke.points : stroke.points.slice().reverse();
-        const measured = cornerCorrespondence(target, stroke, points, traversal, assistance, anchor, leftTarget, rightTarget, expectedSum, reference);
-        if (measured && bestMeasured(measured, best)) best = measured;
-      }
+      const traversal = 'forward';
+      const measured = cornerCorrespondence(target, stroke, stroke.points, traversal, assistance, anchor, leftTarget, rightTarget, expectedSum, reference);
+      if (measured && bestMeasured(measured, best)) best = measured;
     }
     return best;
   }
