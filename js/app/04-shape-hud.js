@@ -61,6 +61,7 @@ const statsDrawerState = {
   relationshipView: 'overview',
   relationshipPair: null,
   pendingResetDomain: null,
+  resetGroupOpen: false,
   resetMessage: '',
   backupMessage: '',
   importPreview: null,

@@ -40,13 +40,52 @@ function updateStatsHudSelection() {
     cornerRow.classList.toggle('is-selected', cornerSelected);
     cornerRow.setAttribute?.('aria-pressed', cornerSelected ? 'true' : 'false');
   }
-  for (const [id, mode] of [['utility-history','history'],['utility-relationships','relationships'],['utility-settings','settings']]) {
+  for (const [id, mode] of [['utility-history','history'],['utility-relationships','relationships'],['utility-settings','settings'],['utility-shortcuts','shortcuts']]) {
     const button = document.getElementById(id);
     const selected = statsDrawerState.mode === mode;
     if (button) {
       button.classList.toggle('is-selected', selected);
       button.setAttribute?.('aria-pressed', selected ? 'true' : 'false');
     }
+  }
+}
+
+function appendShortcutRow(section, action, keys) {
+  const row = createStatsElement('div', 'stats-total-row');
+  row.appendChild(createStatsElement('span', 'stats-total-label', action));
+  const value = createStatsElement('strong', 'stats-total-value');
+  for (const part of String(keys).split(/( [\/+·] |\([^)]*\))/)) {
+    if (!part) continue;
+    value.appendChild(/^( [\/+·] |\()/.test(part) ? createStatsElement('span', 'shortcut-dim', part) : document.createTextNode(part));
+  }
+  row.appendChild(value);
+  section.appendChild(row);
+}
+
+function renderShortcutsView(container) {
+  const groups = [
+    ['Drawing', [
+      ['Draw', 'Mouse / pen drag'],
+      ['Draw (touch)', 'One finger'],
+      ['Clear canvas', 'Ctrl/Cmd + Z (no undo)']
+    ]],
+    ['Move around', [
+      ['Pan', 'Space / E + drag'],
+      ['Pan with mouse', 'Middle / right button + drag'],
+      ['Zoom', 'Wheel / [ ] / - +'],
+      ['Glide mode', 'Middle / right click (Esc leaves)'],
+      ['Touch', 'Two fingers · pan, pinch, twist']
+    ]],
+    ['Interface', [
+      ['Hide or show interface', 'F12'],
+      ['Close a panel', 'Esc'],
+      ['This list', '?']
+    ]]
+  ];
+  for (const [heading, rows] of groups) {
+    const section = createStatsSection(heading, '');
+    for (const [action, keys] of rows) appendShortcutRow(section, action, keys);
+    container.appendChild(section);
   }
 }
 
@@ -119,6 +158,12 @@ function renderStatsDrawer() {
     title.textContent = 'Settings';
     panel.setAttribute?.('aria-label', 'Settings');
     renderSettingsView(content);
+  } else if (statsDrawerState.mode === 'shortcuts') {
+    if (eyebrow) eyebrow.textContent = 'Help';
+    title.textContent = 'Shortcuts';
+    panel.setAttribute?.('aria-label', 'Shortcuts');
+    content.classList.add('shortcuts-view');
+    renderShortcutsView(content);
   }
 }
 
@@ -164,7 +209,7 @@ function openPracticeStatsDrawer(mode) {
 }
 
 function openUtilityStatsDrawer(mode) {
-  if (!['history','relationships','settings'].includes(mode)) return;
+  if (!['history','relationships','settings','shortcuts'].includes(mode)) return;
   if (statsDrawerState.mode === mode) {
     closeStatsDrawer();
     return;
@@ -184,6 +229,7 @@ document.getElementById('practice-row-corners')?.addEventListener('click', () =>
 document.getElementById('utility-history')?.addEventListener('click', () => openUtilityStatsDrawer('history'));
 document.getElementById('utility-relationships')?.addEventListener('click', () => openUtilityStatsDrawer('relationships'));
 document.getElementById('utility-settings')?.addEventListener('click', () => openUtilityStatsDrawer('settings'));
+document.getElementById('utility-shortcuts')?.addEventListener('click', () => openUtilityStatsDrawer('shortcuts'));
 document.getElementById('stats-close')?.addEventListener('click', closeStatsDrawer);
 
 function flashHUDItem(shapeName) {

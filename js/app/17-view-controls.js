@@ -69,6 +69,12 @@ window.addEventListener('keydown', (e) => {
     if (!e.repeat) setUiHidden(!document.body.classList.contains('ui-hidden'));
     return;
   }
+  if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (dataOperationInProgress || isInteractiveKeyboardTarget(e.target)) return;
+    e.preventDefault();
+    if (!e.repeat) openUtilityStatsDrawer('shortcuts');
+    return;
+  }
   if ((e.key === 'Escape' || e.code === 'Escape') && glide.active) {
     exitGlide();
     return;

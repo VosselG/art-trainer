@@ -35,7 +35,6 @@
   function triangleRotationDescriptor(v){const[a,b,c]=v,ab=Math.hypot(b.x-a.x,b.y-a.y),bc=Math.hypot(c.x-b.x,c.y-b.y),ca=Math.hypot(a.x-c.x,a.y-c.y),lengths=[ab,bc,ca],min=Math.min(...lengths),max=Math.max(...lengths),tol=.08,ratio=max/Math.max(1e-9,min);let apex,baseA,baseB,period,mode;if(ratio<=1+tol){const longest=lengths.indexOf(max);if(longest===0){baseA=a;baseB=b;apex=c;}else if(longest===1){baseA=b;baseB=c;apex=a;}else{baseA=c;baseB=a;apex=b;}period=120;mode='triangle-equilateral-120';}else if(relDiff(ab,ca)<=tol){apex=a;baseA=b;baseB=c;period=360;mode='triangle-apex-360';}else if(relDiff(ab,bc)<=tol){apex=b;baseA=a;baseB=c;period=360;mode='triangle-apex-360';}else if(relDiff(bc,ca)<=tol){apex=c;baseA=a;baseB=b;period=360;mode='triangle-apex-360';}else{const longest=lengths.indexOf(max);if(longest===0){baseA=a;baseB=b;apex=c;}else if(longest===1){baseA=b;baseB=c;apex=a;}else{baseA=c;baseB=a;apex=b;}period=360;mode='triangle-apex-360';}const mx=(baseA.x+baseB.x)/2,my=(baseA.y+baseB.y)/2,degrees=norm(Math.atan2(apex.y-my,apex.x-mx)*180/Math.PI,period);return{defined:true,degrees,periodDegrees:period,mode};}
   const friendly=t=>t==='Square'?'rectangle':t.toLowerCase();
   function profileValue(profile, simple, varied, full){return profile==='simple'?simple:profile==='full'?full:varied;}
-  function profileRange(profile, a, b, c){return profileValue(profile,a,b,c); }
   function rangeFromBand(r,bands){const b=pick(r,bands);return rnd(r,b[0],b[1]);}
   function makeTriangleLocal(r,size,rotation,profile,forcedSubtype){
     const sub=forcedSubtype||pick(r,['equilateral','narrowIso','broadIso','tallIso','flatIso']);
@@ -72,7 +71,6 @@
   function boundsOfPts(pts){let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const p of pts){if(p.x<minX)minX=p.x;if(p.y<minY)minY=p.y;if(p.x>maxX)maxX=p.x;if(p.y>maxY)maxY=p.y;}return{minX,minY,maxX,maxY,width:maxX-minX,height:maxY-minY};}
   function groupBounds(specs){let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;for(const s of specs){const b=boundsOfPts(s.pts);if(b.minX<minX)minX=b.minX;if(b.minY<minY)minY=b.minY;if(b.maxX>maxX)maxX=b.maxX;if(b.maxY>maxY)maxY=b.maxY;}return{minX,minY,maxX,maxY,width:maxX-minX,height:maxY-minY};}
   function translateSpec(spec,dx,dy){spec.cx+=dx;spec.cy+=dy;spec.pts=spec.pts.map(p=>({x:p.x+dx,y:p.y+dy}));return refreshSpec(spec);}
-  function rotateSpec(spec,cx,cy,deg){return rotateSpecProper(spec,cx,cy,deg);}
   function rotateSpecProper(spec,cx,cy,deg){const th=degToRad(deg),c=Math.cos(th),s=Math.sin(th);const ocx=spec.cx, ocy=spec.cy; spec.cx=cx+(ocx-cx)*c-(ocy-cy)*s; spec.cy=cy+(ocx-cx)*s+(ocy-cy)*c; spec.pts=spec.pts.map(p=>({x:cx+(p.x-cx)*c-(p.y-cy)*s,y:cy+(p.x-cx)*s+(p.y-cy)*c})); if(Number.isFinite(spec.rotation)) spec.rotation=norm(spec.rotation+deg,360); return refreshSpec(spec); }
   function scaleSpec(spec,s,originX=0,originY=0){spec.cx=originX+(spec.cx-originX)*s;spec.cy=originY+(spec.cy-originY)*s;spec.pts=spec.pts.map(p=>({x:originX+(p.x-originX)*s,y:originY+(p.y-originY)*s}));if(Number.isFinite(spec.major))spec.major*=s;if(Number.isFinite(spec.minor))spec.minor*=s;return refreshSpec(spec);}
   function fitSpecsToStage(specs,pad=STAGE.pad,minDim=18){const b=groupBounds(specs),availW=Math.max(1,STAGE.width-2*pad),availH=Math.max(1,STAGE.height-2*pad);const s=Math.min(availW/Math.max(1e-6,b.width),availH/Math.max(1e-6,b.height));const tx=STAGE.width/2-s*(b.minX+b.maxX)/2, ty=STAGE.height/2-s*(b.minY+b.maxY)/2; for(const spec of specs){ scaleSpec(spec,s,0,0); translateSpec(spec,tx,ty); } let okay=true; for(const spec of specs){ const bb=boundsOfPts(spec.pts); if(Math.min(bb.width,bb.height)<minDim) okay=false; } return {specs, scale:s, ok:okay}; }
@@ -93,7 +91,6 @@
   // Arch: one open curve. rise <= .5 span is a circular segment (shallow arc up to a semicircle);
   // taller arches are a semicircle on straight legs. Rotation 0 has the apex pointing up.
   const ARCH_MAX_HEIGHT=125,ARCH_SAMPLE_STEP=2.5;
-  function archRiseBin(ratio){return ratio<.25?0:ratio<.45?1:ratio<.6?2:3;}
   function resamplePath(pts,step){const out=[pts[0]];let carry=0;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],len=Math.hypot(b.x-a.x,b.y-a.y);if(len<1e-9)continue;let at=step-carry;while(at<=len+1e-9){const t=at/len;out.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});at+=step;}carry=len-(at-step);}const last=pts[pts.length-1],tail=out[out.length-1];if(Math.hypot(last.x-tail.x,last.y-tail.y)>1e-6)out.push({x:last.x,y:last.y});return out;}
   function archPath(span,riseRatio){
     const c=span/2,h=riseRatio*span,raw=[];

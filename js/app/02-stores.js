@@ -148,7 +148,6 @@ if (!historyLoadResult.ok) {
 
 let terminalAccountingMessage = '';
 const volatileTerminalIds = new Set();
-const sessionRecoverySnapshots = [];
 function settleTerminalEvent(event, endPrompt = false) {
   if (!event || !event.terminalEventId) return { ok:false, durable:false, error:new Error('Pending terminal event is incomplete.') };
   const applied = [];

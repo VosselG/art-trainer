@@ -77,10 +77,6 @@ function historyMetricValue(day, metric) {
   return Number(day.strokeCount) || 0;
 }
 
-function historyMetricLabel(metric) {
-  return ({strokes:'Strokes',distance:'Distance',corners:'Corners','straight-runs':'Lines'})[metric] || 'Strokes';
-}
-
 function historyMonthKey(dayKey) {
   return String(dayKey).slice(0, 7);
 }
@@ -128,7 +124,7 @@ function aggregateHistoryChartRows(entries, valueFn, aggregationMode) {
 function renderHistoryBars(container, entries, valueFn, formatter, aggregationMode = 'sum') {
   const chart = createStatsElement('div', 'history-chart');
   if (entries.length === 0) {
-    chart.appendChild(createStatsElement('div', 'variation-empty', 'No activity in this range'));
+    chart.appendChild(createStatsElement('div', 'variation-empty', 'No data yet'));
     container.appendChild(chart);
     return;
   }
@@ -171,10 +167,12 @@ function renderHistoryOverview(container) {
   appendStatsTotal(container, 'Strokes', total.strokeCount.toLocaleString());
   appendStatsTotal(container, 'Distance', formatStrokeDistance(total.strokeDistanceCssPx));
   appendStatsTotal(container, 'Corners', total.cornerCount.toLocaleString());
-  appendStatsTotal(container, 'Lines', total.directionRunCount.toLocaleString());
-  appendStatsTotal(container, 'Line distance', formatStrokeDistance(total.straightDistanceCssPx));
+  const linesRow = appendStatsTotal(container, 'Lines', total.directionRunCount.toLocaleString());
+  linesRow.title = `Line distance ${formatStrokeDistance(total.straightDistanceCssPx)}`;
 
-  const section = createStatsSection('Timeline', historyMetricLabel(statsDrawerState.historyMetric));
+  const snap = historyStats.snapshot();
+  const section = createStatsSection('Timeline', `Since ${snap.startedDay}`);
+  section.title = 'Totals from before this date were not recorded.';
   const selector = createStatsElement('div', 'history-metric-selector');
   for (const [value,label] of [['strokes','Strokes'],['distance','Distance'],['corners','Corners'],['straight-runs','Lines']]) {
     const b = createStatsElement('button', `stats-map-mode-button${statsDrawerState.historyMetric===value?' is-selected':''}`, label);
@@ -183,8 +181,6 @@ function renderHistoryOverview(container) {
   section.appendChild(selector);
   renderHistoryBars(section, entries, d => historyMetricValue(d, statsDrawerState.historyMetric), v => statsDrawerState.historyMetric==='distance' ? formatStrokeDistance(v) : Math.round(v).toLocaleString());
   container.appendChild(section);
-  const snap = historyStats.snapshot();
-  container.appendChild(createStatsElement('div','stats-overview-note',`History since ${snap.startedDay}. Totals from before that date were not backfilled.`));
 }
 
 function renderHistoryShapes(container) {
@@ -210,7 +206,7 @@ function renderHistoryCoverage(container) {
   renderHistoryRangeSelector(container);
   const entries = historyEntriesForRange(statsDrawerState.historyRange);
   const latest = latestHistoryCoverage(entries);
-  const global = createStatsSection('Coverage', 'Latest in range');
+  const global = createStatsSection('Latest coverage', '');
   const grid = createStatsElement('div','coverage-summary stats-overview-grid');
   appendCoverageRow(grid,'Line direction', latest && latest.direction ? formatCoveragePercent(latest.direction.percent) : 'No data yet');
   appendCoverageRow(grid,'Corner angles', latest && latest.angles ? formatCoveragePercent(latest.angles.percent) : 'No data yet');
@@ -224,21 +220,22 @@ function renderHistoryCoverage(container) {
   container.appendChild(selector);
   const shape = statsDrawerState.historyShape;
   const shapeCov = latest && latest.shapes ? latest.shapes[shape] : null;
-  const section = createStatsSection(shapeDisplayName(shape), 'Latest total');
+  const section = createStatsSection(shapeDisplayName(shape), '');
   const sg=createStatsElement('div','coverage-summary stats-overview-grid');
   appendCoverageRow(sg,'Size',shapeCov?formatCoveragePercent(shapeCov.sizeSpanPercent):'No data yet');
-  appendCoverageRow(sg,'Rotation',shapeCov&&shapeCov.rotationPercent!==null?formatCoveragePercent(shapeCov.rotationPercent):'No defined snapshot');
+  appendCoverageRow(sg,'Rotation',shapeCov&&shapeCov.rotationPercent!==null?formatCoveragePercent(shapeCov.rotationPercent):'No data yet');
   appendCoverageRow(sg,'Proportion',shapeCov?formatCoveragePercent(shapeCov.proportionSpanPercent):'No data yet');
-  appendCoverageRow(sg,'Combined',shapeCov?formatCoveragePercent(shapeCov.jointPercent):'No data yet');
+  appendCoverageRow(sg,'Overall',shapeCov?formatCoveragePercent(shapeCov.jointPercent):'No data yet');
   section.appendChild(sg); container.appendChild(section);
 
   const metricSelector=createStatsElement('div','history-metric-selector');
-  for(const [value,label] of [['direction','Direction'],['angles','Angles'],['size','Size'],['rotation','Rotation'],['proportion','Proportion'],['joint','Joint']]){
+  for(const [value,label] of [['direction','Lines'],['angles','Corners'],['size','Size'],['rotation','Rotation'],['proportion','Proportion'],['joint','Overall']]){
     const b=createStatsElement('button',`stats-map-mode-button${statsDrawerState.historyCoverageMetric===value?' is-selected':''}`,label);b.type='button';b.addEventListener('click',()=>{statsDrawerState.historyCoverageMetric=value;renderStatsDrawer();});metricSelector.appendChild(b);
   }
-  container.appendChild(metricSelector);
   const metric=statsDrawerState.historyCoverageMetric;
-  renderHistoryBars(container, entries, d=>{
+  const trend=createStatsSection('Over time', metric==='direction'||metric==='angles'?'':shapeDisplayName(shape));
+  trend.appendChild(metricSelector);
+  renderHistoryBars(trend, entries, d=>{
     const c=d.coverageSnapshot||{};
     if(metric==='direction')return c.direction&&c.direction.percent||0;
     if(metric==='angles')return c.angles&&c.angles.percent||0;
@@ -248,6 +245,7 @@ function renderHistoryCoverage(container) {
     if(metric==='proportion')return sc.proportionSpanPercent||0;
     return sc.jointPercent||0;
   },v=>`${Number(v.toFixed(1))}%`,'latest');
+  container.appendChild(trend);
 }
 
 function renderHistoryPrompts(container) {
@@ -260,16 +258,15 @@ function renderHistoryPrompts(container) {
     for (const form of FormPracticeStats.FORMS) total.forms[form] += Number(day.forms && day.forms[form]) || 0;
   }
   appendStatsTotal(container, 'Prompts shown', total.shown.toLocaleString());
-  appendStatsTotal(container, 'Completed', total.completed.toLocaleString());
+  const completedRow = appendStatsTotal(container, 'Completed', total.completed.toLocaleString());
+  completedRow.title = `${total.completed2D.toLocaleString()} 2D · ${total.completed3D.toLocaleString()} 3D`;
   appendStatsTotal(container, 'Skipped', total.skipped.toLocaleString());
   appendStatsTotal(container, 'Stopped', total.stopped.toLocaleString());
-  appendStatsTotal(container, '2D completions', total.completed2D.toLocaleString());
-  appendStatsTotal(container, '3D completions', total.completed3D.toLocaleString());
   appendStatsTotal(container, 'Drawing time', `${trimFixed(total.drawingMs / 60000, total.drawingMs < 600000 ? 1 : 0)} min`);
-  const section = createStatsSection('Prompt activity', 'Shown per day');
+  const section = createStatsSection('Shown per day', '');
   renderHistoryBars(section, entries, d => Number(d.prompts && d.prompts.shown) || 0, v => `${Math.round(v).toLocaleString()} shown`);
   container.appendChild(section);
-  const forms = createStatsSection('3D forms', 'Completed in selected range');
+  const forms = createStatsSection('3D forms', 'Completed');
   const grid = createStatsElement('div','stats-overview-grid');
   appendCoverageRow(grid,'Boxes',total.forms.Box.toLocaleString());
   appendCoverageRow(grid,'Triangular prisms',total.forms.TriangularPrism.toLocaleString());
@@ -288,6 +285,7 @@ function renderHistoryView(container) {
 }
 
 function relationshipPairLabel(key) { return String(key).split('|').map(shapeDisplayName).join(' + '); }
+function relationshipContainmentLabel(key) { const [a, b] = String(key).split('>'); return `${shapeDisplayName(a)} contains ${shapeDisplayName(b)}`; }
 function attachRelationshipTooltip(element, text) {
   if (!element || !text) return element;
   element.setAttribute?.('aria-label', text);
@@ -298,12 +296,15 @@ function attachRelationshipTooltip(element, text) {
 }
 function renderRelationshipsOverview(container) {
   const stats = shapeRelationshipStats.snapshot();
-  appendStatsTotal(container,'Total relationships',Number(stats.totalRelationships||0).toLocaleString());
-  for (const relation of ShapeRelationshipStats.RELATIONS) appendStatsTotal(container, relation[0].toUpperCase()+relation.slice(1), Number(stats.relationTotals[relation]||0).toLocaleString());
-  const section=createStatsSection('Shape pairs','All time');
+  const totalRow=appendStatsTotal(container,'Relationships',Number(stats.totalRelationships||0).toLocaleString());
+  totalRow.classList?.add('is-hero');
+  const byType=createStatsSection('By type','');
+  for (const relation of ShapeRelationshipStats.RELATIONS) appendStatsTotal(byType, relation[0].toUpperCase()+relation.slice(1), Number(stats.relationTotals[relation]||0).toLocaleString());
+  container.appendChild(byType);
+  const section=createStatsSection('Shape pairs','');
   const pairs=Object.entries(stats.pairTotals||{}).sort((a,b)=>b[1]-a[1]);
-  if(!pairs.length)section.appendChild(createStatsElement('div','variation-empty','No shape relationships yet'));
-  for(const [pair,count] of pairs){const row=createStatsElement('button','relationship-pair-row');row.type='button';row.appendChild(createStatsElement('span','',relationshipPairLabel(pair)));row.appendChild(createStatsElement('span','',Number(count).toLocaleString()));attachRelationshipTooltip(row,`${Number(count).toLocaleString()} observation${count===1?'':'s'} · ${relationshipPairLabel(pair)}`);row.addEventListener('click',()=>{statsDrawerState.relationshipPair=pair;statsDrawerState.relationshipView='pairs';renderStatsDrawer();});section.appendChild(row);}container.appendChild(section);
+  if(!pairs.length)section.appendChild(createStatsElement('div','variation-empty','No data yet'));
+  for(const [pair,count] of pairs){const row=createStatsElement('button','relationship-pair-row');row.type='button';row.appendChild(createStatsElement('span','',relationshipPairLabel(pair)));row.appendChild(createStatsElement('span','',Number(count).toLocaleString()));attachRelationshipTooltip(row,`${Number(count).toLocaleString()} relationship${count===1?'':'s'} · ${relationshipPairLabel(pair)}`);row.addEventListener('click',()=>{statsDrawerState.relationshipPair=pair;statsDrawerState.relationshipView='pairs';renderStatsDrawer();});section.appendChild(row);}container.appendChild(section);
 }
 
 function allRelationshipPairs() {
@@ -312,10 +313,10 @@ function allRelationshipPairs() {
 function renderRelationshipsPairs(container) {
   const stats=shapeRelationshipStats.snapshot(); const selector=createStatsElement('div','relationship-pair-list');
   const pairs=allRelationshipPairs(); if(!statsDrawerState.relationshipPair||!pairs.includes(statsDrawerState.relationshipPair))statsDrawerState.relationshipPair=pairs[0];
-  for(const pair of pairs){const count=Number(stats.pairTotals[pair]||0);const b=createStatsElement('button',`relationship-pair-row${statsDrawerState.relationshipPair===pair?' is-selected':''}`);b.type='button';b.appendChild(createStatsElement('span','',relationshipPairLabel(pair)));b.appendChild(createStatsElement('span','',count.toLocaleString()));attachRelationshipTooltip(b,`${count.toLocaleString()} observation${count===1?'':'s'} · ${relationshipPairLabel(pair)}`);b.addEventListener('click',()=>{statsDrawerState.relationshipPair=pair;renderStatsDrawer();});selector.appendChild(b);}container.appendChild(selector);
-  const pair=statsDrawerState.relationshipPair,row=stats.pairRelations[pair]||{};const section=createStatsSection(relationshipPairLabel(pair),'Breakdown');
-  for(const rel of ShapeRelationshipStats.RELATIONS){const count=Number(row[rel]||0);const relRow=appendCoverageRow(section,rel[0].toUpperCase()+rel.slice(1),count.toLocaleString());attachRelationshipTooltip(relRow,`${count.toLocaleString()} observation${count===1?'':'s'} · ${rel}`);}
-  if((row.contains||0)>0){const [a,b]=pair.split('|');for(const key of new Set([`${a}>${b}`,`${b}>${a}`])){const count=Number(stats.containmentDirections[key]||0);if(count>0){const containmentRow=appendCoverageRow(section,key.replace('>',' contains '),count.toLocaleString());attachRelationshipTooltip(containmentRow,`${count.toLocaleString()} observation${count===1?'':'s'} · ${key.replace('>',' contains ')}`);}}}
+  for(const pair of pairs){const count=Number(stats.pairTotals[pair]||0);const b=createStatsElement('button',`relationship-pair-row${statsDrawerState.relationshipPair===pair?' is-selected':''}`);b.type='button';b.appendChild(createStatsElement('span','',relationshipPairLabel(pair)));b.appendChild(createStatsElement('span','',count.toLocaleString()));attachRelationshipTooltip(b,`${count.toLocaleString()} relationship${count===1?'':'s'} · ${relationshipPairLabel(pair)}`);b.addEventListener('click',()=>{statsDrawerState.relationshipPair=pair;renderStatsDrawer();});selector.appendChild(b);}container.appendChild(selector);
+  const pair=statsDrawerState.relationshipPair,row=stats.pairRelations[pair]||{};const section=createStatsSection(relationshipPairLabel(pair),'');
+  for(const rel of ShapeRelationshipStats.RELATIONS){const count=Number(row[rel]||0);const relRow=appendCoverageRow(section,rel[0].toUpperCase()+rel.slice(1),count.toLocaleString());attachRelationshipTooltip(relRow,`${count.toLocaleString()} relationship${count===1?'':'s'} · ${rel}`);}
+  if((row.contains||0)>0){const [a,b]=pair.split('|');for(const key of new Set([`${a}>${b}`,`${b}>${a}`])){const count=Number(stats.containmentDirections[key]||0);if(count>0){const containmentRow=appendCoverageRow(section,relationshipContainmentLabel(key),count.toLocaleString());attachRelationshipTooltip(containmentRow,`${count.toLocaleString()} relationship${count===1?'':'s'} · ${relationshipContainmentLabel(key)}`);}}}
   container.appendChild(section);
 }
 
@@ -324,7 +325,7 @@ function renderRelationshipsCanvas(container) {
   appendStatsTotal(container,'Shapes on canvas',Number(shapeRelationshipStats.canvasSnapshot().instances.length||0).toLocaleString());
   appendStatsTotal(container,'Groups',groups.length.toLocaleString());
   if(!groups.length){container.appendChild(createStatsElement('div','variation-empty','No shape groups on this canvas'));return;}
-  groups.forEach((group,index)=>{const section=createStatsSection(`Group ${index+1}`,`${group.relationshipCount} relationship${group.relationshipCount===1?'':'s'}`);const line=createStatsElement('div','relationship-composition');for(const shape of ShapeCounts.SHAPES){const n=group.composition[shape]||0;if(n>0)line.appendChild(createStatsElement('span','',`${shape==='Triangle'?'△':shape==='Square'?'□':'○'} ${n}`));}section.appendChild(line);container.appendChild(section);});
+  groups.forEach((group,index)=>{const section=createStatsSection(`Group ${index+1}`,`${group.relationshipCount} relationship${group.relationshipCount===1?'':'s'}`);const line=createStatsElement('div','relationship-composition');for(const shape of ShapeCounts.SHAPES){const n=group.composition[shape]||0;if(n>0){const sym=createStatsElement('span','',`${shape==='Triangle'?'△':shape==='Square'?'□':'○'} ${n}`);sym.title=shapeDisplayName(shape);line.appendChild(sym);}}section.appendChild(line);container.appendChild(section);});
 }
 function renderRelationshipsView(container){if(statsDrawerState.relationshipView==='pairs')renderRelationshipsPairs(container);else if(statsDrawerState.relationshipView==='canvas')renderRelationshipsCanvas(container);else renderRelationshipsOverview(container);}
 

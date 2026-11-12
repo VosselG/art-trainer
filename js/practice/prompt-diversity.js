@@ -3,7 +3,6 @@
   function normAngle(a,p=360){a%=p;if(a<0)a+=p;return a;}
   function angleDist(a,b,p=360){const d=Math.abs(normAngle(a,p)-normAngle(b,p));return Math.min(d,p-d)/(p/2);}
   function logDist(a,b,spread=Math.log(2.5)){if(!(Number.isFinite(a)&&a>0&&Number.isFinite(b)&&b>0))return 0;return clamp(Math.abs(Math.log(a/b))/spread);}
-  function quant(v,step){return Math.round((Number(v)||0)/step)*step;}
   function itemGeomDescriptor(item){
     const m=item&&item.match||{};
     const type=item&&item.targetType||item&&item.form||'';
@@ -17,13 +16,6 @@
       formAxis:Number.isFinite(m.template&&m.template.axisDeg)?normAngle(m.template.axisDeg,180):Number.isFinite(m.template&&m.template.extrusionAxisDeg)?normAngle(m.template.extrusionAxisDeg,180):null,
       scale:Number.isFinite(m.template&&m.template.hullSize)?m.template.hullSize:Number.isFinite(m.hullSize)?m.hullSize:null
     };
-  }
-  function relativeCenters(items){
-    const pts=(items||[]).map(i=>i&&i.referenceCenter||i&&i.match&&i.match.referenceCenter).filter(Boolean);
-    if(!pts.length)return [];
-    const cx=pts.reduce((s,p)=>s+p.x,0)/pts.length, cy=pts.reduce((s,p)=>s+p.y,0)/pts.length;
-    const r=Math.sqrt(pts.reduce((s,p)=>s+(p.x-cx)*(p.x-cx)+(p.y-cy)*(p.y-cy),0)/pts.length)||1;
-    return pts.map(p=>({x:(p.x-cx)/r,y:(p.y-cy)/r}));
   }
   function canonicalizeLayout(target){
     const items=((target&&target.items)||[]).map((it,idx)=>({

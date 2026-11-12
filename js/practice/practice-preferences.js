@@ -49,10 +49,6 @@
       const checked = validate(candidate); if (!checked) return false;
       data = checked; dirty = true; queue(); return true;
     }
-    function setBackupDefault(value) {
-      if (typeof value !== 'boolean') return false;
-      data.includeDrawingInBackup = value; dirty = true; queue(); return true;
-    }
     function setLastExportRequestedAt(ms) {
       if (!Number.isFinite(ms) || ms < 0) return false;
       data.lastExportRequestedAtMs = ms; dirty = true; queue(); return true;
@@ -63,7 +59,7 @@
     }
     function resetTracePreferences() { cancelPendingWrites(); const oldBlocked=blocked; blocked=false; data.trace=clone(DEFAULTS.trace); dirty=true; const ok=persist(); if(!ok)blocked=oldBlocked; return ok; }
     function state() { return { blocked, dirty, error: error ? String(error.message || error) : null, rawCorrupt }; }
-    return { load, snapshot, setTrace, setBackupDefault, setLastExportRequestedAt, flush: persist, resetTracePreferences, replaceValidated, cancelPendingWrites, state, STORAGE_KEY };
+    return { load, snapshot, setTrace, setLastExportRequestedAt, flush: persist, resetTracePreferences, replaceValidated, cancelPendingWrites, state, STORAGE_KEY };
   }
   return { STORAGE_KEY, VERSION, MAX_TRACE_WIDTH_CSS_PX, DEFAULTS: clone(DEFAULTS), validate, create };
 });

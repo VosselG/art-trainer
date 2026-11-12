@@ -42,13 +42,13 @@ The app script is split into 18 plain scripts. They share one global scope, so t
 - `08-stats-views.js` — stats drawer: shared helpers and Shapes views.
 - `09-history-views.js` — stats drawer: Practice, History and Relationships views.
 - `10-data-settings.js` — Settings: resets, Export all / Import all.
-- `11-stats-drawer.js` — stats drawer shell and view switching.
+- `11-stats-drawer.js` — stats drawer shell, view switching and the Shortcuts list.
 - `12-stroke-capture.js` — coordinate conversion and stroke capture.
 - `13-render-and-strokes.js` — canvas rendering, spatial culling and stroke simplification.
 - `14-glide-and-pan.js` — glide mode and pan.
 - `15-input-touch.js` — pointer and touch input (pan, pinch-zoom, twist).
 - `16-input-pointer.js` — pointer buttons; ends a drag when its pointer is lost.
-- `17-view-controls.js` — zoom readout, F12 interface toggle, zoom and pan keys, Ctrl/Cmd+Z.
+- `17-view-controls.js` — zoom readout, F12 interface toggle, zoom and pan keys, `?` shortcuts key, Ctrl/Cmd+Z.
 - `18-autosave-export.js` — autosave, Save as PNG and Clear Canvas.
 
 ## 3. Drawing and navigation
@@ -59,6 +59,7 @@ The app script is split into 18 plain scripts. They share one global scope, so t
 - **Glide mode:** a short middle or right click toggles glide mode. Glide uses pointer lock (`js/core/glide-math.js`).
 - **Zoom keys:** `[` and `]`, `-` and `+`, `=` and `_`, and the numpad add and subtract keys. **Escape** leaves glide mode.
 - **F12** hides or shows the interface. The trace guide is never hidden by F12.
+- **Shortcuts:** the **?** button at the end of the top-left button strip, or the `?` key, opens a Shortcuts list in the side drawer (`renderShortcutsView` in `js/app/11-stats-drawer.js`). If you add or change a key, update that list.
 - **`config.js`** sets two defaults: `showZoomIndicator` (the zoom readout) and `startUiHidden`. Edit it and reload.
 - The zoom and camera are saved under `art-trainer-view`. A zoom saved by an older version (`art-trainer-view-zoom`) is migrated once (`js/core/view-zoom.js`).
 - Drawing is saved in chunks under `art-trainer-strokes` (manifest) and `art-trainer-strokes:v3:chunk:N`.
@@ -109,6 +110,7 @@ Settings → **Export all** and **Import all**.
 - Import asks for one confirmation, downloads a safety copy of the current data first, then reloads the page.
 - **Retry storage** and **Export recovery data** appear only when browser storage is failing.
 - The drawing autosaves in the browser. The **Save as PNG** button (top left) downloads it.
+- Settings shows **Last backed up** (Today, Yesterday, N days ago or Never) and adds "export a backup soon" after 14 days or when there is none.
 
 ### Storage keys
 
@@ -133,11 +135,11 @@ art-trainer-view                       zoom and camera (a viewing preference)
 
 ### Settings resets
 
-Each reset asks for a second click before it runs. The rows are:
+All reset rows except tracing sit in a collapsed **Reset data** section at the bottom of Settings. Each reset asks for a second click before it runs.
 
-- Triangle count, Square count, Circle count
+- Triangle count, Rectangle count, Circle count
 - Stroke count, Stroke distance, Corners & angle distribution, Stroke direction
-- Triangle variation, Square variation, Circle variation
+- Triangle variation, Rectangle variation, Circle variation
 - Historical statistics — keeps the current lifetime totals as the new history baseline
 - Shape relationships — keeps the visible drawing but clears the tracked relationship baseline
 - Prompt Randomizer statistics — keeps an active target visible

@@ -142,8 +142,6 @@
       const status = !readAvailable || sessionOnlyMode ? 'session-only' : (retryFence || !writeAvailable || overlay.size ? 'unsaved-changes' : 'saved-locally');
       return { status, readAvailable, writeAvailable, sessionOnlyMode, retryFence, retryInProgress, dirtyKeyCount: overlay.size, readError: readError ? String(readError.message || readError) : null, writeError: writeError ? String(writeError.message || writeError) : null, operationLocked: hasForeignLock() };
     }
-    function stageSessionItem(key, value) { key=normalizeKey(key); overlay.set(key,value===null?null:String(value)); }
-    function enableSessionOnlyMode() { sessionOnlyMode=true; }
     function retryNativeAccess() {
       if (!native) {
         try { native = host ? host.localStorage : null; }
@@ -168,7 +166,7 @@
     function retryWrites() {
       return { ok:false, status:'transaction-required', error:new Error('Retry current data through DataTransaction so the durable journal protects recovery.') };
     }
-    return { getItem, setItem, removeItem, stageSessionItem, enableSessionOnlyMode, prepareDurableRetry, completeDurableRetry, endDurableRetry, clearOverlay, getDurableItem, setItemDurable, removeItemDurable, clear, keys, durableKeys, get length() { return keys().length; }, key(index) { return keys()[Number(index)] ?? null; }, snapshotRaw, state, hasForeignLock, acquireLock, refreshLock, releaseLock, retryWrites, LOCK_KEY };
+    return { getItem, setItem, removeItem, prepareDurableRetry, completeDurableRetry, endDurableRetry, clearOverlay, getDurableItem, setItemDurable, removeItemDurable, clear, keys, durableKeys, get length() { return keys().length; }, key(index) { return keys()[Number(index)] ?? null; }, snapshotRaw, state, hasForeignLock, acquireLock, refreshLock, releaseLock, retryWrites, LOCK_KEY };
   }
 
   return { LOCK_KEY, create, acquire: create };
