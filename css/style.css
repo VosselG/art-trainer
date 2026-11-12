@@ -1147,6 +1147,8 @@ body.glide-locked .custom-cursor {
 
 .stats-direction-view { display: flex; flex-direction: column; }
 .stats-direction-view .stats-direction-chart { flex: 1 0 auto; margin-top: 20px; }
+.stats-direction-view .stats-direction-chart { display: flex; flex-direction: column; }
+.stats-direction-view .stats-direction-chart .direction-rose { flex: 1 0 auto; }
 .stats-direction-view .coverage-note { margin-top: auto; padding-top: 12px; }
 
 .stats-direction-view .direction-rose svg {
