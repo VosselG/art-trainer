@@ -7,7 +7,7 @@
   const STORAGE_KEY = 'art-trainer-practice-preferences';
   const VERSION = 1;
   const MAX_TRACE_WIDTH_CSS_PX = 2400;
-  const DEFAULTS = Object.freeze({ version: VERSION, trace: Object.freeze({ enabled: false, opacity: 0.25, widthCssPx: 320 }), includeDrawingInBackup: false, lastExportRequestedAtMs: null });
+  const DEFAULTS = Object.freeze({ version: VERSION, trace: Object.freeze({ enabled: false, opacity: 0.15, widthCssPx: 320 }), includeDrawingInBackup: false, lastExportRequestedAtMs: null });
   const clone = value => JSON.parse(JSON.stringify(value));
   function validate(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== VERSION) return null;

@@ -1,0 +1,18 @@
+# Wording glossary
+
+Internal keys such as `StraightRun`, `Square`, `angle` are unchanged; this glossary governs only visible text. New UI text must use these terms.
+
+| Concept | Use | Replaces |
+|---|---|---|
+| Straight line the user draws | **Line** (plural **Lines**) | StraightRun, Straight run(s), Straight-run, Runs |
+| Two lines meeting | **Corner** (plural **Corners**). "Angle" is only the degree measurement (Angle coverage, Corner angles) | Angle as a category name |
+| 2D rectangle/square | **Rectangle** (shown for the internal `Square` type) | Square, Squares and rectangles |
+| Circle/ellipse | **Circle** (tooltip: Circles) | Circles and ellipses |
+| 3D shape | **Form** (3D), while **Shape** means 2D only | inconsistent mixes |
+| One pen-down-to-pen-up mark | **Stroke**; **Distance** = total drawn distance | Stroke distance (when it means total) |
+| A prompt the user finished | **Completed** | Recognized (on the prompt card) |
+| Accumulated totals | **Total** | Lifetime, Recorded, Observed |
+| How much of a range is filled | **Coverage**, rows named **Size**, **Proportion**, **Rotation** | Size span fill, Proportion span fill, Rotation coverage |
+| A shape's turn angle | **Rotation** | orientation, direction (for shapes) |
+| Direction of drawn lines | **Direction** (only for lines, the ring) | stroke direction |
+| Counted items in shape stats | **shapes** | samples, observations |

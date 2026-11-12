@@ -65,7 +65,6 @@
       blocked = false;
       let mode = 'mixed', profile = 'varied';
       try { const m = storage.getItem(MODE_KEY); if (validMode(m)) mode = m; } catch (_) {}
-      try { const p = storage.getItem(PROFILE_KEY); if (validProfile(p)) profile = p; } catch (_) {}
       let raw = null;
       try { raw = storage.getItem(STORAGE_KEY); } catch (e) { blocked = true; data = fresh(mode, profile); return { ok:false, error:e, snapshot:snapshot() }; }
       if (!raw) { data = fresh(mode, profile); return { ok:true, created:true, snapshot:snapshot() }; }
@@ -76,7 +75,7 @@
         data = {
           version: STORAGE_VERSION,
           mode: p.mode,
-          profile: p.version >= 2 && validProfile(p.profile) ? p.profile : profile,
+          profile: 'varied',
           category: p.version === 3 && validCategory(p.category) ? p.category : 'mixed',
           state: p.state,
           generation: Math.max(0, Math.floor(Number(p.generation) || 0)),

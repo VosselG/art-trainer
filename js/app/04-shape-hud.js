@@ -1,5 +1,8 @@
 // --- Shape HUD Logic ---
 
+// Display names for internal shape keys (the stored key stays `Square`).
+function shapeDisplayName(name) { return name === 'Square' ? 'Rectangle' : name; }
+
 function updateShapeHUD() {
   const tEl = document.getElementById('count-triangle');
   const sEl = document.getElementById('count-square');

@@ -103,7 +103,7 @@ window.saveSession = function () {
   if (err && err.name === 'QuotaExceededError') {
     isStorageFull = true;
     clearAutosaveTimers();
-    showStorageWarning('Browser storage is full. Drawing autosave is paused. Use Settings → Export backup to save practice data, or Clear Canvas to free drawing storage.');
+    showStorageWarning('Browser storage is full. Drawing autosave is paused. Use Settings → Export all to save practice data, or Clear Canvas to free drawing storage.');
   }
   console.error('Failed to auto-save session locally:', err);
   return false;

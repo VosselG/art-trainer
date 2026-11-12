@@ -196,7 +196,7 @@ function tryAgainActivePrompt(){
   }
   promptSession.beginAttempt(recognitionStrokeId,false);
   clearPromptCandidateEvidence();
-  const note=document.getElementById('prompt-attempt-note');if(note)note.textContent='Attempt recorded. The next lines start a fresh attempt for this prompt.';
+  const note=document.getElementById('prompt-attempt-note');if(note)note.textContent='Attempt recorded. The next strokes start a fresh attempt for this prompt.';
   renderPromptCard();return true;
 }
 
@@ -253,19 +253,8 @@ function initializePromptRandomizerUI() {
   document.getElementById('prompt-skip')?.addEventListener('click', skipActivePrompt);
   document.getElementById('prompt-stop')?.addEventListener('click', stopActivePrompt);
   document.getElementById('prompt-stop-ack')?.addEventListener('click', stopActivePrompt);
-  for(const category of PromptSession.CATEGORIES||['line','shape','angle','arch','mixed'])document.getElementById(`prompt-category-${category}`)?.addEventListener('click',()=>{if(promptSession.snapshot().state!=='idle')return;promptSession.setCategory(category);renderPromptCard();});
-  for (const mode of PromptSession.MODES) {
-    document.getElementById(`prompt-mode-${mode}`)?.addEventListener('click', () => {
-      if (promptSession.snapshot().state !== 'idle') return;
-      promptSession.setMode(mode); renderPromptCard();
-    });
-  }
-  for (const profile of PromptSession.PROFILES) {
-    document.getElementById(`prompt-profile-${profile}`)?.addEventListener('click', () => {
-      if (promptSession.snapshot().state !== 'idle') return;
-      promptSession.setProfile(profile); renderPromptCard();
-    });
-  }
+  const promptChipChoices={line:['line',null],angle:['angle',null],arch:['arch',null],shape:['shape','2d'],form:['shape','3d'],mixed:['mixed','mixed']};
+  for(const chip of ['line','angle','arch','shape','form','mixed'])document.getElementById(`prompt-category-${chip}`)?.addEventListener('click',()=>{if(promptSession.snapshot().state!=='idle')return;const [category,mode]=promptChipChoices[chip];promptSession.setCategory(category);if(mode)promptSession.setMode(mode);renderPromptCard();});
   document.getElementById('prompt-trace-toggle')?.addEventListener('click',()=>{if(isDrawing)return;const current=practicePreferences?.snapshot().trace;if(current)changeTracePreferences({enabled:!current.enabled});});
   document.getElementById('trace-opacity')?.addEventListener('input',e=>{const value=Math.max(0,Math.min(1,Number(e.target.value)));const label=document.getElementById('trace-opacity-value');if(label)label.textContent=`${Math.round(value*100)}%`;queueTracePreferenceChange({opacity:value});});
   document.getElementById('trace-width')?.addEventListener('input',e=>{const value=Math.max(64,Math.min(PracticePreferences.MAX_TRACE_WIDTH_CSS_PX,Math.round(Number(e.target.value))));const label=document.getElementById('trace-width-value');if(label)label.textContent=`${value} px`;queueTracePreferenceChange({widthCssPx:value});});
@@ -273,6 +262,7 @@ function initializePromptRandomizerUI() {
     if (document.visibilityState === 'hidden') promptSession.commitVisible();
     else promptSession.resumeVisible();
   });
+  normalizePromptChoice();
   setPromptCardOpen(promptCardOpen);
   renderPromptCard();
 }

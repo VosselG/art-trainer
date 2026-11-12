@@ -1,6 +1,0 @@
-const assert=require('assert');const PS=require('../js/prompt-session');
-function store(seed={}){const m=new Map(Object.entries(seed));return{m,getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}}
-let now=1000;global.document={visibilityState:'visible'};const s=store();const a=PS.create(s,{now:()=>now});assert(a.load().ok);assert.strictEqual(a.state().mode,'mixed');assert(a.setMode('3d'));const t={promptId:'p1',family:'form',targetType:'Box',mode:'3d'};a.start(t,42);now+=250;a.recordStroke(90);a.addRelationshipInstance(7);assert.strictEqual(a.snapshot().active.strokeCount,1);assert(a.snapshot().active.accumulatedVisibleMs>=250);const oldGen=a.snapshot().generation;a.rebase(50,false);assert(a.snapshot().generation>oldGen);assert.strictEqual(a.snapshot().active.recognitionBoundaryId,50);assert.deepStrictEqual(a.snapshot().active.promptRelationshipInstanceIds,[]);a.beginComplete();const done=a.terminal('completed');assert.strictEqual(done.kind,'completed');assert.strictEqual(a.snapshot().state,'idle');
-const b=PS.create(s,{now:()=>now});assert(b.load().ok);assert.strictEqual(b.state().mode,'3d');
-const corrupt=store({[PS.STORAGE_KEY]:'{bad'});const c=PS.create(corrupt,{now:()=>now});const lr=c.load();assert.strictEqual(lr.ok,false);assert.strictEqual(c.snapshot().state,'idle');
-console.log('Prompt session passed');

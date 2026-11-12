@@ -122,12 +122,12 @@ async function exportArtTrainerBackup(){
     drainPendingTracePreferenceChange();
     finishOperation=beginDataOperation('export');
     flushAppDataForBackup();
-    const includeDrawing=!!practicePreferences?.snapshot().includeDrawingInBackup;
+    const includeDrawing=false;
     practicePreferences.setLastExportRequestedAt(Date.now());practicePreferences.flush();
     const snapshot=await makeLiveBackupSnapshot(includeDrawing),text=await DataBackup.exportText(snapshot),env=JSON.parse(text);
     downloadJsonText(text,DataBackup.filename('backup',env.createdAtMs,env.exportId));
-    statsDrawerState.backupMessage=`Backup download requested. ${includeDrawing?'Drawing and a resumable prompt were included where available.':'Drawing and the active prompt were excluded.'} Check browser downloads; Art Trainer cannot verify the save location.`;
-  }catch(error){statsDrawerState.backupMessage=`Backup could not be created: ${error.message||error}. Use Export recovery data to preserve readable raw values.`;}
+    statsDrawerState.backupMessage='Backup download requested. Check your browser downloads; Art Trainer cannot verify the save location.';
+  }catch(error){statsDrawerState.backupMessage=`Backup could not be created: ${error.message||error}`;}
   finally{finishOperation?.();}
   renderStatsDrawer();
 }
@@ -139,9 +139,12 @@ function chooseAndRestoreBackup(){
     try{
       if(file.size>DataBackup.MAX_BYTES)throw new Error('Backup is larger than the 64 MiB import limit.');
       const checked=await DataBackup.parse(await file.text(),{fileSize:file.size});
-      statsDrawerState.importPreview=checked;const inc=checked.normalized.included,valid=checked.normalized.validSections;
-      statsDrawerState.importSelection={telemetry:!!inc.telemetry&&valid.telemetry,learning:!!inc.learning&&valid.learning,preferences:!!inc.preferences&&valid.preferences,drawing:!!inc.drawing&&valid.drawing,activePrompt:!!inc.activePrompt&&valid.activePrompt&&valid.drawing&&valid.preferences};
-      statsDrawerState.backupMessage=checked.errors.length?`Some sections are invalid and will need to be deselected: ${checked.errors.join(' ')}`:'';renderStatsDrawer();
+      if(checked.errors.length){statsDrawerState.backupMessage=`This file cannot be imported: ${checked.errors.join(' ')}`;renderStatsDrawer();return;}
+      const inc=checked.normalized.included,valid=checked.normalized.validSections;
+      const selection={telemetry:!!inc.telemetry&&valid.telemetry,learning:!!inc.learning&&valid.learning,preferences:!!inc.preferences&&valid.preferences,drawing:false,activePrompt:false};
+      if(!selection.telemetry&&!selection.learning&&!selection.preferences){statsDrawerState.backupMessage='This file has no stats or settings to import.';renderStatsDrawer();return;}
+      statsDrawerState.importPreview=checked;statsDrawerState.importSelection=selection;
+      await replaceSelectedBackupData();
     }catch(error){statsDrawerState.backupMessage=`Restore failed: ${error.message||error}`;renderStatsDrawer();}
     finally{input.remove?.();}
   });
@@ -152,18 +155,6 @@ async function exportRecoveryData(){
   try{const text=await DataBackup.exportRecoveryText(appStorage,{diagnostics:backupDiagnostics(),liveSnapshots:{telemetry:currentBackupStores(),adaptivePractice:adaptivePracticeStats.snapshot(),preferences:practicePreferences.snapshot(),activePrompt:promptSession.snapshot(),sessionRecoverySnapshots}}),env=JSON.parse(text);downloadJsonText(text,DataBackup.filename('recovery',env.createdAtMs,env.exportId));statsDrawerState.backupMessage='Recovery data download requested. It preserves allowlisted raw values for diagnosis and cannot be imported as an ordinary backup.';}
   catch(error){statsDrawerState.backupMessage=`Recovery export failed: ${error.message||error}`;}
   renderStatsDrawer();
-}
-
-async function preserveSessionRecoverySnapshot(){
-  const allow=new Set([...TelemetryCodecs.FIXED_KEYS,DataTransaction.JOURNAL]);
-  for(const key of appStorage.keys?.()||[])if(TelemetryCodecs.chunkIndex(key)!==null)allow.add(key);
-  const raw=Object.create(null);for(const key of allow)try{raw[key]=appStorage.getItem(key);}catch(error){raw[key]={readError:String(error?.message||error)};}
-  const snapshot={capturedAtMs:Date.now(),storageStatus:appStorage.state?.()||{},raw,liveSnapshots:{telemetry:currentBackupStores(),adaptivePractice:adaptivePracticeStats.snapshot(),preferences:practicePreferences.snapshot(),promptSession:promptSession.snapshot(),strokes:strokes.slice(0,completedStrokeCount())},coherentBackup:null};
-  let coherent=Promise.resolve(null);
-  if(!backupDiagnostics().length)try{coherent=makeLiveBackupSnapshot(true).catch(()=>null);}catch(_){}
-  appStorage.enableSessionOnlyMode();
-  try{snapshot.coherentBackup=await coherent;}catch(_){}
-  sessionRecoverySnapshots.push(snapshot);
 }
 
 function reloadSessionSectionsFromStorage(selection,promptSelection=null){
@@ -199,30 +190,6 @@ function reloadSessionSectionsFromStorage(selection,promptSelection=null){
   renderFullScene();renderTraceReference();renderPromptCard();
 }
 
-async function loadSelectedBackupForSession(){
-  const preview=statsDrawerState.importPreview,selection=statsDrawerState.importSelection;if(!preview||!selection)return;
-  let finishOperation=null;
-  try{
-    if(!Object.values(selection).some(Boolean))throw new Error('Select at least one valid section.');
-    if(selection.activePrompt&&(!selection.drawing||!selection.preferences))throw new Error('Resuming an active prompt requires Drawing and Preferences & practice selection.');
-    const next=TelemetryCodecs.encodeSelected(preview.normalized.payload,selection,{}, {includePromptSession:!!selection.activePrompt});
-    const checked=TelemetryCodecs.validateEntries(next,{includeDrawing:!!selection.drawing});if(!checked.ok)throw new Error(`The selected data failed a final validation check: ${checked.error}`);
-    const targets=new Set(Object.keys(next));
-    if(selection.drawing)for(const key of appStorage.keys?.()||[])if(TelemetryCodecs.chunkIndex(key)!==null)targets.add(key);
-    drainPendingTracePreferenceChange();
-    if(!window.confirm('Load the selected sections for this session only? They will replace those sections in this tab. Export a backup before closing to keep them.'))return;
-    finishOperation=beginDataOperation('session-import');
-    await preserveSessionRecoverySnapshot();
-    appStorage.enableSessionOnlyMode();
-    for(const key of targets)appStorage.stageSessionItem(key,Object.prototype.hasOwnProperty.call(next,key)?next[key]:null);
-    reloadSessionSectionsFromStorage(selection,preview.normalized.payload.promptSelection);
-    statsDrawerState.importPreview=null;statsDrawerState.importSelection=null;
-    statsDrawerState.backupMessage='Selected sections are loaded for this session only. Previous session data is retained in recovery snapshots; export a backup before closing.';
-    finishOperation();finishOperation=null;
-  }catch(error){statsDrawerState.backupMessage=`Session-only import did not complete: ${error.message||error}`;}
-  finally{finishOperation?.();renderStatsDrawer();}
-}
-
 async function retryStoragePersistence(){
   let finishOperation=null,retryPrepared=false,retryCommitted=false;
   try{
@@ -244,6 +211,7 @@ async function retryStoragePersistence(){
 
 async function replaceSelectedBackupData(){
   const preview=statsDrawerState.importPreview,selection=statsDrawerState.importSelection;if(!preview||!selection)return;
+  statsDrawerState.importPreview=null;statsDrawerState.importSelection=null;
   let finishOperation=null;
   try{
     const storage=appStorage.state?.()||{};if(!storage.readAvailable||!storage.writeAvailable||storage.sessionOnlyMode)throw new Error('Durable import is unavailable until readable and writable browser storage is restored. Use Load for this session only to practice from the selected sections.');
@@ -254,29 +222,13 @@ async function replaceSelectedBackupData(){
     flushAppDataForBackup();
     try{const current=await makeLiveBackupSnapshot(selection.drawing),text=await DataBackup.exportText(current),env=JSON.parse(text);downloadJsonText(text,DataBackup.filename('recovery',env.createdAtMs,env.exportId));}
     catch(_){const recovery=await DataBackup.exportRecoveryText(appStorage,{diagnostics:backupDiagnostics(),liveSnapshots:{telemetry:currentBackupStores(),adaptivePractice:adaptivePracticeStats.snapshot(),preferences:practicePreferences.snapshot()}}),env=JSON.parse(recovery);downloadJsonText(recovery,DataBackup.filename('recovery',env.createdAtMs,env.exportId));}
-    const yes=window.confirm('Replace the selected data with this backup? Existing selected counters and learning data will be replaced. Close other Art Trainer tabs before restoring. Current practice will end; selected data will be replaced.');if(!yes)return;
+    const yes=window.confirm('Replace your current stats, adaptive practice data and settings with this backup? Your drawing is not changed. A safety copy of your current data downloads first, and the page reloads when done.');if(!yes)return;
     const result=dataTransaction.restore(preview.normalized,selection,{pause:()=>document.body.classList.add('is-restoring'),resume:()=>document.body.classList.remove('is-restoring')});
     if(!result.ok){if(result.status==='recovery-required'){window.alert('Restore needs recovery. Art Trainer will reload and replay its restore journal.');finishOperation({discard:true});finishOperation=null;window.location.reload();return;}throw result.error||new Error('Restore failed.');}
     finishOperation({discard:true});finishOperation=null;promptCompletionTimer=null;promptCompletionDueAt=null;promptCompletionResumeCallback=null;recognitionEngine.reset();formRecognitionEngine.reset();clearPromptCandidateEvidence();
-    window.alert('Backup restored. Art Trainer will reload now.');window.location.reload();
+    window.alert('Backup imported. Art Trainer will reload now.');window.location.reload();
   }catch(error){statsDrawerState.backupMessage=`Restore did not complete: ${error.message||error}`;renderStatsDrawer();}
   finally{finishOperation?.();}
-}
-
-function renderImportPreview(section){
-  const preview=statsDrawerState.importPreview,selected=statsDrawerState.importSelection;if(!preview||!selected)return;
-  const env=preview.normalized,details=preview.preview,valid=env.validSections;
-  section.appendChild(createStatsElement('div','settings-reset-description',`Backup from ${new Date(details.createdAtIso).toLocaleString()} (${details.timezone}) · format v${details.backupVersion}. Current practice will end; selected data will be replaced.`));
-  const addChoice=(key,label,enabled,description)=>{const row=createStatsElement('label','settings-option-row'),box=createStatsElement('input','settings-option-checkbox');box.type='checkbox';box.checked=!!selected[key];box.disabled=!enabled;box.addEventListener('change',()=>{selected[key]=!!box.checked;if(key==='drawing'&&!box.checked)selected.activePrompt=false;if(key==='preferences'&&!box.checked)selected.activePrompt=false;renderStatsDrawer();});row.appendChild(box);row.appendChild(createStatsElement('span','',`${label}${description?` · ${description}`:''}`));section.appendChild(row);};
-  const incoming=details.shapeCounts||{},current=shapeCountsStore.snapshot();
-  addChoice('telemetry','Telemetry',valid.telemetry,`shapes T/S/C ${current.Triangle}/${current.Square}/${current.Circle} → ${incoming.Triangle}/${incoming.Square}/${incoming.Circle}; prompts ${promptStats.snapshot().shown} → ${details.promptTotals?.shown??'—'}`);
-  addChoice('learning','Adaptive learning',valid.learning,`quality samples ${adaptivePracticeStats.snapshot().qualityObservationCount} → ${details.learning?.qualityObservationCount??'—'} (freehand ${details.learning?.freehand??'—'}, traced ${details.learning?.traced??'—'})`);
-  addChoice('preferences','Preferences & practice selection',valid.preferences,`trace ${practicePreferences.snapshot().trace.enabled?'on':'off'} → ${details.tracePreferences?.enabled?'on':'off'}; mode/category are included`);
-  addChoice('drawing','Drawing & matching canvas relationships',valid.drawing,`strokes ${strokes.length} → ${details.drawingStrokeCount??'—'}; registry restores with drawing`);
-  addChoice('activePrompt','Active prompt',valid.activePrompt&&selected.drawing&&selected.preferences,details.activePromptCanResume?'Resumes with a fresh recognition boundary.':'No resumable active prompt is available.');
-  for(const message of preview.errors.concat(preview.warnings))section.appendChild(createStatsElement('div','settings-message',message));
-  const storage=appStorage.state?.()||{},durableImportAvailable=storage.readAvailable&&storage.writeAvailable&&!storage.sessionOnlyMode&&!storage.retryFence;
-  const actions=createStatsElement('div','settings-backup-actions'),cancel=createStatsElement('button','settings-button','Cancel');cancel.type='button';cancel.addEventListener('click',()=>{statsDrawerState.importPreview=null;statsDrawerState.importSelection=null;statsDrawerState.backupMessage='Import canceled. No stored data was changed.';renderStatsDrawer();});const replace=createStatsElement('button','settings-button is-danger','Replace selected data');replace.type='button';replace.disabled=!Object.values(selected).some(Boolean)||!durableImportAvailable;replace.title=durableImportAvailable?'':'Durable import requires readable and writable browser storage.';replace.addEventListener('click',replaceSelectedBackupData);const sessionLoad=createStatsElement('button','settings-button','Load for this session only');sessionLoad.type='button';sessionLoad.disabled=!Object.values(selected).some(Boolean);sessionLoad.addEventListener('click',loadSelectedBackupForSession);actions.appendChild(cancel);actions.appendChild(replace);actions.appendChild(sessionLoad);section.appendChild(actions);
 }
 
 function renderSettingsView(container) {
@@ -284,23 +236,18 @@ function renderSettingsView(container) {
   if(statsDrawerState.backupMessage)container.appendChild(createStatsElement('div','settings-message',statsDrawerState.backupMessage));
   const status=appStorage.state?.()||{},storageLabel=!status.readAvailable||status.sessionOnlyMode?'Session-only: export a backup before closing':status.status==='unsaved-changes'?'Unsaved changes · export a backup before closing':status.readAvailable&&status.writeAvailable?'Saved locally':'Storage error';
   let section=createStatsSection('Backups & restore',storageLabel);
-  const option=createStatsElement('label','settings-option-row');
-  const checkbox=createStatsElement('input','settings-option-checkbox');checkbox.type='checkbox';checkbox.checked=!!practicePreferences?.snapshot().includeDrawingInBackup;
-  checkbox.addEventListener('change',()=>{if(practicePreferences)practicePreferences.setBackupDefault(!!checkbox.checked);statsDrawerState.backupMessage=checkbox.checked?'Future backups will include your drawing and an active prompt when one is resumable.':'Future backups will exclude drawing and the active prompt.';renderStatsDrawer();});
-  option.appendChild(checkbox);option.appendChild(createStatsElement('span','','Include drawing and resumable active prompt'));section.appendChild(option);
-  section.appendChild(createStatsElement('div','settings-reset-description','Telemetry, lifetime learning aggregates, and preferences are included. Recent learning summaries are bounded. No raw attempt drawings are stored in the learning model. Drawing and prompt inclusion is off by default.'));
+  section.appendChild(createStatsElement('div','settings-reset-description','Export all saves your stats, adaptive practice data and settings to a file. Import all replaces them with a file you saved earlier. Your drawing is not included.'));
   appendStatsTotal(section,'Storage status',storageLabel);
   if(terminalAccountingMessage)section.appendChild(createStatsElement('div','settings-message',terminalAccountingMessage));
   const lastExport=practicePreferences?.snapshot().lastExportRequestedAtMs;appendStatsTotal(section,'Last export request',lastExport?`${new Date(lastExport).toLocaleString()} · request only`:'Not requested');
-  const actions=createStatsElement('div','settings-backup-actions');const exportButton=createStatsElement('button','settings-button','Export backup');exportButton.type='button';exportButton.disabled=!!statsDrawerState.importPreview;exportButton.addEventListener('click',exportArtTrainerBackup);const importButton=createStatsElement('button','settings-button','Import backup');importButton.type='button';importButton.disabled=!!statsDrawerState.importPreview;importButton.addEventListener('click',chooseAndRestoreBackup);const recoveryButton=createStatsElement('button','settings-button','Export recovery data');recoveryButton.type='button';recoveryButton.disabled=!!statsDrawerState.importPreview;recoveryButton.addEventListener('click',exportRecoveryData);actions.appendChild(exportButton);actions.appendChild(importButton);if(!status.readAvailable||!status.writeAvailable||status.sessionOnlyMode||status.retryFence||status.dirtyKeyCount>0){const retry=createStatsElement('button','settings-button','Retry storage');retry.type='button';retry.disabled=!!statsDrawerState.importPreview;retry.addEventListener('click',retryStoragePersistence);actions.appendChild(retry);}actions.appendChild(recoveryButton);section.appendChild(actions);
-  section.appendChild(createStatsElement('div','settings-reset-description','Repository copy: export a backup, review it, then manually save it under docs/telemetry/backups/. Keep another copy outside this repository. The browser does not save to Git automatically.'));
-  if(statsDrawerState.importPreview)renderImportPreview(section);container.appendChild(section);
+  const actions=createStatsElement('div','settings-backup-actions');const exportButton=createStatsElement('button','settings-button','Export all');exportButton.type='button';exportButton.disabled=!!statsDrawerState.importPreview;exportButton.addEventListener('click',exportArtTrainerBackup);const importButton=createStatsElement('button','settings-button','Import all');importButton.type='button';importButton.disabled=!!statsDrawerState.importPreview;importButton.addEventListener('click',chooseAndRestoreBackup);actions.appendChild(exportButton);actions.appendChild(importButton);if(!status.readAvailable||!status.writeAvailable||status.sessionOnlyMode||status.retryFence||status.dirtyKeyCount>0){const retry=createStatsElement('button','settings-button','Retry storage');retry.type='button';retry.disabled=!!statsDrawerState.importPreview;retry.addEventListener('click',retryStoragePersistence);actions.appendChild(retry);const recoveryButton=createStatsElement('button','settings-button','Export recovery data');recoveryButton.type='button';recoveryButton.disabled=!!statsDrawerState.importPreview;recoveryButton.addEventListener('click',exportRecoveryData);actions.appendChild(recoveryButton);}section.appendChild(actions);
+  container.appendChild(section);
   section=createStatsSection('Tracing','Reference assistance');
-  const trace=practicePreferences?.snapshot().trace||{enabled:false,opacity:0.25,widthCssPx:320};
+  const trace=practicePreferences?.snapshot().trace||{enabled:false,opacity:0.15,widthCssPx:320};
   const traceOption=createStatsElement('label','settings-option-row');const traceToggle=createStatsElement('input','settings-option-checkbox');traceToggle.type='checkbox';traceToggle.checked=!!trace.enabled;traceToggle.addEventListener('change',()=>{changeTracePreferences({enabled:!!traceToggle.checked});statsDrawerState.backupMessage='Tracing preference updated. Storage status is shown above.';renderStatsDrawer();});traceOption.appendChild(traceToggle);traceOption.appendChild(createStatsElement('span','','Enable tracing by default'));section.appendChild(traceOption);
   const addTraceSlider=(key,title,min,max,step,value,text)=>{const row=createStatsElement('label','settings-trace-slider-row'),copy=createStatsElement('span','settings-trace-slider-copy',title),output=createStatsElement('output','',text),input=createStatsElement('input','settings-trace-slider');input.type='range';input.min=String(min);input.max=String(max);input.step=String(step);input.value=String(value);input.setAttribute('data-trace-setting',key);input.setAttribute('aria-label',title);input.disabled=!!isDrawing;input.addEventListener('input',()=>{const n=Number(input.value);output.textContent=key==='opacity'?`${Math.round(n*100)}%`:`${n} px`;queueTracePreferenceChange({[key]:n});});copy.appendChild(output);row.appendChild(copy);row.appendChild(input);section.appendChild(row);};
   addTraceSlider('opacity','Guide opacity',0,1,0.01,trace.opacity,`${Math.round(trace.opacity*100)}%`);addTraceSlider('widthCssPx','Preferred guide width',64,PracticePreferences.MAX_TRACE_WIDTH_CSS_PX,1,trace.widthCssPx,`${trace.widthCssPx} px`);
-  appendResetRow(section,'Reset tracing preferences','trace-preferences','Returns tracing to off, 25% opacity, and 320 px.');container.appendChild(section);
+  appendResetRow(section,'Reset tracing preferences','trace-preferences','Returns tracing to off, 15% opacity, and 320 px.');container.appendChild(section);
   section=createStatsSection('Adaptive practice','Learning is separate for freehand and traced prompts');
   if(adaptivePracticeStats){const learner=adaptivePracticeStats.snapshot();appendStatsTotal(section,'Prompts shown',Number(learner.totals.shown||0).toLocaleString());appendStatsTotal(section,'Completed / skipped / stopped',`${learner.totals.completed||0} / ${learner.totals.skipped||0} / ${learner.totals.stopped||0}`);appendStatsTotal(section,'Freehand quality observations',Number(learner.totals.observationsByAssistance.freehand||0).toLocaleString());appendStatsTotal(section,'Traced quality observations',Number(learner.totals.observationsByAssistance.traced||0).toLocaleString());appendStatsTotal(section,'Quality unavailable',Number(learner.totals.unavailableQuality||0).toLocaleString());appendStatsTotal(section,'Interrupted attempts',Number(learner.totals.interruptedAttempts||0).toLocaleString());}
   appendResetRow(section,'Reset adaptive learning','adaptive-learning','Clears the adaptive model and summaries; keeps history, telemetry, settings, and drawing.');container.appendChild(section);

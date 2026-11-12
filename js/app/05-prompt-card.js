@@ -128,6 +128,7 @@ function materializeAdaptiveCells(candidates,seed,profile){
 }
 
 function generatePromptForCurrentMode() {
+  normalizePromptChoice();
   const state=promptSession.state(),mode=state.mode,profile=state.profile,category=state.category||'mixed';
   const effectiveMode=(category==='line'||category==='angle'||category==='arch')?'2d':mode;
   const fallback=()=>{const fallbackSeed=promptSeed(),structure=PromptGenerator.chooseStructure({seed:fallbackSeed,mode:effectiveMode,profile,category,telemetry:promptTelemetryContext()});return PromptGenerator.realizeStructure(structure,{seed:fallbackSeed,rootSeed:fallbackSeed,mode:structure.mode,profile});};
@@ -189,6 +190,8 @@ function promptTitleText(target) {
   if (target.family === 'composition2d') return `${target.items?.length || 0} shapes`;
   if (target.family === 'formComposition') return '2 forms';
   if (target.targetType === 'TriangularPrism') return 'Triangular prism';
+  if (target.targetType === 'StraightRun') return 'Line';
+  if (target.targetType === 'Square') return 'Rectangle';
   return String(target.targetType || 'Prompt').replace(/\+/g, ' + ');
 }
 
@@ -265,9 +268,11 @@ function drainPendingTracePreferenceChange(){
   return changeTracePreferences(patch);
 }
 
-const PROMPT_CATEGORY_LABELS = { line:'Line', shape:'Shape', angle:'Angle', arch:'Arch', mixed:'Mixed' };
-function promptCategoryCounts(tally){return{line:tally.line,shape:tally.shape.triangle+tally.shape.rectangle+tally.shape.circle,angle:tally.angle,arch:tally.shape.arch,mixed:tally.total};}
-function promptTallyRows(tally){return[['Line',tally.line],['Angle',tally.angle],['Triangle',tally.shape.triangle],['Rectangle',tally.shape.rectangle],['Circle',tally.shape.circle],['Arch',tally.shape.arch],['Relationship',tally.relationship],['Composition',tally.composition],['3D form',tally.form],['Total',tally.total]];}
+const PROMPT_CATEGORY_LABELS = { line:'Line', shape:'2D Shape', form:'3D Form', angle:'Corner', arch:'Arch', mixed:'Mixed' };
+function promptCategoryCounts(tally){return{line:tally.line,shape:tally.shape.triangle+tally.shape.rectangle+tally.shape.circle,form:tally.form,angle:tally.angle,arch:tally.shape.arch,mixed:tally.total};}
+// Legacy saved combinations that the single chip row cannot show map onto a chip.
+function normalizePromptChoice(){const s=promptSession.state();if(s.category==='shape'&&s.mode==='mixed')promptSession.setMode('2d');else if(s.category==='mixed'&&s.mode!=='mixed')promptSession.setMode('mixed');}
+function promptTallyRows(tally){return[['Line',tally.line],['Corner',tally.angle],['Triangle',tally.shape.triangle],['Rectangle',tally.shape.rectangle],['Circle',tally.shape.circle],['Arch',tally.shape.arch],['Relationship',tally.relationship],['Composition',tally.composition],['3D form',tally.form],['Total',tally.total]];}
 function renderPromptCard() {
   const card = document.getElementById('prompt-card');
   if (!card) return;
@@ -280,7 +285,6 @@ function renderPromptCard() {
   const reference = document.getElementById('prompt-reference');
   const instruction = document.getElementById('prompt-instruction');
   const categorySelector = document.getElementById('prompt-category-selector');
-  const dimensionSelector = document.getElementById('prompt-mode-selector');
   const acknowledging = snap.state === 'completing' && !!promptCompletionAck;
   if (idle) idle.hidden = snap.state !== 'idle';
   if (active) active.hidden = snap.state !== 'active';
@@ -299,22 +303,13 @@ function renderPromptCard() {
     if (reference) reference.textContent = '';
     if (instruction) instruction.textContent = '';
   }
-  if(categorySelector)for(const category of PromptSession.CATEGORIES||['line','shape','angle','arch','mixed']){const button=document.getElementById(`prompt-category-${category}`);if(button)button.setAttribute('aria-pressed',snap.category===category?'true':'false');}
-  if(dimensionSelector)dimensionSelector.hidden=snap.category==='line'||snap.category==='angle'||snap.category==='arch';
-  for (const mode of PromptSession.MODES) {
-    const b = document.getElementById(`prompt-mode-${mode}`);
-    if (b) b.setAttribute('aria-pressed', snap.mode === mode ? 'true' : 'false');
-  }
-  for (const profile of PromptSession.PROFILES) {
-    const b = document.getElementById(`prompt-profile-${profile}`);
-    if (b) b.setAttribute('aria-pressed', snap.profile === profile ? 'true' : 'false');
-  }
+  if(categorySelector)for(const chip of ['line','angle','arch','shape','form','mixed']){const button=document.getElementById(`prompt-category-${chip}`);if(!button)continue;const pressed=chip==='shape'?snap.category==='shape'&&snap.mode!=='3d':chip==='form'?snap.category==='shape'&&snap.mode==='3d':snap.category===chip;button.setAttribute('aria-pressed',pressed?'true':'false');}
   const tally=PromptStats.completedTally(promptStats.snapshot()),counts=promptCategoryCounts(tally);
   for(const category of Object.keys(counts)){const count=document.getElementById('prompt-count-'+category);if(count)count.textContent=String(counts[category]);}
   const tallyList=document.getElementById('prompt-tally');
   if(tallyList){tallyList.textContent='';for(const [label,value] of promptTallyRows(tally)){const row=document.createElement('div');row.className='prompt-tally-row';const name=document.createElement('span');name.textContent=label;const number=document.createElement('strong');number.textContent=String(value);row.appendChild(name);row.appendChild(number);tallyList.appendChild(row);}}
   const completeText=document.getElementById('prompt-complete-text');
-  if(completeText&&acknowledging){const requested=promptCompletionAck?.target?.configuredCategory;const category=Object.prototype.hasOwnProperty.call(counts,requested)?requested:'mixed';completeText.textContent='Recognized - '+PROMPT_CATEGORY_LABELS[category]+' '+counts[category];}
+  if(completeText&&acknowledging){const requested=promptCompletionAck?.target?.configuredCategory;const key=requested==='shape'&&promptCompletionAck?.target?.configuredMode==='3d'?'form':requested;const category=Object.prototype.hasOwnProperty.call(counts,key)?key:'mixed';completeText.textContent='Completed - '+PROMPT_CATEGORY_LABELS[category]+' '+counts[category];}
   const prefs=practicePreferences?.snapshot();
   const traceButton=document.getElementById('prompt-trace-toggle');
   if(traceButton){traceButton.setAttribute('aria-pressed',prefs?.trace.enabled?'true':'false');traceButton.disabled=!!isDrawing;}

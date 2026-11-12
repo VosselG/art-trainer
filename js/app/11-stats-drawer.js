@@ -80,9 +80,9 @@ function renderStatsDrawer() {
       closeStatsDrawer();
       return;
     }
-    if (eyebrow) eyebrow.textContent = 'Variation';
-    title.textContent = shapeName;
-    panel.setAttribute?.('aria-label', `${shapeName} variation statistics`);
+    if (eyebrow) eyebrow.textContent = 'Shape';
+    title.textContent = shapeDisplayName(shapeName);
+    panel.setAttribute?.('aria-label', `${shapeDisplayName(shapeName)} statistics`);
     renderShapeSubviewNavigation(subnav);
     if (statsDrawerState.shapeView === 'distribution') renderShapeDistributionView(content, stats);
     else if (statsDrawerState.shapeView === 'map') renderShapeMapView(content, shapeName, stats);
@@ -92,24 +92,24 @@ function renderStatsDrawer() {
 
   clearStatsElement(subnav);
   subnav.hidden = true;
-  if (eyebrow) eyebrow.textContent = 'Motor vocabulary';
+  if (eyebrow) eyebrow.textContent = 'Practice';
 
   if (statsDrawerState.mode === 'stroke-direction') {
-    title.textContent = 'Stroke directions';
-    panel.setAttribute?.('aria-label', 'Stroke direction statistics');
+    title.textContent = 'Line directions';
+    panel.setAttribute?.('aria-label', 'Line direction statistics');
     renderStrokeDirectionView(content);
   } else if (statsDrawerState.mode === 'corner-angles') {
     title.textContent = 'Corner angles';
     panel.setAttribute?.('aria-label', 'Corner angle statistics');
     renderCornerAngleView(content);
   } else if (statsDrawerState.mode === 'history') {
-    if (eyebrow) eyebrow.textContent = 'Recorded over time';
+    if (eyebrow) eyebrow.textContent = 'Practice';
     title.textContent = 'History';
-    panel.setAttribute?.('aria-label', 'Historical practice statistics');
+    panel.setAttribute?.('aria-label', 'History');
     renderHistorySubviewNavigation(subnav);
     renderHistoryView(content);
   } else if (statsDrawerState.mode === 'relationships') {
-    if (eyebrow) eyebrow.textContent = 'Shape combinations';
+    if (eyebrow) eyebrow.textContent = 'Shape';
     title.textContent = 'Relationships';
     panel.setAttribute?.('aria-label', 'Shape relationship statistics');
     renderRelationshipSubviewNavigation(subnav);
@@ -117,7 +117,7 @@ function renderStatsDrawer() {
   } else if (statsDrawerState.mode === 'settings') {
     if (eyebrow) eyebrow.textContent = 'Data';
     title.textContent = 'Settings';
-    panel.setAttribute?.('aria-label', 'Telemetry reset settings');
+    panel.setAttribute?.('aria-label', 'Settings');
     renderSettingsView(content);
   }
 }

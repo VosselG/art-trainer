@@ -33,19 +33,19 @@ function createStatsSection(titleText, summaryText = '') {
 function shapeObservedSizeText(stats) {
   return stats && stats.size && stats.size.count > 0
     ? `${formatVariationNumber(stats.size.min, 1)} – ${formatVariationNumber(stats.size.max, 1)} px`
-    : 'No samples yet';
+    : 'No shapes recorded yet';
 }
 
 function shapeObservedProportionText(stats) {
   return stats && stats.proportion && stats.proportion.count > 0
     ? `${formatVariationNumber(stats.proportion.min, 2)}:1 – ${formatVariationNumber(stats.proportion.max, 2)}:1`
-    : 'No samples yet';
+    : 'No shapes recorded yet';
 }
 
 function shapeRotationSummaryText(stats) {
   const defined = Number(stats && stats.rotation ? stats.rotation.defined : 0) || 0;
   const undefinedCount = Number(stats && stats.rotation ? stats.rotation.undefined : 0) || 0;
-  if (defined + undefinedCount === 0) return 'No samples yet';
+  if (defined + undefinedCount === 0) return 'No shapes recorded yet';
   return `${defined.toLocaleString()} defined · ${undefinedCount.toLocaleString()} undefined`;
 }
 
@@ -64,49 +64,49 @@ function aggregateRotationCoverage(rotationCoverage) {
 }
 
 function renderShapeOverviewView(container, stats) {
-  appendStatsTotal(container, 'Recorded variation samples', Number(stats.recognizedSamples || 0).toLocaleString()).classList?.add('is-hero');
+  appendStatsTotal(container, 'Shapes recorded', Number(stats.recognizedSamples || 0).toLocaleString()).classList?.add('is-hero');
 
-  const coverageSection = createStatsSection('Coverage', 'Recorded distribution');
+  const coverageSection = createStatsSection('Coverage', 'All time');
   const coverageGrid = createStatsElement('div', 'coverage-summary stats-overview-grid');
   const axes = CoverageAnalysis.shapeAxisCoverage(stats);
   const rotations = CoverageAnalysis.shapeRotationCoverage(stats);
   const rotationAggregate = aggregateRotationCoverage(rotations);
   const joint = CoverageAnalysis.shapeJointCoverage(stats);
 
-  appendCoverageRow(coverageGrid, 'Size span fill', coverageText(axes.size, 'bins'), Number(axes.size?.percent));
-  appendCoverageRow(coverageGrid, 'Proportion span fill', coverageText(axes.proportion, 'bins'), Number(axes.proportion?.percent));
+  appendCoverageRow(coverageGrid, 'Size', coverageText(axes.size, 'bins'), Number(axes.size?.percent));
+  appendCoverageRow(coverageGrid, 'Proportion', coverageText(axes.proportion, 'bins'), Number(axes.proportion?.percent));
   if (rotationAggregate.possible > 0) {
-    appendCoverageRow(coverageGrid, 'Rotation coverage', coverageText(rotationAggregate, 'bins'), Number(rotationAggregate.percent));
+    appendCoverageRow(coverageGrid, 'Rotation', coverageText(rotationAggregate, 'bins'), Number(rotationAggregate.percent));
   } else if (stats.rotation && stats.rotation.undefined > 0) {
-    appendCoverageRow(coverageGrid, 'Rotation coverage', 'Undefined for round samples');
+    appendCoverageRow(coverageGrid, 'Rotation', 'Not defined for round shapes');
   } else {
-    appendCoverageRow(coverageGrid, 'Rotation coverage', 'No defined samples');
+    appendCoverageRow(coverageGrid, 'Rotation', 'No rotation recorded yet');
   }
   appendCoverageRow(
     coverageGrid,
-    'Joint variation space',
+    'Combined coverage',
     `${formatCoveragePercent(joint.percent)} · ${Number(joint.occupied || 0).toLocaleString()} / ${Number(joint.possible || 0).toLocaleString()} cells`,
     Number(joint.percent)
   );
   coverageSection.appendChild(coverageGrid);
   container.appendChild(coverageSection);
 
-  const observedSection = createStatsSection('Observed', 'Recorded range');
+  const observedSection = createStatsSection('Range', 'All time');
   const observedGrid = createStatsElement('div', 'coverage-summary stats-overview-grid');
-  appendCoverageRow(observedGrid, 'Apparent size', shapeObservedSizeText(stats));
+  appendCoverageRow(observedGrid, 'Size', shapeObservedSizeText(stats));
   appendCoverageRow(observedGrid, 'Proportion', shapeObservedProportionText(stats));
   appendCoverageRow(observedGrid, 'Rotation', shapeRotationSummaryText(stats));
   observedSection.appendChild(observedGrid);
   container.appendChild(observedSection);
 
-  const note = createStatsElement('div', 'stats-overview-note', 'Coverage describes recorded variation, not drawing quality. Span percentages can decrease when your observed range expands.');
+  const note = createStatsElement('div', 'stats-overview-note', 'Coverage describes shapes drawn over time, not drawing quality. Span percentages can decrease when your range expands.');
   container.appendChild(note);
 }
 
 function renderShapeDistributionView(container, stats) {
-  const sizeSection = createStatsSection('Apparent size', shapeObservedSizeText(stats));
+  const sizeSection = createStatsSection('Size', shapeObservedSizeText(stats));
   const sizeBars = createStatsElement('div', 'variation-bars');
-  sizeBars.setAttribute?.('aria-label', 'Apparent size distribution');
+  sizeBars.setAttribute?.('aria-label', 'Size distribution');
   sizeSection.appendChild(sizeBars);
   renderDistributionBars(sizeBars, stats.size && stats.size.bins, 48, formatSizeDistributionRange);
   container.appendChild(sizeSection);
@@ -160,7 +160,7 @@ function renderSingleShapeHeatmap(container, map) {
       }
       const sizeRange = formatSizeDistributionRange(row.sizeBin, row.sizeBin);
       const rotationRange = map.undefinedRotation
-        ? 'orientation undefined'
+        ? 'rotation undefined'
         : formatRotationDistributionRange(rotationBin, rotationBin, map.periodDegrees || 360);
       const tooltipText = `${formatVariationSampleCount(count)} · ${sizeRange} · ${rotationRange}`;
       cell.setAttribute?.('aria-label', tooltipText);
@@ -185,7 +185,7 @@ function renderSingleShapeHeatmap(container, map) {
 function renderShapeMapView(container, shapeName, stats) {
   const maps = CoverageAnalysis.buildSizeRotationMaps(stats);
   if (maps.length === 0) {
-    container.appendChild(createStatsElement('div', 'variation-empty', 'No joint variation samples yet'));
+    container.appendChild(createStatsElement('div', 'variation-empty', 'No combined coverage yet'));
     return;
   }
 
@@ -196,7 +196,7 @@ function renderShapeMapView(container, shapeName, stats) {
 
   if (maps.length > 1) {
     const selector = createStatsElement('div', 'stats-map-modes');
-    selector.setAttribute?.('aria-label', 'Heatmap orientation mode');
+    selector.setAttribute?.('aria-label', 'Heatmap rotation mode');
     for (const map of maps) {
       const key = heatmapMapKey(map);
       const button = createStatsElement('button', `stats-map-mode-button${key === selectedKey ? ' is-selected' : ''}`, heatmapMapButtonLabel(map));
@@ -212,7 +212,7 @@ function renderShapeMapView(container, shapeName, stats) {
   }
 
   const selectedMap = maps.find(map => heatmapMapKey(map) === selectedKey) || maps[0];
-  const section = createStatsSection('Size × rotation', 'Motor-vocabulary map');
+  const section = createStatsSection('Size × rotation', 'Map');
   renderSingleShapeHeatmap(section, selectedMap);
   container.appendChild(section);
 }
@@ -222,16 +222,17 @@ function renderStrokeDirectionView(container) {
   const direction = strokeDirectionStats.snapshot();
   const coverage = CoverageAnalysis.directionCoverage(direction);
 
-  appendStatsTotal(container, 'Straight runs', Number(direction.runCount || 0).toLocaleString());
-  appendStatsTotal(container, 'Straight-run distance', formatStrokeDistance(direction.straightDistanceCssPx || 0));
+  appendStatsTotal(container, 'Lines', Number(direction.runCount || 0).toLocaleString());
+  appendStatsTotal(container, 'Line distance', formatStrokeDistance(direction.straightDistanceCssPx || 0));
 
   const section = createStatsSection('Direction coverage', coverageText(coverage, 'bins'));
+  section.classList.add('stats-direction-chart');
   const rose = createStatsElement('div', 'direction-rose');
-  rose.setAttribute?.('aria-label', 'Stroke direction map');
+  rose.setAttribute?.('aria-label', 'Line direction map');
   section.appendChild(rose);
   renderDirectionRose(rose, direction);
-  section.appendChild(createStatsElement('div', 'coverage-note', '0° = right · 90° = down · 180° = left · 270° = up'));
   container.appendChild(section);
+  container.appendChild(createStatsElement('div', 'coverage-note', '0° = right · 90° = down · 180° = left · 270° = up'));
 }
 
 function renderCornerAngleView(container) {
@@ -239,7 +240,7 @@ function renderCornerAngleView(container) {
   const practice = practiceStats.snapshot();
   const coverage = CoverageAnalysis.angleCoverage(practice);
 
-  appendStatsTotal(container, 'Lifetime corners', Number(practice.cornerCount || 0).toLocaleString());
+  appendStatsTotal(container, 'Total corners', Number(practice.cornerCount || 0).toLocaleString());
   const section = createStatsSection('Angle coverage', coverageText(coverage, 'ranges'));
   const bars = createStatsElement('div', 'angle-coverage-bars');
   bars.setAttribute?.('aria-label', 'Corner angle distribution');

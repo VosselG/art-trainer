@@ -4,11 +4,11 @@ function formatVariationNumber(value, decimals = 1) {
 
 function rotationModeLabel(mode) {
   const labels = {
-    'rectangle-long-axis-180': 'Rectangle direction · 0–180°',
-    'square-side-axis-90': 'Square orientation · 0–90°',
-    'ellipse-long-axis-180': 'Ellipse direction · 0–180°',
-    'triangle-apex-360': 'Triangle direction · 0–360°',
-    'triangle-equilateral-120': 'Equilateral orientation · 0–120°'
+    'rectangle-long-axis-180': 'Rectangle rotation · 0–180°',
+    'square-side-axis-90': 'Square rotation · 0–90°',
+    'ellipse-long-axis-180': 'Ellipse rotation · 0–180°',
+    'triangle-apex-360': 'Triangle rotation · 0–360°',
+    'triangle-equilateral-120': 'Equilateral rotation · 0–120°'
   };
   return labels[mode] || mode;
 }
@@ -61,7 +61,7 @@ function clearVariationTooltipPin() {
 
 function formatVariationSampleCount(count) {
   const safeCount = Number.isFinite(count) && count >= 0 ? Math.floor(count) : 0;
-  return `${safeCount.toLocaleString()} sample${safeCount === 1 ? '' : 's'}`;
+  return `${safeCount.toLocaleString()} shape${safeCount === 1 ? '' : 's'}`;
 }
 
 function distributionColumnBinRange(minKey, maxKey, columnCount, columnIndex) {
@@ -104,7 +104,7 @@ function renderDistributionBars(container, bins, maxColumns = 72, rangeFormatter
   if (entries.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'variation-empty';
-    empty.textContent = 'No samples yet';
+    empty.textContent = 'No shapes recorded yet';
     container.appendChild(empty);
     return;
   }
@@ -160,8 +160,8 @@ function renderRotationModes(container, rotation) {
     const empty = document.createElement('div');
     empty.className = 'variation-empty';
     empty.textContent = rotation && rotation.undefined > 0
-      ? 'No defined orientation samples yet'
-      : 'No samples yet';
+      ? 'No defined rotation shapes yet'
+      : 'No shapes recorded yet';
     container.appendChild(empty);
     return;
   }
@@ -233,35 +233,35 @@ function renderShapeCoverage(container, stats) {
   const rotations = CoverageAnalysis.shapeRotationCoverage(stats);
   const joint = CoverageAnalysis.shapeJointCoverage(stats);
 
-  appendCoverageRow(container, 'Size span fill', coverageText(axes.size, 'bins'));
-  appendCoverageRow(container, 'Proportion span fill', coverageText(axes.proportion, 'bins'));
+  appendCoverageRow(container, 'Size', coverageText(axes.size, 'bins'));
+  appendCoverageRow(container, 'Proportion', coverageText(axes.proportion, 'bins'));
 
   const rotationEntries = Object.entries(rotations);
   if (rotationEntries.length === 0) {
     if (stats && stats.rotation && stats.rotation.undefined > 0) {
-      appendCoverageRow(container, 'Rotation', 'Undefined for round samples');
+      appendCoverageRow(container, 'Rotation', 'Not defined for round shapes');
     } else {
-      appendCoverageRow(container, 'Rotation', 'No defined samples');
+      appendCoverageRow(container, 'Rotation', 'No rotation recorded yet');
     }
   } else {
     for (const [modeName, summary] of rotationEntries) {
       appendCoverageRow(container, rotationModeLabel(modeName).split(' · ')[0], coverageText(summary, 'bins'));
     }
     if (stats && stats.rotation && stats.rotation.undefined > 0) {
-      appendCoverageRow(container, 'Round orientation', `${Number(stats.rotation.undefined).toLocaleString()} undefined`);
+      appendCoverageRow(container, 'Round rotation', `${Number(stats.rotation.undefined).toLocaleString()} undefined`);
     }
   }
 
   appendCoverageRow(
     container,
-    'Joint variation space',
+    'Combined coverage',
     `${formatCoveragePercent(joint.percent)} · ${joint.occupied.toLocaleString()} / ${joint.possible.toLocaleString()} cells`
   );
-  appendCoverageRow(container, 'Joint-eligible samples', Number(joint.eligibleSamples || 0).toLocaleString());
+  appendCoverageRow(container, 'Shapes in combined coverage', Number(joint.eligibleSamples || 0).toLocaleString());
 }
 
 function heatmapModeLabel(mode, undefinedRotation) {
-  if (undefinedRotation) return 'Round · orientation undefined';
+  if (undefinedRotation) return 'Round · rotation undefined';
   return rotationModeLabel(mode);
 }
 
@@ -272,7 +272,7 @@ function renderShapeHeatmaps(container, stats) {
   if (maps.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'variation-empty';
-    empty.textContent = 'No joint variation samples yet';
+    empty.textContent = 'No combined coverage yet';
     container.appendChild(empty);
     return;
   }
@@ -310,7 +310,7 @@ function renderShapeHeatmaps(container, stats) {
         }
         const sizeRange = formatSizeDistributionRange(row.sizeBin, row.sizeBin);
         const rotationRange = map.undefinedRotation
-          ? 'orientation undefined'
+          ? 'rotation undefined'
           : formatRotationDistributionRange(rotationBin, rotationBin, map.periodDegrees || 360);
         const tooltipText = `${formatVariationSampleCount(count)} · ${sizeRange} · ${rotationRange}`;
         cell.setAttribute?.('aria-label', tooltipText);
@@ -336,7 +336,7 @@ function renderShapeHeatmaps(container, stats) {
 
 function formatDirectionRunCount(count) {
   const safe = Number.isFinite(count) && count >= 0 ? Math.floor(count) : 0;
-  return `${safe.toLocaleString()} run${safe === 1 ? '' : 's'}`;
+  return `${safe.toLocaleString()} line${safe === 1 ? '' : 's'}`;
 }
 
 function renderDirectionRose(container, directionSnapshot) {
@@ -354,7 +354,7 @@ function renderDirectionRose(container, directionSnapshot) {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 100 100');
   svg.setAttribute('role', 'img');
-  svg.setAttribute('aria-label', '72-bin stroke direction map');
+  svg.setAttribute('aria-label', '72-bin line direction map');
 
   const baseline = document.createElementNS(NS, 'circle');
   baseline.setAttribute('cx', '50'); baseline.setAttribute('cy', '50'); baseline.setAttribute('r', '27');
@@ -411,12 +411,6 @@ function renderDirectionRose(container, directionSnapshot) {
     svg.appendChild(group);
   }
 
-  for (const [labelText, x, y] of [['→', 92, 50], ['↓', 50, 92], ['←', 8, 50], ['↑', 50, 8]]) {
-    const label = document.createElementNS(NS, 'text');
-    label.textContent = labelText;
-    label.setAttribute('x', x); label.setAttribute('y', y); label.setAttribute('class', 'direction-cardinal');
-    svg.appendChild(label);
-  }
   container.appendChild(svg);
 }
 
