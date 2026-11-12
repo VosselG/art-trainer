@@ -570,7 +570,21 @@ function renderSettingsView(container) {
   appendResetRow(section, 'Reset tracing preferences', 'trace-preferences',
       'Returns tracing to off, 15% opacity, 320 px, and behind the strokes.');
   container.appendChild(section);
-  section = createStatsSection('Adaptive practice', 'Learning is separate for freehand and traced prompts');
+  section = createStatsSection('Canvas', 'Visual only');
+  const rippleOption = createStatsElement('label', 'settings-option-row');
+  const rippleToggle = createStatsElement('input', 'settings-option-checkbox');
+  rippleToggle.type = 'checkbox';
+  rippleToggle.checked = practicePreferences ? practicePreferences.getStrokeRipple() : false;
+  rippleToggle.addEventListener('change', () => {
+    if (practicePreferences) practicePreferences.setStrokeRipple(!!rippleToggle.checked);
+    statsDrawerState.backupMessage = 'Canvas preference updated. Storage status is shown above.';
+    renderStatsDrawer();
+  });
+  rippleOption.appendChild(rippleToggle);
+  rippleOption.appendChild(createStatsElement('span', '', 'Ripple after each stroke'));
+  section.appendChild(rippleOption);
+  container.appendChild(section);
+  section = createStatsSection('Adaptive practice','Learning is separate for freehand and traced prompts');
   if (adaptivePracticeStats) {
     const learner = adaptivePracticeStats.snapshot();
     appendStatsTotal(section, 'Prompts shown', Number(learner.totals.shown || 0).toLocaleString());

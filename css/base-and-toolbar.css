@@ -39,14 +39,15 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   pointer-events: none;
 }
 
-/* The tracing ghost sits BEHIND the strokes by default (between the background and the canvas) in a plain muted colour, so drawn lines cover it. With the "Guide in front of strokes" setting it moves in front and uses a difference blend, so it shows the inverse of whatever strokes lie beneath it. */
+/* The tracing ghost sits BEHIND the strokes by default (between the background and the canvas) in plain white (the same brightness as the in-front guide at the same opacity), so drawn lines cover it. With the "Guide in front of strokes" setting it moves in front and uses a difference blend, so it shows the inverse of whatever strokes lie beneath it. */
 #trace-reference-layer {
   position: fixed;
   left: 50%;
   top: 50%;
   z-index: 1;
   transform: translate(-50%, -50%);
-  color: #9db4d6;
+  color: #ffffff;
+  transition: opacity 1000ms cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
 }
 #trace-reference-layer.trace-in-front {
@@ -54,6 +55,8 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   color: #ffffff;
   mix-blend-mode: difference;
 }
+#trace-reference-layer.trace-fade-out { opacity: 0; }
+#trace-reference-layer.trace-fade-in-start { opacity: 0; transition: none; }
 #trace-reference-layer[hidden] { display: none; }
 #trace-reference-layer svg { display: block; width: 100%; height: 100%; overflow: visible; }
 
@@ -87,6 +90,15 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+}
+
+/* Stroke ripple: a gentle ring of dimming that travels out from where a stroke was released. Visual only; above the canvas, never receives input. */
+#stroke-ripple-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: 0;
 }
 
 #infinite-canvas.camera-preview-active {

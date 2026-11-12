@@ -388,6 +388,7 @@ function beginStroke(clientX, clientY) {
   if (cameraPreviewActive || !cameraStatesMatch() || !canvasViewIsValid) commitCameraExactNow(true);
 
   isDrawing = true;
+  if (typeof cancelStrokeRipple === 'function') cancelStrokeRipple();
   document.body.classList.add('is-drawing');
   hasUnsavedChanges = true;
 
@@ -545,6 +546,7 @@ function finishStroke(clientX, clientY) {
   isDrawing = false;
   document.body.classList.remove('is-drawing');
   scheduleAutosaveAfterCompletedStroke();
+  if (Number.isFinite(completedPracticeDistance) && completedPracticeDistance > 0 && typeof playStrokeRipple === 'function') playStrokeRipple(clientX, clientY);
 }
 
 brushSizeInput.addEventListener('input', (e) => {

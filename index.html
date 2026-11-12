@@ -18,6 +18,7 @@
   <div id="canvas-background" aria-hidden="true"></div>
   <div id="trace-reference-layer" aria-hidden="true" hidden></div>
   <canvas id="infinite-canvas"></canvas>
+  <div id="stroke-ripple-layer" aria-hidden="true"></div>
   <div id="canvas-input-surface" aria-hidden="true"></div>
   <div id="custom-cursor" class="custom-cursor"></div>
 
@@ -90,9 +91,7 @@
       <div id="prompt-active" class="prompt-active" hidden>
         <div class="prompt-reference-frame">
           <div id="prompt-reference" class="prompt-reference"></div>
-          <div id="prompt-approximation" class="prompt-approximation" title="Approximation">—</div>
-          <div id="prompt-complete-text" class="prompt-complete-text" hidden></div>
-        </div>
+          <div id="prompt-approximation" class="prompt-approximation" title="Approximation">—</div>        </div>
         <div class="prompt-actions">
           <button id="prompt-trace-toggle" class="prompt-secondary-button prompt-trace-toggle" type="button" aria-pressed="false" aria-label="Trace prompt. The guide stays fixed on screen while the canvas moves">Trace prompt</button>
           <button id="prompt-try-again" class="prompt-secondary-button" type="button">Try again</button>
@@ -202,6 +201,7 @@
   <script src="js/app/17-view-controls.js"></script>
   <script src="js/app/18-autosave-export.js"></script>
   <script src="js/app/19-rules-notes.js"></script>
+  <script src="js/app/20-stroke-ripple.js"></script>
 </body>
 
 </html>

@@ -23,6 +23,8 @@ Art Trainer is a private practice tool for two people: the owner and their siste
 
 The small approximation percentage on the prompt card already exists. Keep it a plain number; do not build pass/fail, thresholds or unlocks on it.
 
+The stroke ripple is the same for every stroke and must not be tied to quality or progress.
+
 What the app **does** do for this practice: infinite pan/zoom canvas, prompts to trace or draw (lines, corners, arches, shapes, 3D forms), counts and statistics of what was drawn (descriptive only), a **current rule** with a per-rule stroke count, and an **insights log** stamped with the rule and stroke count at the time.
 
 **Runtime.** Plain JavaScript loaded as classic `<script>` tags, Canvas 2D, `localStorage` for saved data, and Web Workers for recognition with a main-thread fallback. There is no build step, no server and no ES modules. Double-click `index.html` to run it (`file://`).
@@ -72,6 +74,7 @@ Positions come from `index.html` and the stylesheets. The screen is a full-windo
 - A drag captures its pointer. If the `pointerup` is lost, the drag is ended (`js/app/16-input-pointer.js`).
 - **Clear Canvas** (top left) clears the drawing. **Ctrl/Cmd + Z** does the same thing. **There is no undo.** Both are ignored while a stroke, a pan or a data operation is in progress. Lifetime counts and telemetry are kept.
 - **Save as PNG** (top left) downloads the drawing as `art-trainer-<timestamp>.png`.
+- **Stroke ripple:** after a stroke with some distance is released, six soft rings, close together, travel out one right after another from the release point (about 0.15 seconds apart), each weaker than the one before and fading as it travels (about 3 seconds each, about 4 seconds in all), dimming the strokes they pass. It is the same for every stroke and is visual only (it changes no drawing or data). A dot or tap makes no ripple, a new stroke stops a running ripple, and it ignores the system reduced-motion setting on purpose. The only off switch is **Settings → Canvas → Ripple after each stroke** (off by default).
 
 ### Navigation
 
@@ -101,20 +104,20 @@ Prompts are generated and tracked by the prompt card (`js/app/05-prompt-card.js`
 - **Category chips:** six chips, each with its completed count: **Line**, **Corner**, **Arch**, **2D Shape**, **3D Form**, **Mixed**. The default is **Mixed** (`aria-pressed="true"`). The chip for "Corner" uses the internal category `angle`, and "2D Shape" uses `shape`.
 - **Mixed** draws from every category. Arch prompts are counted as shape prompts for adaptive selection.
 - **Start practice** (`#prompt-randomize`) starts a prompt. It is refused while a stroke is being drawn, while the canvas is panning, or during a data operation.
-- **Completed** (`#prompt-completed`) is a collapsed details section. It lists **Line, Corner, Triangle, Rectangle, Circle, Arch, Relationship, Composition, 3D form, Total**. The card header reads `Completed - <Category> <n>` for a moment after each completion.
+- **Completed** (`#prompt-completed`) is a collapsed details section. It lists **Line, Corner, Triangle, Rectangle, Circle, Arch, Relationship, Composition, 3D form, Total**. No `Completed - <Category> <n>` text is shown after a completion any more; the preview slides out and the next one slides in (see Hand-over on completion below). The tally itself is unchanged.
 - **Active prompt:** a reference preview (`#prompt-reference`) with the approximation percentage (`#prompt-approximation`). The percentage is a plain number and is not a pass or fail mark.
 - **Buttons:**
   - **Trace prompt** (`#prompt-trace-toggle`) shows or hides the trace guide (behind the strokes, or in front if **Guide in front of strokes** is on).
   - **Try again** records the current attempt and starts a fresh attempt for the same prompt.
   - **Skip** records the prompt as skipped and starts the next one.
   - **Stop** ends the prompt. If the prompt was already recognised as completed, Stop only cancels the automatic next prompt.
-
 ### Trace reference
 
-- The trace guide is drawn behind the strokes by default (`js/practice/trace-reference.js`). Its layer (`#trace-reference-layer`, `css/base-and-toolbar.css`) sits between the background and the canvas, `z-index: 1`, in a plain muted colour, so drawn strokes cover it and keep the attention.
+- The trace guide is drawn behind the strokes by default (`js/practice/trace-reference.js`). Its layer (`#trace-reference-layer`, `css/base-and-toolbar.css`) sits between the background and the canvas, `z-index: 1`, in plain white (the same brightness as the in-front guide at the same opacity), so drawn strokes cover it and keep the attention.
 - With **Guide in front of strokes** on, the layer gets the class `trace-in-front` (`z-index: 3`, white, `mix-blend-mode: difference`), so it shows the inverse of whatever strokes lie beneath it, as it did before this setting existed.
 - Defaults: tracing **off**, **15%** opacity, **320 px** width, guide **behind** the strokes (`js/practice/practice-preferences.js`).
 - Settings → **Tracing** (heading "Reference assistance") has the checkboxes **Enable tracing by default** and **Guide in front of strokes** (off by default), the sliders **Guide opacity** (0 to 1) and **Preferred guide width** (64 px up to `MAX_TRACE_WIDTH_CSS_PX`, which is 2400), and the reset row **Reset tracing preferences**.
+- **Hand-over on completion:** when a prompt is completed, the finished preview slides 80 px to the right while it fades out over 1 second (ease-out quint). After a 0.1 s gap, the next preview slides in from the left while it fades in over 1 second, settling in its normal place. It is the same every time and is not a success signal. The title changes at the swap. The card waits 1100 ms (`PROMPT_COMPLETION_DELAY_MS` in `js/app/06-prompt-lifecycle.js`) before the next prompt starts, with tracing on or off. When the trace guide is showing, it fades out over 1 second and fades in over 1 second with the next prompt, and it does not move. The ripple from the completing stroke keeps running past the pause, into the next prompt. The hand-over ignores the system reduced-motion setting on purpose. Skip, Stop, Try again, a first Start and the tracing toggles stay instant. The layer classes are `trace-fade-out` and `trace-fade-in-start` (`css/base-and-toolbar.css`); the preview classes are `is-leaving` and `is-entering-start` (`css/prompt-card.css`).
 - The guide does not fade or move away as you improve. This is intentional (see section 1).
 
 ### Adaptive practice
@@ -147,6 +150,7 @@ The stats drawer (`#stats-drawer`) opens from the HUD. Each view is a *mode* in 
 - **Corner angles** shows the distribution of corner angles recorded from strokes.
 - **History** has ranges **7D**, **30D** and **All** (`js/app/09-history-views.js`).
 - **Relationships** classifies pairs of shapes as **contains**, **overlaps**, **touches** or **nearby** (`RELATIONS` in `js/stats/shape-relationship-stats.js`).
+- **Settings → Canvas** (heading "Visual only") has the checkbox **Ripple after each stroke** (off by default). It is stored in the practice-preferences record.
 - Clicking the same row or button again closes the drawer. Close (`#stats-close`) and Escape also close it.
 
 ### Rules and notes
@@ -182,7 +186,7 @@ The stats drawer (`#stats-drawer`) opens from the HUD. Each view is a *mode* in 
 8. **Prompts:** `js/practice/prompt-session.js`, `js/recognition/form-reference.js`, `js/practice/prompt-diversity.js`, `js/practice/prompt-generator.js`, `js/practice/prompt-matcher.js`, `js/recognition/form-detector.js`, `js/recognition/form-attempt-matcher.js`, `js/practice/prompt-similarity.js`.
 9. **Backup:** `js/core/telemetry-codecs.js`, `js/core/data-backup.js`, `js/core/data-transaction.js`.
 10. **Trace guide:** `js/practice/trace-reference.js`.
-11. **App scripts 01 to 19**, in numeric order (section 2 of this file lists them).
+11. **App scripts 01 to 20**, in numeric order (section 2 of this file lists them).
 
 Why the order matters: the app scripts call functions and constants defined in the module folders (for example `AdaptiveSelector`, `PromptStats`, `DataBackup`), and `01-state.js` runs first to set up the state that the later app scripts read.
 
@@ -256,6 +260,7 @@ Key: `art-trainer-practice-preferences`. Version 1.
   version: 1,
   trace: { enabled: false, opacity: 0.15, widthCssPx: 320, inFront: false },   // inFront is optional on load: saves and backups without it load as false
   includeDrawingInBackup: false,      // stored and validated, but not read by Export all (see section 9)
+  strokeRipple: true,                 // optional on load: saves and backups without it load as false (off)
   lastExportRequestedAtMs: null,
   rules: { nextId: 1, items: [ { id, text, startedAtMs, endedAtMs, strokes } ] },
   insights: { nextId: 1, items: [ { id, text, atMs, ruleId, ruleStrokes } ] }
@@ -272,9 +277,9 @@ Limits and checks (`validateRules`, `validateInsights`, `js/practice/practice-pr
 - An insight's `ruleId` is either `null` (no rule) or the id of an existing rule. `ruleStrokes` is the rule's count at the time.
 - **Old saves** that have no `rules` or `insights` load as empty lists. Nothing is lost and nothing is written until the next change.
 
-Methods used by the app: `startRule`, `setCurrentRuleText`, `endRule`, `addRuleStroke`, `addInsight`, `deleteInsight`, `setTrace`, `setLastExportRequestedAt`, `resetTracePreferences`, `replaceValidated`, `flush`, `cancelPendingWrites`, `state`, `snapshot`.
+Methods used by the app: `startRule`, `setCurrentRuleText`, `endRule`, `addRuleStroke`, `addInsight`, `deleteInsight`, `setTrace`, `setStrokeRipple`, `getStrokeRipple`, `setLastExportRequestedAt`, `resetTracePreferences`, `replaceValidated`, `flush`, `cancelPendingWrites`, `state`, `snapshot`.
 
-`resetTracePreferences` changes only the `trace` field. Rules and insights are not touched by any reset row.
+`resetTracePreferences` changes only the `trace` field. Rules and insights are not touched by any reset row. The **Ripple after each stroke** setting (`strokeRipple`) is not changed by any reset row either.
 
 ### Backups: Export all and Import all
 
@@ -374,6 +379,7 @@ Notes:
 4. The stroke goes into the practice stats (`practiceStats.recordStroke`) when its distance is above zero. On success, `updatePracticeHUD()` updates the HUD and `practicePreferences.addRuleStroke()` adds one to the open rule. If a rule was updated, `updateRuleLine()` refreshes the rule line.
 5. The history store is updated for the stroke (`historyStats.recordStroke`).
 6. `scheduleAutosaveAfterCompletedStroke()` (`js/app/18-autosave-export.js`) schedules the autosave.
+7. **Ripple:** `finishStroke` ends by calling `playStrokeRipple` (`js/app/20-stroke-ripple.js`) for a real stroke (distance above zero). `beginStroke` cancels a running ripple first (`cancelStrokeRipple`). The ripple reads no stroke data.
 
 ### B. A prompt
 
@@ -381,7 +387,7 @@ Notes:
 2. The generator (`js/practice/prompt-generator.js`) makes candidates and the adaptive selector (`js/practice/adaptive-selector.js`) picks one, using the learned data and the traced or freehand mode.
 3. The prompt is shown on the card (`05-prompt-card.js`, `activateGeneratedPrompt`). Its state moves through `idle`, `active` and `completing` (`js/practice/prompt-session.js`).
 4. While the prompt is active, each stroke adds evidence. The approximation percentage is updated from the evidence (`updatePromptApproximation`).
-5. **Completion** (`completeActivePrompt`): the completion is recorded in the prompt stats and the card shows *Completed - <Category> <n>*. The card waits **550 ms** (`promptCompletionTimer`), then the next prompt starts automatically (`activateGeneratedPrompt(true)`).
+5. **Completion** (`completeActivePrompt`): the completion is recorded in the prompt stats and the finished preview slides out (`is-leaving`). The card waits **1100 ms** (`promptCompletionTimer`, `PROMPT_COMPLETION_DELAY_MS`). Then the next prompt starts automatically (`activateGeneratedPrompt(true)`) and its preview slides in (`is-entering-start`). When the guide is showing, it fades out at the start of the completion (`trace-fade-out`).
 6. **Try again:** records the current attempt and starts a fresh attempt for the same prompt. **Skip:** records the prompt as skipped and starts the next one. **Stop:** ends the prompt. If the prompt was already recognised as completed, Stop only cancels the automatic next prompt.
 7. The card counts come from the prompt tally (`PromptStats.completedTally`, `js/stats/prompt-stats.js`).
 
@@ -436,7 +442,7 @@ These rules come from `.agents/AGENTS.md` and the owner's decisions.
 
 | File | Contents |
 | --- | --- |
-| `css/base-and-toolbar.css` | base page, canvas, the left toolbar, Save/Clear buttons, the trace layer and its in-front blend |
+| `css/base-and-toolbar.css` | base page, canvas, the left toolbar, Save/Clear buttons, the trace layer and its in-front blend, the stroke ripple layer and the guide fade |
 | `css/hud.css` | the HUD: shape and practice rows, counts, the utility strip, the stats cluster and the F12 hide rules |
 | `css/cursor-and-glide.css` | cursors, glide indicator and pan states |
 | `css/stats-views.css` | the shared stats drawer parts: totals, coverage, direction rose, shape maps, variation bars, the storage warning |
@@ -485,6 +491,8 @@ Use this after changing the area named on the left.
 | F12 and `config.js` | press F12 with and without a prompt active; the trace guide stays visible; set `startUiHidden: true` and reload. |
 | Prompt card and categories | each chip; Start practice; a completed prompt (the card shows Completed and the next prompt starts); Try again; Skip; Stop after a completion (only the auto-next is cancelled). |
 | Trace guide (`trace-reference.js`, Trace prompt, Settings → Tracing) | Trace prompt on and off; the opacity and width sliders; Enable tracing by default; Guide in front of strokes off (guide behind, strokes cover it) and on (guide in front, inverted over strokes). |
+| Stroke ripple (`20-stroke-ripple.js`, Settings → Canvas) | draw a stroke and lift: six soft rings follow each other closely outwards, each weaker and fading as it travels; a dot or tap makes no ripple; a new stroke stops a running ripple; Settings → Canvas → Ripple after each stroke on and off, off on a fresh start, and it stays after a reload; it plays even when Windows animation effects are off. |
+| Hand-over on completion (`05-prompt-card.js`, `06-prompt-lifecycle.js`, `css/prompt-card.css`) | complete a prompt with tracing off: no "Completed" text; the preview slides right and fades out over about a second, a short pause, then the next preview slides in from the left and fades in over about a second; the title changes at the swap; the completed tally still counts every completion. With Trace prompt on, the guide fades out and in with the card and does not move. Skip, Stop and Try again are instant (Stop clears the card at once). It works even when Windows animation effects are off. |
 | Shape recognition (`shape-classifier.js`, `03-recognition-engine.js`) | draw a triangle, a rectangle and a circle; check the HUD counts go up by one each. Draw a few loose strokes and check how the counts respond. |
 | Stats drawer views | each shape (Overview, Distribution, Map), Line directions, Corner angles, and closing with the same row again and with Close. |
 | History (`09-history-views.js`, `history-stats.js`) | the 7D, 30D and All ranges; the Overview, Shapes, Coverage and Prompts subviews; a count after drawing a shape. |
@@ -537,7 +545,7 @@ art-trainer/
 │                            implementation-plans/, ideas/, telemetry/
 ├── index.html
 ├── js/
-│   ├── app/                 app scripts 01–19, loaded in order (below)
+│   ├── app/                 app scripts 01–20, loaded in order (below)
 │   ├── core/                storage, stroke store and persistence, viewport/zoom/glide
 │   │                        math, backup and transaction, telemetry codecs, spatial index
 │   ├── recognition/         shape classifier, recognizer and form-detector workers,
@@ -551,7 +559,7 @@ art-trainer/
 
 ### `js/app/`
 
-The app script is split into 19 plain scripts. They share one global scope, so their order in `index.html` matters.
+The app script is split into 20 plain scripts. They share one global scope, so their order in `index.html` matters.
 
 - `01-state.js` — top-level state; runs the start-up journal recovery.
 - `02-stores.js` — persistence keys and telemetry stores.
@@ -572,3 +580,4 @@ The app script is split into 19 plain scripts. They share one global scope, so t
 - `17-view-controls.js` — zoom readout, F12 interface toggle, zoom and pan keys, `?` shortcuts key, Ctrl/Cmd+Z.
 - `18-autosave-export.js` — autosave, Save as PNG and Clear Canvas.
 - `19-rules-notes.js` — the current-rule line on the canvas and the Rules & notes drawer view.
+- `20-stroke-ripple.js` — the stroke ripple after each stroke: visual rings, identical for every stroke (`playStrokeRipple`, `cancelStrokeRipple`).

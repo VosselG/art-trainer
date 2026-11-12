@@ -121,6 +121,8 @@ function startRandomPrompt() {
   return activateGeneratedPrompt(false);
 }
 
+const PROMPT_COMPLETION_DELAY_MS = 1100; // 1000 ms leave + 100 ms gap; keep in step with css/prompt-card.css
+
 function completeActivePrompt(detail = {}) {
   if(dataOperationInProgress)return false;
   const before = promptSession.snapshot();
@@ -132,6 +134,7 @@ function completeActivePrompt(detail = {}) {
   const accounting=replayedCompletion?{ok:true,durable:false,volatile:volatileTerminalIds.has(before.pendingTerminal.terminalEventId)}:finalizePrompt('completed',detail);
   if(!accounting.ok)return false;
   if (!promptSession.beginComplete()) return false;
+  const completionDelayMs = PROMPT_COMPLETION_DELAY_MS;
   clearPromptCandidateEvidence();
   promptCompletionAck = { target, promptId:target.promptId };
   renderPromptCard();
@@ -145,7 +148,7 @@ function completeActivePrompt(detail = {}) {
     promptCompletionAck = null;
     activateGeneratedPrompt(true);
   };
-  promptCompletionDueAt = Date.now()+550;promptCompletionTimer = setTimeout(promptCompletionResumeCallback, 550);
+  promptCompletionDueAt = Date.now()+completionDelayMs;promptCompletionTimer = setTimeout(promptCompletionResumeCallback, completionDelayMs);
   if (statsDrawerState.mode === 'history') renderStatsDrawer();
   return true;
 }

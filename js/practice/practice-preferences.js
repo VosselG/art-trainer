@@ -11,7 +11,7 @@
   const MAX_RULES = 1000;
   const MAX_INSIGHT_TEXT = 500;
   const MAX_INSIGHTS = 5000;
-  const DEFAULTS = Object.freeze({ version: VERSION, trace: Object.freeze({ enabled: false, opacity: 0.15, widthCssPx: 320, inFront: false }), includeDrawingInBackup: false, lastExportRequestedAtMs: null, rules: Object.freeze({ nextId: 1, items: Object.freeze([]) }), insights: Object.freeze({ nextId: 1, items: Object.freeze([]) }) });
+  const DEFAULTS = Object.freeze({ version: VERSION, trace: Object.freeze({ enabled: false, opacity: 0.15, widthCssPx: 320, inFront: false }), includeDrawingInBackup: false, strokeRipple: false, lastExportRequestedAtMs: null, rules: Object.freeze({ nextId: 1, items: Object.freeze([]) }), insights: Object.freeze({ nextId: 1, items: Object.freeze([]) }) });
   const clone = value => JSON.parse(JSON.stringify(value));
   function validateRules(value) {
     if (value === undefined) return { nextId: 1, items: [] };
@@ -68,13 +68,14 @@
     const t = value.trace;
     if (!t || typeof t !== 'object' || typeof t.enabled !== 'boolean' || !Number.isFinite(t.opacity) || t.opacity < 0 || t.opacity > 1 || !Number.isInteger(t.widthCssPx) || t.widthCssPx < 64 || t.widthCssPx > MAX_TRACE_WIDTH_CSS_PX || typeof value.includeDrawingInBackup !== 'boolean') return null;
     if (t.inFront !== undefined && typeof t.inFront !== 'boolean') return null;
+    if (value.strokeRipple !== undefined && typeof value.strokeRipple !== 'boolean') return null;
     const last = value.lastExportRequestedAtMs == null ? null : value.lastExportRequestedAtMs;
     if (last !== null && (!Number.isFinite(last) || last < 0)) return null;
     const rules = validateRules(value.rules);
     if (!rules) return null;
     const insights = validateInsights(value.insights, rules);
     if (!insights) return null;
-    return { version: VERSION, trace: { enabled: t.enabled, opacity: t.opacity, widthCssPx: t.widthCssPx, inFront: t.inFront === true }, includeDrawingInBackup: value.includeDrawingInBackup, lastExportRequestedAtMs: last, rules, insights };
+    return { version: VERSION, trace: { enabled: t.enabled, opacity: t.opacity, widthCssPx: t.widthCssPx, inFront: t.inFront === true }, includeDrawingInBackup: value.includeDrawingInBackup, strokeRipple: value.strokeRipple === true, lastExportRequestedAtMs: last, rules, insights };
   }
   function create(storage, options = {}) {
     if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') throw new Error('PracticePreferences requires storage.');
@@ -108,6 +109,12 @@
       const checked = validate(candidate); if (!checked) return false;
       data = checked; dirty = true; queue(); return true;
     }
+    function setStrokeRipple(enabled) {
+      if (typeof enabled !== 'boolean') return false;
+      const checked = validate({ ...data, strokeRipple: enabled }); if (!checked) return false;
+      data = checked; dirty = true; queue(); return true;
+    }
+    function getStrokeRipple() { return data.strokeRipple === true; }
     function setLastExportRequestedAt(ms) {
       if (!Number.isFinite(ms) || ms < 0) return false;
       data.lastExportRequestedAtMs = ms; dirty = true; queue(); return true;
@@ -181,7 +188,7 @@
     }
     function resetTracePreferences() { cancelPendingWrites(); const oldBlocked=blocked; blocked=false; data.trace=clone(DEFAULTS.trace); dirty=true; const ok=persist(); if(!ok)blocked=oldBlocked; return ok; }
     function state() { return { blocked, dirty, error: error ? String(error.message || error) : null, rawCorrupt }; }
-    return { load, snapshot, setTrace, setLastExportRequestedAt, startRule, setCurrentRuleText, endRule, addRuleStroke, addInsight, deleteInsight, flush: persist, resetTracePreferences, replaceValidated, cancelPendingWrites, state, STORAGE_KEY };
+    return { load, snapshot, setTrace, setStrokeRipple, getStrokeRipple, setLastExportRequestedAt, startRule, setCurrentRuleText, endRule, addRuleStroke, addInsight, deleteInsight, flush: persist, resetTracePreferences, replaceValidated, cancelPendingWrites, state, STORAGE_KEY };
   }
   return { STORAGE_KEY, VERSION, MAX_TRACE_WIDTH_CSS_PX, DEFAULTS: clone(DEFAULTS), validate, create };
 });

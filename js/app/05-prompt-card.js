@@ -204,17 +204,24 @@ function renderPromptApproximation() {
 
 function traceTransformChanged(a,b){if(!a||!b)return true;return Math.abs(a.displayScale-b.displayScale)>1e-6||Math.abs(a.screenAnchor?.x-b.screenAnchor?.x)>0.5||Math.abs(a.screenAnchor?.y-b.screenAnchor?.y)>0.5;}
 
+function traceGuideShowing(){const layer=document.getElementById('trace-reference-layer');return !!(layer&&!layer.hidden&&layer.firstChild);}
+
 function renderTraceReference(snapshot=promptSession.snapshot()){
   const layer=document.getElementById('trace-reference-layer'),prefs=practicePreferences?.snapshot();
   if(!layer||!prefs||typeof TraceReference==='undefined')return null;
   layer.classList.toggle('trace-in-front',!!prefs.trace.inFront);
+  if(snapshot.state==='completing'&&promptCompletionAck&&traceGuideShowing()){layer.classList.add('trace-fade-out');return null;}
   const active=snapshot.state==='active'?snapshot.active:null;
-  if(!active){layer.hidden=true;layer.replaceChildren();return null;}
+  if(!active){layer.classList.remove('trace-fade-out','trace-fade-in-start');layer.hidden=true;layer.replaceChildren();return null;}
   const visible=!!(prefs.trace.enabled&&prefs.trace.opacity>0),fit=visible?TraceReference.fit(prefs.trace.widthCssPx,window.innerWidth,window.innerHeight,active?.target):null;
   let targetChanged=false;
   if(visible){targetChanged=traceTransformChanged(active.effectiveTransform,fit);const contextChanged=active.assessmentMode!=='fixed-screen'||targetChanged;const alreadyRebased=targetChanged&&!!active.effectiveTransform&&promptRawCandidates.length?interruptActivePromptAttempt(true):false;if(contextChanged)promptSession.setAssessmentContext({visibleTrace:true,effectiveTransform:{displayScale:fit.displayScale,screenAnchor:fit.screenAnchor,actualWidthCssPx:fit.actualWidthCssPx,preferredWidthCssPx:fit.preferredWidthCssPx},targetChanged:targetChanged&&!!active.effectiveTransform&&!alreadyRebased});}
   else if(active.assessmentMode==='fixed-screen')promptSession.setAssessmentContext({visibleTrace:false,effectiveTransform:active.effectiveTransform});
+  const fadeIn=layer.classList.contains('trace-fade-out');
+  if(fadeIn){layer.classList.add('trace-fade-in-start');layer.classList.remove('trace-fade-out');}
   const result=TraceReference.render(layer,active.target,prefs.trace,{width:window.innerWidth,height:window.innerHeight});
+  if(fadeIn&&result!==null){void layer.offsetWidth;layer.classList.remove('trace-fade-in-start');}
+  else layer.classList.remove('trace-fade-out','trace-fade-in-start');
   return result;
 }
 
@@ -260,7 +267,6 @@ function drainPendingTracePreferenceChange(){
   return changeTracePreferences(patch);
 }
 
-const PROMPT_CATEGORY_LABELS = { line:'Line', shape:'2D Shape', form:'3D Form', angle:'Corner', arch:'Arch', mixed:'Mixed' };
 function promptCategoryCounts(tally){return{line:tally.line,shape:tally.shape.triangle+tally.shape.rectangle+tally.shape.circle,form:tally.form,angle:tally.angle,arch:tally.shape.arch,mixed:tally.total};}
 // Legacy saved combinations that the single chip row cannot show map onto a chip.
 function normalizePromptChoice(){const s=promptSession.state();if(s.category==='shape'&&s.mode==='mixed')promptSession.setMode('2d');else if(s.category==='mixed'&&s.mode!=='mixed')promptSession.setMode('mixed');}
@@ -295,11 +301,20 @@ function renderPromptCard() {
   for(const category of Object.keys(counts)){const count=document.getElementById('prompt-count-'+category);if(count)count.textContent=String(counts[category]);}
   const tallyList=document.getElementById('prompt-tally');
   if(tallyList){tallyList.textContent='';for(const [label,value] of promptTallyRows(tally)){const row=document.createElement('div');row.className='prompt-tally-row';const name=document.createElement('span');name.textContent=label;const number=document.createElement('strong');number.textContent=String(value);row.appendChild(name);row.appendChild(number);tallyList.appendChild(row);}}
-  const completeText=document.getElementById('prompt-complete-text');
-  if(completeText&&acknowledging){const requested=promptCompletionAck?.target?.configuredCategory;const key=requested==='shape'&&promptCompletionAck?.target?.configuredMode==='3d'?'form':requested;const category=Object.prototype.hasOwnProperty.call(counts,key)?key:'mixed';completeText.textContent='Completed - '+PROMPT_CATEGORY_LABELS[category]+' '+counts[category];}
   const frame = document.querySelector('.prompt-reference-frame');
-  if (frame) frame.classList.toggle('is-completing', acknowledging);
-  if (completeText) completeText.hidden = !acknowledging;
+  if (frame) {
+    if (acknowledging) {
+      frame.classList.remove('is-entering-start');
+      frame.classList.add('is-leaving');
+    } else if (snap.state === 'active' && frame.classList.contains('is-leaving')) {
+      frame.classList.add('is-entering-start');
+      frame.classList.remove('is-leaving');
+      void frame.offsetWidth;
+      frame.classList.remove('is-entering-start');
+    } else {
+      frame.classList.remove('is-leaving', 'is-entering-start');
+    }
+  }
   for (const id of ['prompt-try-again', 'prompt-skip']) { const b = document.getElementById(id); if (b) b.disabled = acknowledging; }
   const prefs=practicePreferences?.snapshot();
   const traceButton=document.getElementById('prompt-trace-toggle');

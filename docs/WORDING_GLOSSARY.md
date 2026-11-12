@@ -25,3 +25,5 @@ Internal keys such as `StraightRun`, `Square`, `angle` are unchanged; this gloss
 | The drawer view for rules | **Rules & notes** | — |
 | Rules that were replaced or stopped | **Past rules** | — |
 | A short note the user writes about something noticed | **Insight** | — |
+| The soft ring that travels out after a stroke is released | **Ripple** (setting: **Ripple after each stroke**) | — |
+| The Settings group for the drawing canvas | **Canvas** (group note: Visual only) | — |
