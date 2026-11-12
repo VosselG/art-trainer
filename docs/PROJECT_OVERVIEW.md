@@ -2,125 +2,305 @@
 
 Updated 2026-11-12
 
-## 1. What it is
+Contents: 1 Purpose and philosophy · 2 Screen map · 3 How you use it · 4 Architecture · 5 Data and storage · 6 Main flows · 7 Conventions for changing the code · 8 Hand-test map · 9 Known limits and loose ends · 10 Other documents
 
-Art Trainer is an offline-first drawing trainer. You draw on a 2D canvas that you can pan and zoom. The app recognises triangles, rectangles and circles, offers practice prompts (lines, corners, arches, 2D shapes and 3D forms), and keeps practice statistics.
+---
 
-**Runtime:** plain JavaScript loaded as classic `<script>` tags, Canvas 2D, `localStorage` for saved data, and Web Workers for recognition with a main-thread fallback. The `$P` recogniser is vendored in `lib/pdollar.js`. There is no build step and no ES modules.
+## 1. Purpose and philosophy
 
-**Entry point:** `index.html` only. Double-click it to run the app (`file://`). There is no server.
+Art Trainer is a private practice tool for two people: the owner and their sister. They use it to work on the absolute foundations of drawing, starting with lines. It is not a course, a game, or a product for other users.
 
-## 2. Folder map
+**How it is used.** The owner invents a *rule* for a kind of drawing, for example "only start a line from the end of another line, never branch more than three times, never cross lines". They then draw thousands of strokes under that rule, usually by tracing prompts, and watch what happens. After a long run they relax one part of the rule (say, allow crossing) and repeat. Sometimes a run ends with an *insight*. Much of the learning is pre-verbal: it comes from direct observation of many strokes, not from being told something. Insights that can be put into words are written down. Examples so far: the corner of every 3D shape has exactly three lines meeting; any small deviation in a line gives it a unique shape, so a line is itself a shape; two lines meeting at a sharper angle feel more like one shape than two lines meeting at a wide angle.
+
+**Why small variations matter.** Tiny differences between strokes are the raw material of insight. So the app never judges a stroke as right or wrong.
+
+**Things this app deliberately does NOT do, and must not be changed to do:**
+
+- no correctness or quality feedback on a drawing (no line-quality readout, no "good/bad" marks);
+- no progress-gating: no levels, unlocks, scores, streaks, goals or thresholds that must be met;
+- no trace guide that fades or withdraws as the user improves;
+- no accounts, servers, analytics or network use of any kind.
+
+The small approximation percentage on the prompt card already exists. Keep it a plain number; do not build pass/fail, thresholds or unlocks on it.
+
+What the app **does** do for this practice: infinite pan/zoom canvas, prompts to trace or draw (lines, corners, arches, shapes, 3D forms), counts and statistics of what was drawn (descriptive only), a **current rule** with a per-rule stroke count, and an **insights log** stamped with the rule and stroke count at the time.
+
+**Runtime.** Plain JavaScript loaded as classic `<script>` tags, Canvas 2D, `localStorage` for saved data, and Web Workers for recognition with a main-thread fallback. There is no build step, no server and no ES modules. Double-click `index.html` to run it (`file://`).
+
+---
+
+## 2. Screen map
+
+Positions come from `index.html` and the stylesheets. The screen is a full-window canvas with panels on top of it.
 
 ```text
-art-trainer/
-├── .agents/AGENTS.md        architecture rules (read before changing code)
-├── config.js                display defaults: zoom readout, start with interface hidden
-├── css/style.css
-├── docs/                    this overview, WORDING_GLOSSARY.md, implementation-plans/, ideas/, telemetry/
-├── index.html
-├── js/
-│   ├── app/                 app scripts 01–19, loaded in order (see below)
-│   ├── core/                storage, stroke store and persistence, viewport/zoom/glide math, backup, telemetry codecs
-│   ├── recognition/         shape classifier, recognizer and form-detector workers, corner and direction analysis, shape relationships
-│   ├── practice/            prompt generator, session, matcher, evaluator, adaptive selector, trace reference, preferences
-│   └── stats/               telemetry stores and derived stats (counts, variation, history, relationships, prompt stats)
-└── lib/pdollar.js
++--------------------------------------------------------------------+
+| [Save as PNG]          [ Rule: <text>  12 ]     +----------------+ |
+| [Clear Canvas]                                  |  PROMPT CARD   | |
+|                                                 |  categories    | |
+|                                                 |  active prompt | |
+|                                                 |  Completed     | |
+|                                                 +----------------+ |
+| +---------+                                                        |
+| | brush   |                 +----------------+  +----------------+ |
+| | size    |   canvas        |  statistics    |  |  counts        | |
+| +---------+                 |  (opens left)  |  |  utility strip | |
+| [reset rotation]            |                |  |  ? Shortcuts   | |
+| (only when turned)          +----------------+  +----------------+ |
+| [zoom 100%]                                                        |
++--------------------------------------------------------------------+
 ```
 
-### `js/app/`
+- **Top left:** **Save as PNG** and **Clear Canvas** (`#download-btn`, `#clear-btn` in `index.html`). Both are `.ui-element`.
+- **Left middle:** the toolbar (`.toolbar.ui-element`, `left: 24px`, vertically centred). It holds the brush-size slider (`#brush-size`, 1 to 100) and its readout (`#size-display`, shows e.g. `1px`).
+- **Top centre:** the **rule line** (`#rule-line`) with the text `Rule: <text>` (or `Set a rule`) and the stroke count (`#rule-line-count`). Clicking it opens the Rules & notes drawer view.
+- **Top right:** the **prompt station** (`.prompt-station`, `top: 24px; right: 24px`) containing the prompt card (`#prompt-card`). It holds the category chips, **Start practice**, the **Completed** details, and the active prompt with its buttons.
+- **Bottom right:** the **HUD** (`#shape-hud`) with the shape rows (Triangle, Square/Rectangle, Circle), the practice rows (Strokes, Distance, Corners) and the **utility button strip** (`.hud-utility-strip`). The utility buttons are Randomizer, Relationships, History, Settings and **Shortcuts** (`?`). The stats drawer (`#stats-drawer`) opens to the left of the HUD inside `#stats-cluster`.
+- **Bottom left:** the zoom readout (`#zoom-indicator`). The **rotation reset** button (`#rotation-reset-btn`) sits above it and is shown only while the canvas is turned.
+- **Storage warning:** `#storage-warning` appears when browser storage cannot be used.
 
-The app script is split into 19 plain scripts. They share one global scope, so their order in `index.html` matters.
+**F12** hides the interface: it adds `body.ui-hidden`, which hides the `.ui-element` controls, the prompt station and the stats cluster. The trace guide is never hidden by F12. `config.js` can start the app with the interface hidden (`startUiHidden`).
 
-- `01-state.js` — top-level state.
-- `02-stores.js` — persistence keys and telemetry stores.
-- `03-recognition-engine.js` — recognition engine (Worker-backed, main-thread fallback).
-- `04-shape-hud.js` — shape HUD counts.
-- `05-prompt-card.js` — prompt card: rendering and controls.
-- `06-prompt-lifecycle.js` — prompt attempts: evidence, approximation, completion, skip, stop.
-- `07-stats-distributions.js` — stats drawer: distribution views.
-- `08-stats-views.js` — stats drawer: shared helpers and Shapes views.
-- `09-history-views.js` — stats drawer: Practice, History and Relationships views.
-- `10-data-settings.js` — Settings: resets, Export all / Import all.
-- `11-stats-drawer.js` — stats drawer shell, view switching and the Shortcuts list.
-- `12-stroke-capture.js` — coordinate conversion and stroke capture.
-- `13-render-and-strokes.js` — canvas rendering, spatial culling and stroke simplification.
-- `14-glide-and-pan.js` — glide mode and pan.
-- `15-input-touch.js` — pointer and touch input (pan, pinch-zoom, twist).
-- `16-input-pointer.js` — pointer buttons; ends a drag when its pointer is lost.
-- `17-view-controls.js` — zoom readout, F12 interface toggle, zoom and pan keys, `?` shortcuts key, Ctrl/Cmd+Z.
-- `18-autosave-export.js` — autosave, Save as PNG and Clear Canvas.
-- `19-rules-notes.js` — the current-rule line on the canvas and the Rules & notes drawer view.
+---
 
-## 3. Drawing and navigation
+## 3. How you use it (feature tour)
 
-- **Mouse and pen draw.** Touch uses the same pointer handling: one finger draws after a short delay, and two fingers pan, pinch-zoom and twist the view. Once a pen has been seen, a finger no longer draws.
-- Drawing captures the pointer. If a drag loses its `pointerup`, the drag is ended (`js/app/16-input-pointer.js`).
-- **Pan:** hold **Space** or **E** and drag with the primary button or pen. Neither key draws. A drag with the middle or right button also pans.
-- **Glide mode:** a short middle or right click toggles glide mode. Glide uses pointer lock (`js/core/glide-math.js`).
-- **Zoom keys:** `[` and `]`, `-` and `+`, `=` and `_`, and the numpad add and subtract keys. **Escape** leaves glide mode.
-- **F12** hides or shows the interface. The trace guide is never hidden by F12.
-- **Shortcuts:** the **?** button at the end of the top-left button strip, or the `?` key, opens a Shortcuts list in the side drawer (`renderShortcutsView` in `js/app/11-stats-drawer.js`). If you add or change a key, update that list.
-- **`config.js`** sets two defaults: `showZoomIndicator` (the zoom readout) and `startUiHidden`. Edit it and reload.
+### Drawing
+
+- **Mouse and pen** draw by dragging with the primary button or the pen.
+- **Touch:** one finger draws after a short delay (`TOUCH_DRAW_DELAY_MS = 60`) or after a small move. Two fingers pan, pinch-zoom and twist the view (`js/app/15-input-touch.js`). Once a pen has been seen, a finger no longer draws.
+- A drag captures its pointer. If the `pointerup` is lost, the drag is ended (`js/app/16-input-pointer.js`).
+- **Clear Canvas** (top left) clears the drawing. **Ctrl/Cmd + Z** does the same thing. **There is no undo.** Both are ignored while a stroke, a pan or a data operation is in progress. Lifetime counts and telemetry are kept.
+- **Save as PNG** (top left) downloads the drawing as `art-trainer-<timestamp>.png`.
+
+### Navigation
+
+- **Pan:** hold **Space** or **E** and drag with the primary button or pen. A drag with the **middle or right button** also pans. Neither the Space/E drag nor the middle/right drag draws.
+- **Glide mode:** a quick middle or right click (up to 250 ms, `PAN_CLICK_MAX_MS`) toggles glide mode, which moves the view with a stick-style velocity (`js/app/14-glide-and-pan.js`). Glide asks the browser for pointer lock on the input surface and releases it when glide ends. **Escape** leaves glide mode.
+- **Zoom:** the mouse wheel, `[` and `]`, `-` and `+` (also `=` and `_`, and the numpad add and subtract keys). Each key step is a factor of 1.1. Wheel zoom is saved immediately.
+- **Rotation:** the canvas can be turned. The rotation reset button (bottom left) appears while it is turned.
+- **Right-click menu:** a right button press that pans does not open the browser context menu (a short grace period, `RIGHT_PAN_CONTEXT_MENU_GRACE_MS = 400`, is used for this).
+- **`?`** opens the Shortcuts list in the stats drawer. **Escape** leaves glide mode, or closes the stats drawer (`js/app/17-view-controls.js`).
+
+### Interface
+
+- **F12** hides or shows the interface (`js/app/17-view-controls.js`).
+- **`config.js`** sets two defaults: `showZoomIndicator` (the zoom readout, default on) and `startUiHidden` (default off). Invalid values fall back to the defaults. Edit the file and reload.
 - The zoom and camera are saved under `art-trainer-view`. A zoom saved by an older version (`art-trainer-view-zoom`) is migrated once (`js/core/view-zoom.js`).
-- Drawing is saved in chunks under `art-trainer-strokes` (manifest) and `art-trainer-strokes:v3:chunk:N`.
 
-## 4. Recognition and practice
+### Shapes and the HUD
 
-### Recognition
-
-`js/recognition/shape-classifier.js` recognises three shapes: **Triangle**, **Rectangle** (stored internally as `Square`) and **Circle**. The HUD **Shapes** group counts these three.
+- The app recognises **triangles**, **rectangles** (stored internally as `Square`) and **circles** (`js/recognition/shape-classifier.js`). Recognition covers only these three.
+- The HUD counts them under **Triangle**, **Rectangle** and **Circle**. Clicking a shape row opens its statistics in the drawer: **Overview**, **Distribution** and **Map** (`renderShapeSubviewNavigation`, `js/app/11-stats-drawer.js`).
+- The HUD also shows **Strokes**, **Distance** and **Corners** (practice rows). Strokes opens the **Line directions** view and Corners opens the **Corner angles** view.
 
 ### Prompt card
 
-- **Idle:** six category chips in two rows of three — **Line, Corner, Arch, 2D Shape, 3D Form, Mixed**. Each chip shows its completed count. There is no Options block; prompts always use the varied breadth.
-- **Chip mapping:** 2D Shape is a 2D shape prompt, 3D Form is a 3D form prompt, Mixed draws from every category, and Line, Corner and Arch are their own categories.
-- Below the chips: **Start practice**, then a **Completed** details section with the rows Line, Corner, Triangle, Rectangle, Circle, Arch, Relationship, Composition, 3D form and Total.
-- **Completion** keeps the card the same size: the preview dims and `Completed - <Category> <n>` shows over it for a moment before the next prompt. Stop stays in the button row.
-- **Active prompt:** the reference preview with the approximation percentage in its bottom-right corner, then a row with **Trace prompt** on the left and **Try again**, **Skip** and **Stop** on the right.
-- Counts come from `PromptStats.completedTally` (`js/stats/prompt-stats.js`).
+Prompts are generated and tracked by the prompt card (`js/app/05-prompt-card.js`) and its lifecycle (`js/app/06-prompt-lifecycle.js`).
+
+- **Category chips:** six chips, each with its completed count: **Line**, **Corner**, **Arch**, **2D Shape**, **3D Form**, **Mixed**. The default is **Mixed** (`aria-pressed="true"`). The chip for "Corner" uses the internal category `angle`, and "2D Shape" uses `shape`.
+- **Mixed** draws from every category. Arch prompts are counted as shape prompts for adaptive selection.
+- **Start practice** (`#prompt-randomize`) starts a prompt. It is refused while a stroke is being drawn, while the canvas is panning, or during a data operation.
+- **Completed** (`#prompt-completed`) is a collapsed details section. It lists **Line, Corner, Triangle, Rectangle, Circle, Arch, Relationship, Composition, 3D form, Total**. The card header reads `Completed - <Category> <n>` for a moment after each completion.
+- **Active prompt:** a reference preview (`#prompt-reference`) with the approximation percentage (`#prompt-approximation`). The percentage is a plain number and is not a pass or fail mark.
+- **Buttons:**
+  - **Trace prompt** (`#prompt-trace-toggle`) shows or hides the trace guide over the canvas.
+  - **Try again** records the current attempt and starts a fresh attempt for the same prompt.
+  - **Skip** records the prompt as skipped and starts the next one.
+  - **Stop** ends the prompt. If the prompt was already recognised as completed, Stop only cancels the automatic next prompt.
 
 ### Trace reference
 
-- The trace guide is shown over the canvas. Its defaults are 15% opacity and 320 px width (`js/practice/practice-preferences.js`). The Reset tracing preferences row returns to these values.
-- The guide uses a difference blend (`mix-blend-mode: difference` in `css/style.css`), so it stays visible over any stroke colour.
-- Opacity and width are set in Settings → Tracing.
+- The trace guide is drawn over the canvas (`js/practice/trace-reference.js`). Its layer uses `mix-blend-mode: difference` (`css/base-and-toolbar.css`), so it stays visible over any stroke colour.
+- Defaults: tracing **off**, **15%** opacity and **320 px** width (`js/practice/practice-preferences.js`).
+- Settings → **Tracing** (heading "Reference assistance") has the checkbox **Enable tracing by default**, the sliders **Guide opacity** (0 to 1) and **Preferred guide width** (64 px up to `MAX_TRACE_WIDTH_CSS_PX`, which is 2400), and the reset row **Reset tracing preferences**.
+- The guide does not fade or move away as you improve. This is intentional (see section 1).
 
 ### Adaptive practice
 
-`js/practice/adaptive-selector.js` chooses prompts from the learned data. Learning is kept separately for freehand and traced prompts. The Settings row **Reset adaptive learning** clears the adaptive model and its summaries.
+- `js/practice/adaptive-selector.js` chooses prompts using the learned data. Learning is kept separately for **freehand** and **traced** prompts (`ASSISTANCE = ['freehand', 'traced']`, `js/stats/adaptive-practice-stats.js`).
+- The learning model covers the categories `line`, `shape` and `angle`.
+- Settings → Adaptive practice shows what has been learned, and the reset row **Reset adaptive learning** clears it.
 
 ### 3D forms
 
-3D form prompts are tracked separately (`art-trainer-form-practice-stats`). The Settings row **3D Form Practice statistics** clears the six prompted form counts and the form-pair practice.
+- 3D Form prompts are tracked separately in `art-trainer-form-practice-stats` (`js/stats/form-practice-stats.js`). Recognition for forms runs in `js/recognition/form-detector.js`, with its own worker (see section 4).
+- Settings → Reset data → **3D Form Practice statistics** clears all six prompted form counts and the form-pair practice.
 
-## 5. Stats and history
+### Stats drawer
 
-- **Stats drawer** views: **Shapes** (overview, distribution and map for each shape), **Line directions** (72 bins of 5° each), **Corners** and **Practice** (Strokes, Distance, Corners, Lines), **History**, **Relationships** and **Settings**.
-- **History** has four subviews: Overview, Shapes, Coverage and Prompts. Its ranges are 7D, 30D and All. It is built from local-day totals, and on first run it records the current lifetime totals as its baseline rather than inventing earlier days.
-- **Relationships** classify pairs of shapes as **contains**, **overlaps**, **touches** or **nearby**. Containment direction is recorded (for example `Square>Circle`).
-- Telemetry modules live in `js/stats/`: shape counts, practice stats, stroke direction, shape variation, history, shape relationships, prompt stats, form practice stats, adaptive practice stats and practice preferences.
+The stats drawer (`#stats-drawer`) opens from the HUD. Each view is a *mode* in `statsDrawerState.mode`:
+
+| Mode | Opened from | Title |
+| --- | --- | --- |
+| `shape` | Triangle / Rectangle / Circle rows | the shape name (Overview, Distribution, Map) |
+| `stroke-direction` | Strokes row | Line directions |
+| `corner-angles` | Corners row | Corner angles |
+| `history` | History button | History (subviews Overview, Shapes, Coverage, Prompts) |
+| `relationships` | Relationships button | Relationships (subviews Overview, Pairs, Canvas) |
+| `settings` | Settings button | Settings |
+| `shortcuts` | `?` button or `?` key | Shortcuts |
+| `rules` | Rule line, top centre | Rules & notes |
+
+- **Line directions** shows 72 bins of 5° each (`js/recognition/stroke-direction-analysis.js`, `directionBin`), with a rose and a spoke view.
+- **Corner angles** shows the distribution of corner angles recorded from strokes.
+- **History** has ranges **7D**, **30D** and **All** (`js/app/09-history-views.js`).
+- **Relationships** classifies pairs of shapes as **contains**, **overlaps**, **touches** or **nearby** (`RELATIONS` in `js/stats/shape-relationship-stats.js`).
+- Clicking the same row or button again closes the drawer. Close (`#stats-close`) and Escape also close it.
 
 ### Rules and notes
 
-- The **rule line** at the top centre of the canvas shows the current rule and how many strokes were drawn under it. Click it to open the **Rules & notes** drawer view, where you can save the wording, start a new rule or stop the current one. Past rules are listed with their final counts and dates.
-- Each completed stroke that adds to the HUD Strokes total also adds 1 to the current rule. Resetting the stroke count does not change a rule's count.
-- Rules are stored in the practice-preferences record, so Export all and Import all include them. The Reset tracing preferences button does not touch them.
-- **Insights** are short notes you add in the same view. Each is stamped with the running rule and that rule's stroke count at the time (or 'no rule'). Delete asks for a second click. Insights are stored in the practice-preferences record with the rules, so Export all and Import all include them, and Reset tracing preferences does not touch them.
+- **Current rule.** The rule line at the top centre shows the open rule and how many strokes have been drawn under it. Clicking it opens **Rules & notes**.
+- **Stroke counting.** A stroke counts toward the current rule only when it is also counted in the **Strokes** total (a successful practice stroke with a distance above zero, see section 6). Resetting the stroke count does not change a rule's count.
+- **Rules & notes view** (`renderRulesView`, `js/app/19-rules-notes.js`):
+  - **Current rule** section: "since <date>" and the **Strokes** count. A text box (400 characters at most) holds the wording.
+  - Buttons when a rule is open: **Save wording**, **Start new rule**, **Stop rule**. When none is open: **Start rule**. A rule must have wording before it can be started or saved.
+  - **Insights** section: a text box (500 characters at most) and **Add insight**. Each insight is listed with its date and the rule it was written under (`<rule text> at <n> strokes`, or `no rule`). **Delete** asks for a second click within 4 seconds (**Confirm delete**).
+  - **Past rules** section: each closed rule with its stroke count and start and end dates.
+- The headings show a count when there is something to count, and **No data yet** otherwise.
 
-## 6. Data and storage
+---
 
-### Backups
+## 4. Architecture
 
-Settings → **Export all** and **Import all**.
+### Classic scripts, one global scope
 
-- The file holds all stats, adaptive-practice data and settings. It does **not** hold the drawing or the active prompt.
-- Import asks for one confirmation, downloads a safety copy of the current data first, then reloads the page.
-- **Retry storage** and **Export recovery data** appear only when browser storage is failing.
-- The drawing autosaves in the browser. The **Save as PNG** button (top left) downloads it.
-- Settings shows **Last backed up** (Today, Yesterday, N days ago or Never) and adds "export a backup soon" after 14 days or when there is none.
+- Every script is a classic `<script>` tag in `index.html`. There are no ES modules (`type="module"` is not used), no bundler and no build step. The app works from `file://` and needs no server.
+- All app scripts share one global scope. A later script can call any global defined by an earlier one, so **the order of the tags in `index.html` matters**.
+- The stylesheets are linked in this order: `base-and-toolbar.css`, `hud.css`, `cursor-and-glide.css`, `stats-views.css`, `stats-drawer.css`, `utility-views.css`, `prompt-card.css`.
+
+### Script load order (`index.html`)
+
+1. **Config and vendored library:** `config.js`, `lib/pdollar.js`.
+2. **Storage and preferences (core and practice):** `js/core/storage-adapter.js`, `js/practice/practice-preferences.js`.
+3. **Adaptive learning:** `js/stats/adaptive-practice-stats.js`, `js/practice/adaptive-selector.js`.
+4. **Prompt geometry and evaluation:** `js/practice/prompt-geometry.js`, `js/practice/attempt-evaluator.js`.
+5. **Recognition and stroke handling (core):** `js/recognition/shape-classifier.js`, `js/recognition/recognition-core.js`, `js/core/stroke-optimizer.js`, `js/core/stroke-store.js`, `js/core/stroke-persistence.js`, `js/core/spatial-index.js`, `js/core/viewport-math.js`, `js/core/view-zoom.js`, `js/core/glide-math.js`.
+6. **Corner, direction and relationship analysis:** `js/recognition/corner-analysis.js`, `js/recognition/stroke-direction-analysis.js`, `js/recognition/shape-relationship-analysis.js`.
+7. **Telemetry stores:** `js/stats/shape-counts.js`, `practice-stats.js`, `stroke-direction-stats.js`, `shape-variation-stats.js`, `coverage-analysis.js`, `history-stats.js`, `shape-relationship-stats.js`, `prompt-stats.js`, `form-practice-stats.js`.
+8. **Prompts:** `js/practice/prompt-session.js`, `js/recognition/form-reference.js`, `js/practice/prompt-diversity.js`, `js/practice/prompt-generator.js`, `js/practice/prompt-matcher.js`, `js/recognition/form-detector.js`, `js/recognition/form-attempt-matcher.js`, `js/practice/prompt-similarity.js`.
+9. **Backup:** `js/core/telemetry-codecs.js`, `js/core/data-backup.js`, `js/core/data-transaction.js`.
+10. **Trace guide:** `js/practice/trace-reference.js`.
+11. **App scripts 01 to 19**, in numeric order (section 2 of this file lists them).
+
+Why the order matters: the app scripts call functions and constants defined in the module folders (for example `AdaptiveSelector`, `PromptStats`, `DataBackup`), and `01-state.js` runs first to set up the state that the later app scripts read.
+
+### How the module folders are written
+
+- The modules in `js/core`, `js/practice`, `js/stats` and `js/recognition` use a root-global wrapper. For example, `js/practice/practice-preferences.js` and `js/practice/prompt-diversity.js` both start with:
+
+  ```js
+  (function (root, factory) {
+    const api = factory();
+    if (typeof module === 'object' && module.exports) module.exports = api;
+    if (root) root.X = api;
+  })(typeof self !== 'undefined' ? self : this, function () { ... });
+  ```
+
+  This exposes the module as a global (for example `PromptDiversity`) in the browser and as a `module.exports` value when the file is loaded by Node. The name is the one the module assigns to `root`.
+- The app scripts in `js/app` use the globals these modules expose. The module folders do not reach into `js/app`: a search for the app-only names in those folders found none. `prompt-session.js` touches `document` only behind `typeof` checks.
+- Because the app scripts share one global scope, a module must not depend on a name that only an app script defines.
+
+### Recognition and Web Workers
+
+- Shape recognition runs in a Web Worker, `js/recognition/recognizer.worker.js`, created by `js/app/03-recognition-engine.js`.
+- Form detection runs in a second worker, `js/recognition/form-detector.worker.js`, created by the same engine (`03-recognition-engine.js`). The detector module is `js/recognition/form-detector.js`.
+- If a worker crashes, `03-recognition-engine.js` switches to a **main-thread fallback** and keeps recognising strokes, so recognition does not stop.
+
+### Strokes and rendering
+
+- **Capture:** `js/app/12-stroke-capture.js` converts pointer coordinates into canvas coordinates and records the points of a stroke.
+- **Storage:** `js/core/stroke-store.js` holds the strokes. Saved drawing data lives in `art-trainer-strokes` (a manifest) and `art-trainer-strokes:v3:chunk:N` (chunks). `js/core/stroke-persistence.js` handles the saving.
+- **Simplification:** `js/core/stroke-optimizer.js` simplifies a finished stroke (`simplifyCurrentStroke` in `13-render-and-strokes.js`).
+- **Culling:** `js/core/spatial-index.js` is a spatial grid, so only strokes near the visible area are drawn.
+- **Drawing:** `js/app/13-render-and-strokes.js` draws the canvas. It finishes each stroke (`finishStroke`), runs the corner and direction analysis, and sends the stroke on to recognition and the stores (section 6).
+- **Camera:** `js/core/viewport-math.js` converts between screen and canvas coordinates. `js/core/view-zoom.js` holds the zoom and saves it. `js/core/glide-math.js` holds the velocity and stick maths for glide. The glide and pan controls are in `js/app/14-glide-and-pan.js`.
+
+### Dependency direction
+
+- App scripts call into the module folders. The module folders are written so they can run without `js/app`.
+- A search for app-only identifiers in `js/core`, `js/practice`, `js/stats` and `js/recognition` found none. This is a search result, not a formal check; a new module that reads a global from `js/app` would break this.
+
+---
+
+## 5. Data and storage
+
+### Persistence in general
+
+- **Storage adapter** (`js/core/storage-adapter.js`). The saved data goes through this adapter. It keeps an in-memory overlay for values whose write failed, so the page keeps working. Its status is one of:
+  - `saved-locally`: the data is in browser storage;
+  - `unsaved-changes`: some data is only in memory;
+  - `session-only`: browser storage cannot be used, so data lasts only for this page session.
+  The adapter reads and writes durably (a write is checked by reading it back), and it uses a cross-tab lock, `art-trainer-data-operation-lock`, so another tab's restore blocks writes.
+- **Autosave** (`js/app/18-autosave-export.js`). The drawing is saved after a completed stroke. Writes are batched: a save happens after **10 seconds** without a new stroke (`AUTOSAVE_IDLE_MS`), and at the latest **2 minutes** after the first unsaved change (`AUTOSAVE_MAX_DIRTY_MS`). Page hide and wheel zoom write immediately.
+- **Debounced preferences.** The practice-preferences record writes after a **250 ms** debounce (`js/practice/practice-preferences.js`). `flush()` writes at once; the app calls it after every rule or insight change and before every export.
+- **Blocked, dirty and in-memory states.**
+  - *Blocked:* if the saved record cannot be read or parsed when the app loads, the preferences record is marked blocked (`load()` in `practice-preferences.js`).
+  - *Dirty:* a change is in memory and not yet written.
+  - *Not durably saved:* if a write fails, the record keeps its changes in memory and shows the message **Preferences are in memory but not durably saved.** The dirty flag stays on until a write succeeds.
+- **Settings storage label** (`renderSettingsView`) shows one of: **Session-only: export a backup before closing**; **Unsaved changes · export a backup before closing**; **Saved locally**; or **Storage error**.
+- **Retry storage** and **Export recovery data** are shown when storage cannot be read or written, when the session is session-only, when a retry is pending, or when some data is unsaved.
+- **Storage full.** The drawing autosave pauses and the page shows: *Browser storage is full. Drawing autosave is paused. Use Settings → Export all to save practice data, or Clear Canvas to free drawing storage.* (`#storage-warning`.)
+
+### Why rules and insights live in the preferences record
+
+Rules and insights are stored **inside** the `art-trainer-practice-preferences` record, not in a new store. The backup pipeline is strict: a fixed list of keys (`TelemetryCodecs.TELEMETRY_FIELDS`, `js/core/telemetry-codecs.js`) and a field whitelist in `js/core/data-backup.js`. A new store would need matching changes in several places, and each change is a risk to backups. Putting rules and insights in the preferences record means Export all and Import all already carry them, with the same validation.
+
+### The practice-preferences record
+
+Key: `art-trainer-practice-preferences`. Version 1.
+
+```text
+{
+  version: 1,
+  trace: { enabled: false, opacity: 0.15, widthCssPx: 320 },
+  includeDrawingInBackup: false,      // stored and validated, but not read by Export all (see section 9)
+  lastExportRequestedAtMs: null,
+  rules: { nextId: 1, items: [ { id, text, startedAtMs, endedAtMs, strokes } ] },
+  insights: { nextId: 1, items: [ { id, text, atMs, ruleId, ruleStrokes } ] }
+}
+```
+
+Limits and checks (`validateRules`, `validateInsights`, `js/practice/practice-preferences.js`):
+
+- **Rule text:** 1 to 400 characters. **Insight text:** 1 to 500 characters.
+- At most **1000 rules** and **5000 insights**.
+- Rule ids are unique and below `nextId`.
+- `endedAtMs` is `null` while a rule is open. **At most one rule is open, and it must be the last one.**
+- `strokes` is a non-negative whole number.
+- An insight's `ruleId` is either `null` (no rule) or the id of an existing rule. `ruleStrokes` is the rule's count at the time.
+- **Old saves** that have no `rules` or `insights` load as empty lists. Nothing is lost and nothing is written until the next change.
+
+Methods used by the app: `startRule`, `setCurrentRuleText`, `endRule`, `addRuleStroke`, `addInsight`, `deleteInsight`, `setTrace`, `setLastExportRequestedAt`, `resetTracePreferences`, `replaceValidated`, `flush`, `cancelPendingWrites`, `state`, `snapshot`.
+
+`resetTracePreferences` changes only the `trace` field. Rules and insights are not touched by any reset row.
+
+### Backups: Export all and Import all
+
+Settings → **Backups & restore** has **Export all** and **Import all**. Settings → **Last backed up** shows *Never*, *Today*, *Yesterday* or *N days ago*. After 14 days, or when there is no backup, it adds *export a backup soon*.
+
+**Export all** (`exportArtTrainerBackup`, `js/app/10-data-settings.js`):
+
+- Writes a JSON file named `art-trainer-backup-…json` (`DataBackup.filename`).
+- **Includes:** all stats (shape counts, practice, stroke direction, shape variation, history, relationships, prompt stats, form practice), adaptive practice data, settings (the preferences record, including rules and insights), and the prompt category, mode and profile (`promptSelection`).
+- **Excludes:** the drawing, the canvas relationship registry and the active prompt. The drawing exclusion is hard-coded (`const includeDrawing = false`).
+- Records the export time (`lastExportRequestedAtMs`) and shows *Backup download requested* in Settings. The app cannot confirm where the file was saved.
+
+**Import all** (`chooseAndRestoreBackup`, `replaceSelectedBackupData`):
+
+1. Choose a file. It is parsed and validated at once (`DataBackup.parse`). The format is `art-trainer-backup`, version 1, up to 64 MiB.
+2. The app checks that storage can be read and written and that no other tab is restoring.
+3. A **safety copy** of the current data downloads first. If the live copy cannot be made, a recovery export is used.
+4. One confirmation: *Replace your current stats, adaptive practice data and settings with this backup? Your drawing is not changed. A safety copy of your current data downloads first, and the page reloads when done.*
+5. The data is written by `DataTransaction.restore`: a journal (`art-trainer-import-journal`) is written first, each changed key is written durably and checked, and if a write fails the earlier values are restored. The journal is cleared at the end.
+6. An alert says *Backup imported. Art Trainer will reload now.* and the page reloads.
+7. If the page was closed during step 5, the next start-up replays or rolls back the journal (`recoverOnStartup`, called from `01-state.js`).
+
+**Import never restores the drawing or the active prompt.** The import selection is always `drawing: false` and `activePrompt: false`. The import restores the telemetry, the adaptive learning and the preferences (including rules and insights), and the prompt category, mode and profile that come with them.
 
 ### Storage keys
+
+The keys the app writes (from the code):
 
 ```text
 art-trainer-strokes                    drawing manifest (chunks: art-trainer-strokes:v3:chunk:N)
@@ -137,32 +317,257 @@ art-trainer-prompt-mode                prompt mode choice
 art-trainer-prompt-profile             prompt breadth (locked to varied)
 art-trainer-form-practice-stats        3D form practice
 art-trainer-adaptive-practice          adaptive learning
-art-trainer-practice-preferences       trace settings, rules and preferences
+art-trainer-practice-preferences       trace settings, rules, insights, backup timestamp
 art-trainer-view                       zoom and camera (a viewing preference)
 ```
 
+Transient keys used only during a restore or a recovery:
+
+```text
+art-trainer-import-journal             restore journal (cleared after a successful restore)
+art-trainer-data-operation-lock        cross-tab lock for data operations
+art-trainer-recovery                    recovery export format (a downloaded file, not a stored key)
+```
+
+Note: `art-trainer-recovery` is the `format` name of the recovery export file produced by `js/core/data-backup.js`, not a key the app stores. It is listed so the name is not mistaken for a key.
+
 ### Settings resets
 
-All reset rows except tracing sit in a collapsed **Reset data** section at the bottom of Settings. Each reset asks for a second click before it runs.
+Settings → **Reset data** is a collapsed section at the bottom. Each reset asks for a second click (**Reset**, then **Reset** again, or **Cancel**). The rows and what they touch:
 
-- Triangle count, Rectangle count, Circle count
-- Stroke count, Stroke distance, Corners & angle distribution, Stroke direction
-- Triangle variation, Rectangle variation, Circle variation
-- Historical statistics — keeps the current lifetime totals as the new history baseline
-- Shape relationships — keeps the visible drawing but clears the tracked relationship baseline
-- Prompt Randomizer statistics — keeps an active target visible
-- 3D Form Practice statistics
-- Reset adaptive learning — keeps history, telemetry, settings and the drawing
-- Reset tracing preferences — returns tracing to off, 15% opacity and 320 px
-- **Reset all counters and telemetry** — keeps the drawing and any active prompt visible
+| Row | What it clears | What it keeps |
+| --- | --- | --- |
+| Triangle count, Rectangle count, Circle count | that shape's lifetime count | everything else |
+| Stroke count | the Strokes total | rule counts are not changed |
+| Stroke distance | the Distance total | |
+| Corners & angle distribution | corner counts and angles | |
+| Stroke direction | direction bins | |
+| Triangle variation, Rectangle variation, Circle variation | size, rotation, proportion and maps for that shape | |
+| Historical statistics | the history totals | keeps the current lifetime totals as the new history baseline |
+| Shape relationships | the lifetime relationship totals and the current-canvas relationship registry | the drawing itself is not changed |
+| Prompt Randomizer statistics | prompt completion counts | keeps an active target visible and rebases its evidence |
+| 3D Form Practice statistics | the six prompted form counts and form-pair practice | |
+| Reset adaptive learning | the adaptive model and summaries | history, telemetry, settings and the drawing |
+| **Reset all counters and telemetry** | every telemetry store above, **and the adaptive learning**; pending prompt completions are discarded | the drawing and any active prompt; **rules and insights** |
+| Reset tracing preferences (in the Tracing section, outside Reset data) | the trace settings: off, 15% opacity, 320 px | rules, insights, everything else |
+
+Notes:
+
+- **Reset all counters and telemetry** also resets adaptive learning. Resetting only the telemetry does not.
+- Reset tracing preferences touches only the `trace` field of the preferences record. It does not touch rules or insights.
+- No reset row touches the drawing.
 
 ### Clear Canvas
 
-**Clear Canvas** clears the drawing. **Ctrl/Cmd+Z** does the same thing; there is no undo. Lifetime counts and telemetry stores are kept (`js/app/02-stores.js`).
+**Clear Canvas** (and Ctrl/Cmd + Z) clears the drawing, the current-canvas relationship registry and the recognition state for the canvas, and it rebases the active prompt. Lifetime counts and telemetry are kept (`clearCanvasNow`, `js/app/18-autosave-export.js`). There is no undo.
 
-## 7. Rules for working on it
+---
 
-- **Offline-first** (`.agents/AGENTS.md`): the app must run by double-clicking `index.html`. Use classic scripts only (no `type="module"`), no `fetch` or XHR for saving, and no File System Access API. Downloads use an `<a download>` link.
+## 6. Main flows
+
+### A. A stroke
+
+1. A pointer event starts a stroke: `js/app/16-input-pointer.js` (mouse and pen) or `js/app/15-input-touch.js` (touch, with the draw delay).
+2. Points are converted and recorded by `js/app/12-stroke-capture.js`.
+3. A finished stroke is handled by `finishStroke` in `js/app/13-render-and-strokes.js`. It runs the corner and direction analysis, sends the stroke to recognition (`recognitionEngine.addStroke`, `03-recognition-engine.js`), simplifies it (`simplifyCurrentStroke`), and updates the stroke bounds and the spatial grid.
+4. The stroke goes into the practice stats (`practiceStats.recordStroke`) when its distance is above zero. On success, `updatePracticeHUD()` updates the HUD and `practicePreferences.addRuleStroke()` adds one to the open rule. If a rule was updated, `updateRuleLine()` refreshes the rule line.
+5. The history store is updated for the stroke (`historyStats.recordStroke`).
+6. `scheduleAutosaveAfterCompletedStroke()` (`js/app/18-autosave-export.js`) schedules the autosave.
+
+### B. A prompt
+
+1. **Start practice** (`startRandomPrompt`, `06-prompt-lifecycle.js`). Refused while drawing, panning or a data operation.
+2. The generator (`js/practice/prompt-generator.js`) makes candidates and the adaptive selector (`js/practice/adaptive-selector.js`) picks one, using the learned data and the traced or freehand mode.
+3. The prompt is shown on the card (`05-prompt-card.js`, `activateGeneratedPrompt`). Its state moves through `idle`, `active` and `completing` (`js/practice/prompt-session.js`).
+4. While the prompt is active, each stroke adds evidence. The approximation percentage is updated from the evidence (`updatePromptApproximation`).
+5. **Completion** (`completeActivePrompt`): the completion is recorded in the prompt stats and the card shows *Completed - <Category> <n>*. The card waits **550 ms** (`promptCompletionTimer`), then the next prompt starts automatically (`activateGeneratedPrompt(true)`).
+6. **Try again:** records the current attempt and starts a fresh attempt for the same prompt. **Skip:** records the prompt as skipped and starts the next one. **Stop:** ends the prompt. If the prompt was already recognised as completed, Stop only cancels the automatic next prompt.
+7. The card counts come from the prompt tally (`PromptStats.completedTally`, `js/stats/prompt-stats.js`).
+
+### C. Rules and insights
+
+1. Click the **rule line** (`#rule-line`). It calls `openUtilityStatsDrawer('rules')`.
+2. `renderStatsDrawer` sets the title **Rules & notes** and calls `renderRulesView` (`js/app/19-rules-notes.js`).
+3. A button calls the matching `practicePreferences` method: `startRule(text)`, `setCurrentRuleText(text)` (Save wording), `endRule()` (Stop rule), `addInsight(text)`, or `deleteInsight(id)`. The method validates the change and returns `false` if it is refused.
+4. The view calls `practicePreferences.flush()` (an immediate save), then `updateRuleLine()` and `renderStatsDrawer()`.
+5. Insight deletion needs a second click within 4 seconds.
+
+### D. Export all and Import all
+
+1. **Export:** `exportArtTrainerBackup` (`10-data-settings.js`) drains the pending trace change, begins a data operation, flushes the app data, sets the export time, builds a snapshot without the drawing (`DataBackup.createSnapshot`, `js/core/data-backup.js`), encodes it (`DataBackup.exportText`), and downloads it.
+2. **Import:** `chooseAndRestoreBackup` parses and validates the file (`DataBackup.parse`) and chooses the sections to restore (telemetry, learning, preferences; never the drawing or the active prompt).
+3. `replaceSelectedBackupData` checks storage, starts a data operation, flushes the app data, downloads the safety copy, asks for confirmation, and calls `DataTransaction.restore`.
+4. `DataTransaction.restore` (`js/core/data-transaction.js`) validates the sections and the storage state, writes the journal, writes each changed key durably, and commits. On failure it rolls back.
+5. The alert, then a page reload. Start-up recovers any interrupted journal.
+
+### E. The stats drawer
+
+1. A HUD row, a utility button or the rule line sets `statsDrawerState.mode` (and `shape` for a shape row). The open functions are `openShapeStatsDrawer`, `openPracticeStatsDrawer` and `openUtilityStatsDrawer` (`js/app/11-stats-drawer.js`). `openUtilityStatsDrawer` accepts only `history`, `relationships`, `settings`, `shortcuts` and `rules`.
+2. `renderStatsDrawer` rebuilds the panel every time: it updates the HUD selection (`updateStatsHudSelection`), clears the content, sets the eyebrow, title and aria label, and calls the view's render function.
+3. A view that has subviews (Shape, History, Relationships) draws its subview buttons first.
+4. The views re-render when their data changes. The prompt flow, Export and Import, and the rules view call `renderStatsDrawer()` after a change while the drawer is open.
+5. Escape or **Close** calls `closeStatsDrawer`, which clears the mode.
+
+---
+
+## 7. Conventions and rules for changing the code
+
+These rules come from `.agents/AGENTS.md` and the owner's decisions.
+
+- **Offline-first.** The app must run by double-clicking `index.html`. Use classic scripts only (no `type="module"`), no `fetch` or XHR for saving, and no File System Access API. Saved data uses `localStorage`; `.agents/AGENTS.md` also allows IndexedDB, but the current code does not use it. Downloads use an `<a download>` link.
 - **No `backdrop-filter`** in the CSS. Panels use flat backgrounds.
-- **Wording** follows `docs/WORDING_GLOSSARY.md`. Internal keys such as `StraightRun`, `Square` and `angle` never change, even though the UI shows Line, Rectangle and Corner.
-- **Decisions** are recorded one file per task in `docs/implementation-plans/`. The project has no automated test suite; the user tests by hand.
+- **Wording** follows `docs/WORDING_GLOSSARY.md`: **Line**, **Corner**, **Rectangle** (internally `Square`), **Circle**, **Form (3D)**, **Shape (2D)**, **Rules & notes**, **Rule**, **Past rules**, **Insight**. Internal keys such as `StraightRun`, `Square` and `angle` are never renamed, even though the UI shows Line, Rectangle and Corner.
+- **No feedback or gating** (section 1). Do not add scores, thresholds, unlocks, streaks or correctness marks.
+- **No automated tests.** The project has no test suite. The owner tests by hand and commits.
+
+### Adding a drawer view
+
+1. In `index.html`, add a button in the HUD utility strip (only if the view needs a button).
+2. In `js/app/11-stats-drawer.js`:
+   - add the name to the allowed list in `openUtilityStatsDrawer` (or add an open function, as `openPracticeStatsDrawer` does);
+   - add a branch in `renderStatsDrawer` that sets the eyebrow, title and aria label, adds any view class to `content`, and calls the render function;
+   - add the button to the `updateStatsHudSelection` list and the click listener at the bottom of the file.
+3. Write the render function in the matching `js/app/` file (for example `19-rules-notes.js` for the rules view). Use `createStatsSection`, `createStatsElement` and `appendStatsTotal` so the look matches the other views.
+4. Add CSS to the stylesheet that owns the view (see below).
+5. Update the Shortcuts list (`renderShortcutsView`) if the view has a key.
+
+### Which stylesheet holds what
+
+| File | Contents |
+| --- | --- |
+| `css/base-and-toolbar.css` | base page, canvas, the left toolbar, Save/Clear buttons, the trace layer and its blend |
+| `css/hud.css` | the HUD: shape and practice rows, counts, the utility strip, the stats cluster and the F12 hide rules |
+| `css/cursor-and-glide.css` | cursors, glide indicator and pan states |
+| `css/stats-views.css` | the shared stats drawer parts: totals, coverage, direction rose, shape maps, variation bars, the storage warning |
+| `css/stats-drawer.css` | the drawer shell: panel, header, subnav, content area and scrollbar |
+| `css/utility-views.css` | History charts, Settings (backup, reset rows, tracing sliders, buttons), Shortcuts and Rules & notes |
+| `css/prompt-card.css` | the prompt station and card: chips, completed list, reference frame and buttons |
+
+Rule of thumb: put a rule in the file that owns the element it styles. Do not add CSS to `stats-drawer.css` for a single view.
+
+### Adding a persisted setting safely
+
+1. Add the field to the defaults and to `validate()` in `js/practice/practice-preferences.js`. Reject bad values and fall back to the default.
+2. Old saves must keep loading. A missing field should load as its default (as `rules` and `insights` do).
+3. Do **not** add a new storage key unless the backup code is changed too (`telemetry-codecs.js` key list, `data-backup.js` whitelist and sections, `data-transaction.js` section keys).
+4. Add a setter method that marks the record dirty and calls the debounced save. Call `flush()` where the user expects an immediate save.
+5. Add a Settings row or a view control, and a reset row if the user needs one.
+
+### Backups are strict
+
+- Any new persisted field must pass the existing validators before it is restored.
+- A value that is not validated is not restored, and an invalid value makes the whole file refuse to import.
+- Changing a validator changes what old backups accept. Check older backup files still import after the change.
+
+### Shortcuts
+
+If you add or change a key, update the Shortcuts list in `renderShortcutsView` (`js/app/11-stats-drawer.js`) in the same change. The list has three groups: **Drawing**, **Move around** and **Interface**.
+
+### Work process
+
+- One markdown plan per task in `docs/implementation-plans/` (see section 10 for the current files).
+- The implementer follows the plan, changes only the files it names, and does not commit.
+- The owner tests by hand and commits.
+
+---
+
+## 8. Hand-test map
+
+Use this after changing the area named on the left.
+
+| If you changed… | Check by hand… |
+| --- | --- |
+| Drawing, canvas rendering or stroke simplification | draw a few strokes of each kind, zoom in and out, pan, and confirm the lines look smooth and are not cut off at the edges. Turn the canvas and check the strokes after a reload. |
+| Stroke capture or `12-stroke-capture.js` | draw slowly and quickly, and draw near the screen edges. Check the saved drawing after a reload. |
+| Pan, zoom, glide (`14-glide-and-pan.js`, `viewport-math.js`, `glide-math.js`, `view-zoom.js`) | mouse wheel, `[ ] - + = _`, Space/E drag, middle and right drag, a quick middle or right click to enter glide, Escape to leave, and reload to see the saved zoom. |
+| Touch and pen (`15-input-touch.js`, `16-input-pointer.js`) | one finger draws after a short delay; two fingers pan, pinch and twist; once a pen is used, a finger does not draw. Lift the pointer outside the window and check the drag ends. |
+| F12 and `config.js` | press F12 with and without a prompt active; the trace guide stays visible; set `startUiHidden: true` and reload. |
+| Prompt card and categories | each chip; Start practice; a completed prompt (the card shows Completed and the next prompt starts); Try again; Skip; Stop after a completion (only the auto-next is cancelled). |
+| Trace guide (`trace-reference.js`, Trace prompt, Settings → Tracing) | Trace prompt on and off; the opacity and width sliders; Enable tracing by default; the difference blend over both light and dark strokes. |
+| Shape recognition (`shape-classifier.js`, `03-recognition-engine.js`) | draw a triangle, a rectangle and a circle; check the HUD counts go up by one each. Draw a few loose strokes and check how the counts respond. |
+| Stats drawer views | each shape (Overview, Distribution, Map), Line directions, Corner angles, and closing with the same row again and with Close. |
+| History (`09-history-views.js`, `history-stats.js`) | the 7D, 30D and All ranges; the Overview, Shapes, Coverage and Prompts subviews; a count after drawing a shape. |
+| Relationships (`shape-relationship-stats.js`, `shape-relationship-analysis.js`) | the Overview, Pairs and Canvas subviews after drawing two shapes that overlap, touch and sit apart. |
+| Settings: Export all | export; open the file and check it has the telemetry, adaptive, preferences and prompt sections and no drawing. |
+| Settings: Import all (`data-backup.js`, `data-transaction.js`) | import a file exported earlier; check the safety copy downloads first, the confirmation appears, the page reloads, and the stats, rules and insights are as in the file. Check the drawing is unchanged. |
+| Settings: resets (`10-data-settings.js`) | each reset row with Cancel and with the confirming second click; check only the named data changed. Check Reset all counters keeps rules, insights and the drawing. |
+| Settings: storage states (`storage-adapter.js`, `practice-preferences.js`) | the Saved locally, Unsaved changes, Session-only and Storage error labels; Retry storage and Export recovery data when they appear. |
+| Rules and insights (`19-rules-notes.js`, `practice-preferences.js`) | the rule line text and count; Start rule, Save wording, Start new rule, Stop rule; add an insight and delete it with the two clicks; the Past rules list; reload and check the rules are still there. |
+| Stylesheets (any `css/` file) | every panel (HUD, drawer views, Settings, Shortcuts, Rules & notes, the prompt card) at full width and at a narrow window (for example 400 px wide) and a short window (for example 400 px high); check no horizontal page scroll and no overlap. |
+| Shortcuts list (`renderShortcutsView`) | the Drawing, Move around and Interface groups match the keys in `17-view-controls.js`, `14-glide-and-pan.js` and `16-input-pointer.js`. |
+| Autosave and Save as PNG (`18-autosave-export.js`) | draw, wait 10 seconds, reload: the drawing is back. Save as PNG downloads a file named `art-trainer-<timestamp>.png`. |
+| Clear Canvas and Ctrl/Cmd + Z | the canvas is empty; Clear Canvas keeps the lifetime counts; Ctrl/Cmd + Z is ignored while drawing. |
+
+---
+
+## 9. Known limits and loose ends
+
+- **No undo.** Ctrl/Cmd + Z and Clear Canvas both clear the drawing at once.
+- **No automated tests.** The owner tests by hand.
+- **The drawing and the active prompt are not in the backup.** Export all excludes them, and Import all never restores them.
+- **Recognition covers only triangles, rectangles (stored as `Square`) and circles.**
+- **`includeDrawingInBackup` is stored and validated but not read.** Export all uses a fixed `false` (`const includeDrawing = false`, `10-data-settings.js`). The field has no effect yet.
+- **`docs/telemetry/backups/README.md` was out of date.** It named a "Settings → Export backup" button and an option to include the drawing and active prompt. It now matches the app: **Export all**, with the drawing and active prompt not included.
+- **The Reset row wording** *Keeps the visible drawing, but clears the tracked relationship baseline* describes the relationship reset loosely. The code clears the lifetime relationship totals and the current-canvas relationship registry, and it does not change the drawing (see section 5).
+- **Rule counts and resets.** Resetting the Strokes total does not change a rule's stroke count. This is how the code works now; the owner should confirm it is the intended behaviour.
+
+---
+
+## 10. Other documents
+
+- `.agents/AGENTS.md` — the architecture rules (offline-first, classic scripts, no `backdrop-filter`, storage and download rules). Read it before changing code.
+- `docs/WORDING_GLOSSARY.md` — the words the UI uses (Line, Corner, Rectangle, Circle, Form (3D), Shape (2D), Rules & notes, Past rules, Insight, and more). Internal keys are never renamed.
+- `docs/fundamentals.txt` — a drawing course outline, "ART FUNDAMENTALS: THE ULTIMATE GRIND LIST": golden rules (relax the hand, draw from the shoulder, confident strokes), then Part 1 straight-line exercises (ghosting, horizontal, vertical, diagonal and parallel lines). Later parts cover hatching and pressure. It is the owner's source for what to practise, not app documentation.
+- `docs/ideas/` — ideas not yet built. For example `pen_and_touch_support.txt` lists pen support on Windows, pen or touch on a phone or tablet, and touch gestures (two-finger pan and pinch zoom). Nothing in it is implemented unless the code says so.
+- `docs/telemetry/` — notes on the telemetry and backups.
+- `docs/implementation-plans/` — one markdown plan per task. Each names the files it may change, what to do, what not to do, and how to hand-test it. The directory holds the current plans, including `ART_TRAINER_CSS_SPLIT_PLAN.md`, `ART_TRAINER_RULES_VIEW_SPACING_PLAN.md` and `ART_TRAINER_THOROUGH_OVERVIEW_PLAN.md` (the plan for this document).
+- `docs/PROJECT_OVERVIEW.md` — this document.
+
+### Folder map
+
+```text
+art-trainer/
+├── .agents/AGENTS.md        architecture rules (read before changing code)
+├── config.js                display defaults: zoom readout, start with interface hidden
+├── css/                     seven stylesheets, loaded in order from index.html
+│                            (base-and-toolbar, hud, cursor-and-glide, stats-views,
+│                             stats-drawer, utility-views, prompt-card)
+├── docs/                    this overview, WORDING_GLOSSARY.md, fundamentals.txt,
+│                            implementation-plans/, ideas/, telemetry/
+├── index.html
+├── js/
+│   ├── app/                 app scripts 01–19, loaded in order (below)
+│   ├── core/                storage, stroke store and persistence, viewport/zoom/glide
+│   │                        math, backup and transaction, telemetry codecs, spatial index
+│   ├── recognition/         shape classifier, recognizer and form-detector workers,
+│   │                        corner and direction analysis, shape relationships, form reference
+│   ├── practice/            prompt generator, session, matcher, evaluator, adaptive
+│   │                        selector, trace reference, practice preferences
+│   └── stats/               telemetry stores and derived stats (counts, variation,
+│                            history, relationships, prompt stats, form practice)
+└── lib/pdollar.js           vendored $P recogniser
+```
+
+### `js/app/`
+
+The app script is split into 19 plain scripts. They share one global scope, so their order in `index.html` matters.
+
+- `01-state.js` — top-level state; runs the start-up journal recovery.
+- `02-stores.js` — persistence keys and telemetry stores.
+- `03-recognition-engine.js` — recognition engine (Worker-backed, main-thread fallback).
+- `04-shape-hud.js` — shape HUD counts.
+- `05-prompt-card.js` — prompt card: rendering and controls.
+- `06-prompt-lifecycle.js` — prompt attempts: evidence, approximation, completion, skip, stop.
+- `07-stats-distributions.js` — stats drawer: distribution views.
+- `08-stats-views.js` — stats drawer: shared helpers and Shapes views.
+- `09-history-views.js` — stats drawer: Practice, History and Relationships views.
+- `10-data-settings.js` — Settings: resets, Export all / Import all.
+- `11-stats-drawer.js` — stats drawer shell, view switching and the Shortcuts list.
+- `12-stroke-capture.js` — coordinate conversion and stroke capture.
+- `13-render-and-strokes.js` — canvas rendering, spatial culling and stroke simplification.
+- `14-glide-and-pan.js` — glide mode and pan (including pointer lock for glide).
+- `15-input-touch.js` — touch input (pan, pinch-zoom, twist; draw delay).
+- `16-input-pointer.js` — pointer buttons; ends a drag when its pointer is lost.
+- `17-view-controls.js` — zoom readout, F12 interface toggle, zoom and pan keys, `?` shortcuts key, Ctrl/Cmd+Z.
+- `18-autosave-export.js` — autosave, Save as PNG and Clear Canvas.
+- `19-rules-notes.js` — the current-rule line on the canvas and the Rules & notes drawer view.

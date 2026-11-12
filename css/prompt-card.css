@@ -1,0 +1,69 @@
+/* Phase 9.1 Prompt Randomizer --------------------------------------------- */
+.prompt-station {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  z-index: 112;
+  pointer-events: none;
+  max-width: calc(100vw - 32px);
+}
+.prompt-card {
+  width: min(330px, calc(100vw - 32px));
+  max-height: min(560px, calc(100vh - 32px));
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  background: rgba(18,18,18,.97);
+  box-shadow: 0 12px 38px rgba(0,0,0,.3);
+  pointer-events: auto;
+  display: grid;
+  gap: 8px;
+}
+.prompt-card[hidden] { display: none; }
+.prompt-card-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; min-height:31px; }
+.prompt-title { margin-top:2px; font-size:13px; font-weight:600; line-height:1.2; max-width:260px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.prompt-idle { display:grid; align-content:start; gap:9px; }
+.prompt-active { display:grid; gap:6px; min-height:0; }
+.prompt-mode-selector { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
+.prompt-category-selector { grid-template-columns:repeat(3,1fr); }
+.prompt-mode-button, .prompt-primary-button, .prompt-secondary-button {
+  appearance:none; border:1px solid rgba(255,255,255,.09); border-radius:6px;
+  background:rgba(255,255,255,.045); color:var(--text-color); font:inherit; cursor:pointer;
+}
+.prompt-mode-button { min-height:29px; font-size:10px; font-weight:600; opacity:.58; }
+.prompt-mode-button[aria-pressed="true"], .prompt-mode-button:hover, .prompt-mode-button:focus-visible { opacity:1; background:rgba(255,255,255,.09); }
+.prompt-primary-button { min-height:34px; font-size:11px; font-weight:600; }
+.prompt-secondary-button { min-height:28px; padding:4px 11px; font-size:10px; opacity:.65; }
+.prompt-primary-button:hover, .prompt-primary-button:focus-visible, .prompt-secondary-button:hover, .prompt-secondary-button:focus-visible { background:rgba(255,255,255,.095); opacity:1; }
+.prompt-reference-frame { position:relative; width:min(220px, 100%); justify-self:center; margin-bottom:12px; }
+.prompt-reference { display:grid; place-items:center; width:100%; aspect-ratio:11/9; border:1px solid rgba(255,255,255,.055); border-radius:8px; background:rgba(255,255,255,.025); overflow:hidden; box-sizing:border-box; }
+.prompt-reference-svg { width:100%; height:100%; display:block; flex:none; }
+.prompt-approximation { position:absolute; right:7px; bottom:5px; font-size:10px; line-height:1; opacity:.55; font-variant-numeric:tabular-nums; white-space:nowrap; pointer-events:none; }
+.prompt-trace-toggle { margin-right:auto; white-space:nowrap; }
+.prompt-trace-toggle[aria-pressed="true"] { opacity:1; background:rgba(255,255,255,.1); }
+.prompt-category-chip { display:flex; align-items:center; justify-content:center; gap:4px; min-width:0; }
+.prompt-chip-count { font-size:9px; font-weight:600; opacity:.62; font-variant-numeric:tabular-nums; }
+.prompt-completed summary { cursor:pointer; font-size:10px; font-weight:600; opacity:.7; }
+.prompt-tally { display:grid; gap:3px; padding-top:4px; font-size:10px; font-variant-numeric:tabular-nums; }
+.prompt-tally-row { display:flex; justify-content:space-between; gap:8px; opacity:.8; }
+.prompt-actions { display:flex; align-items:center; justify-content:flex-end; gap:6px; }
+.prompt-idle[hidden], .prompt-active[hidden] { display:none; }
+.prompt-complete-text { position:absolute; inset:0; display:grid; place-items:center; padding:0 12px; font-size:12px; font-weight:600; text-align:center; pointer-events:none; }
+.prompt-complete-text[hidden] { display:none; }
+.prompt-reference-frame.is-completing .prompt-reference { opacity:.22; }
+.prompt-reference-frame.is-completing .prompt-approximation { visibility:hidden; }
+.prompt-secondary-button:disabled { opacity:.3; cursor:default; }
+#utility-randomizer { font-size:14px; }
+@media (max-width:720px) {
+  .prompt-station { top:16px; right:16px; }
+  .prompt-card { width:min(330px, calc(100vw - 32px)); max-height:min(560px, calc(100vh - 32px)); padding:10px; }
+}
+@media (max-height:430px) {
+  .prompt-station { top:12px; right:12px; }
+  .prompt-card { max-height:calc(100vh - 24px); }
+  .prompt-active { gap:4px; }
+  .prompt-reference-frame { width:min(160px, 100%); }
+}
+@media (prefers-reduced-motion:reduce) { .prompt-card { scroll-behavior:auto; } }

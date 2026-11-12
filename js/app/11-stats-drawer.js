@@ -168,6 +168,7 @@ function renderStatsDrawer() {
     if (eyebrow) eyebrow.textContent = 'Practice';
     title.textContent = 'Rules & notes';
     panel.setAttribute?.('aria-label', 'Rules and notes');
+    content.classList.add('rules-view');
     renderRulesView(content);
   }
 }

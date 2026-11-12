@@ -80,7 +80,7 @@ function renderRulesView(container) {
   container.appendChild(actions);
 
   const insights = prefs ? prefs.insights.items : [];
-  const insightSection = createStatsSection('Insights', String(insights.length));
+  const insightSection = createStatsSection('Insights', insights.length ? String(insights.length) : 'No data yet');
   const insightBox = createStatsElement('textarea', 'rules-textarea');
   insightBox.maxLength = 500;
   insightBox.value = insightDraft;
@@ -103,7 +103,6 @@ function renderRulesView(container) {
   const addRow = createStatsElement('div', 'settings-backup-actions');
   addRow.appendChild(addButton);
   insightSection.appendChild(addRow);
-  if (!insights.length) insightSection.appendChild(createStatsElement('div', 'rules-past-meta', 'No data yet'));
 
   const makeDeleteButton = id => {
     const button = createStatsElement('button', 'settings-button rules-delete-button', 'Delete');
@@ -142,8 +141,7 @@ function renderRulesView(container) {
   container.appendChild(insightSection);
 
   const past = items.filter(item => item.endedAtMs !== null).reverse();
-  const pastSection = createStatsSection('Past rules', String(past.length));
-  if (!past.length) pastSection.appendChild(createStatsElement('div', 'rules-past-meta', 'No data yet'));
+  const pastSection = createStatsSection('Past rules', past.length ? String(past.length) : 'No data yet');
   for (const item of past) {
     const row = createStatsElement('div', 'rules-past-row');
     row.appendChild(createStatsElement('div', 'rules-past-text', item.text));

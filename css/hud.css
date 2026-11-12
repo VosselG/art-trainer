@@ -1,0 +1,260 @@
+/* HUD: a compact, grouped panel. Same data and element ids as before; the three
+   recognized-shape counts sit in one row of tiles and the practice totals are labelled rows. */
+.shape-hud {
+  position: absolute;
+  bottom: 24px;
+  right: 24px;
+  width: 188px;
+  box-sizing: border-box;
+  background-color: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  z-index: 100;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  color: var(--text-color);
+}
+
+.hud-utility-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--panel-border);
+  pointer-events: auto;
+}
+
+.hud-utility-button {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-color);
+  opacity: 0.55;
+  cursor: pointer;
+  transition: opacity 90ms ease, background-color 90ms ease;
+}
+
+.hud-utility-button:hover,
+.hud-utility-button:focus-visible,
+.hud-utility-button.is-selected {
+  opacity: 1;
+  background: rgba(255,255,255,0.07);
+  border-color: rgba(255,255,255,0.08);
+}
+
+.hud-utility-button:focus-visible,
+.shape-stat-button:focus-visible {
+  outline: 1px solid var(--text-color);
+  outline-offset: 1px;
+}
+
+.hud-group { display: grid; gap: 4px; }
+
+.hud-group-label {
+  padding: 0 2px;
+  font-size: 9px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  opacity: 0.4;
+}
+
+.hud-shapes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.hud-tile,
+.hud-row {
+  box-sizing: border-box;
+  color: var(--text-color);
+  font: inherit;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: rgba(255,255,255,0.035);
+  transition: background-color 90ms ease, border-color 90ms ease;
+}
+
+.hud-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 0 7px;
+}
+
+.hud-tile .hud-count { font-size: 14px; }
+
+.hud-rows,
+.hud-group > .hud-row { width: 100%; }
+
+.hud-row {
+  display: grid;
+  grid-template-columns: 18px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  margin-top: 0;
+  text-align: left;
+}
+
+.hud-row-label { font-size: 11px; opacity: 0.6; }
+
+.hud-icon {
+  display: inline-grid;
+  place-items: center;
+  opacity: 0.85;
+}
+
+.hud-count {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Rows that open a statistics view are real buttons. */
+.shape-stat-button {
+  appearance: none;
+  margin: 0;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.shape-stat-button:hover,
+.shape-stat-button:focus-visible,
+.shape-stat-button.is-selected {
+  background: rgba(255,255,255,0.08);
+  border-color: rgba(255,255,255,0.08);
+}
+
+.shape-stat-button.is-selected {
+  background: rgba(255,255,255,0.12);
+  border-color: rgba(255,255,255,0.14);
+}
+
+@keyframes hud-count-flash {
+  0% { color: #4ade80; text-shadow: 0 0 8px rgba(74, 222, 128, 0.5); transform: scale(1.22); }
+  100% { color: var(--text-color); text-shadow: none; transform: scale(1); }
+}
+
+.hud-flash .hud-count {
+  display: inline-block;
+  animation: hud-count-flash 0.6s ease-out;
+}
+
+.slider-wrapper {
+  height: 200px;
+  width: 24px;
+  position: relative;
+  margin: 10px 0;
+}
+
+.slider-wrapper input[type=range] {
+  -webkit-appearance: none;
+  width: 200px;
+  height: 24px;
+  background: transparent;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-90deg);
+}
+
+.slider-wrapper input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  height: 16px;
+  width: 16px;
+  border-radius: 50%;
+  background: var(--text-color);
+  cursor: pointer;
+  margin-top: -6px;
+  box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+}
+
+.slider-wrapper input[type=range]::-webkit-slider-runnable-track {
+  width: 100%;
+  height: 4px;
+  cursor: pointer;
+  background: rgba(128, 128, 128, 0.3);
+  border-radius: 2px;
+}
+
+.slider-wrapper input[type=range]:focus {
+  outline: none;
+}
+
+.size-display {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  opacity: 0.7;
+  width: 40px;
+}
+
+/* Zoom readout: bottom-left, same panel treatment as the toolbar and HUD. */
+.zoom-indicator {
+  position: absolute;
+  bottom: 24px;
+  left: 24px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-color);
+  opacity: 0.8;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  pointer-events: none;
+  z-index: 100;
+}
+.zoom-indicator[hidden] { display: none; }
+.rule-line { position:absolute; top:24px; left:50%; transform:translateX(-50%); z-index:100; display:flex; align-items:baseline; gap:8px; min-width:0; max-width:min(520px, max(160px, calc(100vw - 800px))); padding:6px 12px; background:var(--panel-bg); border:1px solid var(--panel-border); border-radius:8px; color:var(--text-color); font:inherit; font-size:12px; cursor:pointer; opacity:.5; }
+.rule-line.has-rule { opacity:.85; }
+.rule-line:hover, .rule-line:focus-visible { opacity:1; }
+.rule-line-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.rule-line-count { flex:0 0 auto; font-variant-numeric:tabular-nums; opacity:.7; }
+.rule-line-count[hidden] { display:none; }
+
+/* Rotation reset: shown only while the canvas is turned. Sits directly above the zoom readout. */
+.rotation-reset-btn {
+  position: absolute;
+  bottom: 60px;
+  left: 24px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  color: var(--text-color);
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  cursor: pointer;
+  z-index: 100;
+}
+.rotation-reset-btn[hidden] { display: none; }
+.rotation-reset-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.rotation-reset-btn:active { transform: translateY(1px); }
+
+/* F12: hide the interface. The tracing ghost (#trace-reference-layer) is not listed, so it stays. */
+body.ui-hidden .ui-element,
+body.ui-hidden #prompt-station,
+body.ui-hidden #stats-cluster {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+

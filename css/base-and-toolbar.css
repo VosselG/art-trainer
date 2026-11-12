@@ -1,0 +1,184 @@
+:root {
+  --bg-color: #000000;
+  --text-color: #ffffff;
+  --panel-bg: rgba(20, 20, 20, 0.88);
+  --panel-border: rgba(255, 255, 255, 0.1);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  overflow: hidden;
+  width: 100vw;
+  height: 100vh;
+  /* No double-tap zoom on buttons; they stay tappable. */
+  touch-action: manipulation;
+}
+
+/* Stops pull-to-refresh and overscroll bounce on touch screens. */
+html, body {
+  overscroll-behavior: none;
+}
+
+/* Keeps the UI from being selected or highlighted by taps, drags or key presses. Text fields stay selectable. */
+html, body { -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; }
+
+#canvas-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  background: var(--bg-color);
+  pointer-events: none;
+}
+
+/* The ghost uses a difference blend over the canvas, so it shows the inverse of whatever strokes lie beneath it. */
+#trace-reference-layer {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  color: #ffffff;
+  mix-blend-mode: difference;
+  pointer-events: none;
+}
+#trace-reference-layer[hidden] { display: none; }
+#trace-reference-layer svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* Contextual UI Transitions */
+.ui-element {
+  transition: opacity 0.3s ease, transform 0.3s ease !important;
+}
+
+#infinite-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  cursor: none;
+  pointer-events: none;
+  transform-origin: 0 0;
+  z-index: 2;
+}
+
+/* Stable hit-test layer. The drawing bitmap may be temporarily compositor-
+   transformed during camera movement without moving the input surface. */
+#canvas-input-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  cursor: none;
+  background: transparent;
+  /* The browser must not claim touch or pen gestures (scroll, zoom) from the drawing surface. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+#infinite-canvas.camera-preview-active {
+  will-change: transform;
+}
+
+.toolbar {
+  position: absolute;
+  top: 50%;
+  left: 24px;
+  transform: translateY(-50%);
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 16px;
+  padding: 16px 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  align-items: center;
+  z-index: 10;
+}
+
+.tool-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.tool-label {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-color);
+  opacity: 0.6;
+}
+
+.top-left-save {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  color: var(--text-color);
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  z-index: 10;
+}
+
+.top-left-save:hover {
+  background: rgba(255, 255, 255, 0.1);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+}
+
+.top-left-save:active {
+  transform: translateY(1px);
+}
+
+.top-left-clear {
+  position: absolute;
+  top: 84px;
+  left: 24px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  color: var(--text-color);
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  z-index: 10;
+}
+
+.top-left-clear:hover {
+  background: rgba(255, 50, 50, 0.2);
+  color: #ff5555;
+  border-color: rgba(255, 50, 50, 0.3);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+}
+
+.top-left-clear:active {
+  transform: translateY(1px);
+}
+
