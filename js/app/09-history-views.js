@@ -192,7 +192,7 @@ function renderHistoryShapes(container) {
   const entries = historyEntriesForRange(statsDrawerState.historyRange);
   const total = historyTotals(entries);
   for (const shape of ShapeCounts.SHAPES) {
-    const section = createStatsSection(shapeDisplayName(shape), `${total.shapeCounts[shape].toLocaleString()} recognitions`);
+    const section = createStatsSection(shapeDisplayName(shape), `${total.shapeCounts[shape].toLocaleString()} shapes`);
     renderHistoryBars(section, entries, d => Number(d.shapeCounts && d.shapeCounts[shape])||0, v => `${Math.round(v).toLocaleString()} ${shapeDisplayName(shape).toLowerCase()}${v===1?'':'s'}`);
     container.appendChild(section);
   }
@@ -212,8 +212,8 @@ function renderHistoryCoverage(container) {
   const latest = latestHistoryCoverage(entries);
   const global = createStatsSection('Coverage', 'Latest in range');
   const grid = createStatsElement('div','coverage-summary stats-overview-grid');
-  appendCoverageRow(grid,'Line direction', latest && latest.direction ? formatCoveragePercent(latest.direction.percent) : 'No snapshot');
-  appendCoverageRow(grid,'Corner angles', latest && latest.angles ? formatCoveragePercent(latest.angles.percent) : 'No snapshot');
+  appendCoverageRow(grid,'Line direction', latest && latest.direction ? formatCoveragePercent(latest.direction.percent) : 'No data yet');
+  appendCoverageRow(grid,'Corner angles', latest && latest.angles ? formatCoveragePercent(latest.angles.percent) : 'No data yet');
   global.appendChild(grid); container.appendChild(global);
 
   const selector = createStatsElement('div','stats-map-modes');
@@ -226,10 +226,10 @@ function renderHistoryCoverage(container) {
   const shapeCov = latest && latest.shapes ? latest.shapes[shape] : null;
   const section = createStatsSection(shapeDisplayName(shape), 'Latest total');
   const sg=createStatsElement('div','coverage-summary stats-overview-grid');
-  appendCoverageRow(sg,'Size',shapeCov?formatCoveragePercent(shapeCov.sizeSpanPercent):'No snapshot');
+  appendCoverageRow(sg,'Size',shapeCov?formatCoveragePercent(shapeCov.sizeSpanPercent):'No data yet');
   appendCoverageRow(sg,'Rotation',shapeCov&&shapeCov.rotationPercent!==null?formatCoveragePercent(shapeCov.rotationPercent):'No defined snapshot');
-  appendCoverageRow(sg,'Proportion',shapeCov?formatCoveragePercent(shapeCov.proportionSpanPercent):'No snapshot');
-  appendCoverageRow(sg,'Combined',shapeCov?formatCoveragePercent(shapeCov.jointPercent):'No snapshot');
+  appendCoverageRow(sg,'Proportion',shapeCov?formatCoveragePercent(shapeCov.proportionSpanPercent):'No data yet');
+  appendCoverageRow(sg,'Combined',shapeCov?formatCoveragePercent(shapeCov.jointPercent):'No data yet');
   section.appendChild(sg); container.appendChild(section);
 
   const metricSelector=createStatsElement('div','history-metric-selector');

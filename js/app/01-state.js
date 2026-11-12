@@ -21,10 +21,6 @@ let adaptivePracticeLoadResult = adaptivePracticeStats ? adaptivePracticeStats.l
 const brushSizeInput = document.getElementById('brush-size');
 const sizeDisplay = document.getElementById('size-display');
 const customCursor = document.getElementById('custom-cursor');
-const traceWidthInput = document.getElementById('trace-width');
-if (traceWidthInput && typeof PracticePreferences !== 'undefined') {
-  traceWidthInput.max = String(PracticePreferences.MAX_TRACE_WIDTH_CSS_PX);
-}
 
 // Live camera state follows input immediately. Committed camera state describes
 // the vector frame currently painted into the canvas backing store.

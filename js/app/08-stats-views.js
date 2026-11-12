@@ -33,20 +33,13 @@ function createStatsSection(titleText, summaryText = '') {
 function shapeObservedSizeText(stats) {
   return stats && stats.size && stats.size.count > 0
     ? `${formatVariationNumber(stats.size.min, 1)} – ${formatVariationNumber(stats.size.max, 1)} px`
-    : 'No shapes recorded yet';
+    : 'No data yet';
 }
 
 function shapeObservedProportionText(stats) {
   return stats && stats.proportion && stats.proportion.count > 0
     ? `${formatVariationNumber(stats.proportion.min, 2)}:1 – ${formatVariationNumber(stats.proportion.max, 2)}:1`
-    : 'No shapes recorded yet';
-}
-
-function shapeRotationSummaryText(stats) {
-  const defined = Number(stats && stats.rotation ? stats.rotation.defined : 0) || 0;
-  const undefinedCount = Number(stats && stats.rotation ? stats.rotation.undefined : 0) || 0;
-  if (defined + undefinedCount === 0) return 'No shapes recorded yet';
-  return `${defined.toLocaleString()} defined · ${undefinedCount.toLocaleString()} undefined`;
+    : 'No data yet';
 }
 
 function aggregateRotationCoverage(rotationCoverage) {
@@ -64,43 +57,57 @@ function aggregateRotationCoverage(rotationCoverage) {
 }
 
 function renderShapeOverviewView(container, stats) {
-  appendStatsTotal(container, 'Shapes recorded', Number(stats.recognizedSamples || 0).toLocaleString()).classList?.add('is-hero');
+  appendStatsTotal(container, 'Shapes', Number(stats.recognizedSamples || 0).toLocaleString()).classList?.add('is-hero');
 
-  const coverageSection = createStatsSection('Coverage', 'All time');
-  const coverageGrid = createStatsElement('div', 'coverage-summary stats-overview-grid');
+  const section = createStatsSection('Variety', 'How much of the possible range you have drawn');
+  const grid = createStatsElement('div', 'coverage-summary stats-overview-grid');
   const axes = CoverageAnalysis.shapeAxisCoverage(stats);
   const rotations = CoverageAnalysis.shapeRotationCoverage(stats);
   const rotationAggregate = aggregateRotationCoverage(rotations);
   const joint = CoverageAnalysis.shapeJointCoverage(stats);
 
-  appendCoverageRow(coverageGrid, 'Size', coverageText(axes.size, 'bins'), Number(axes.size?.percent));
-  appendCoverageRow(coverageGrid, 'Proportion', coverageText(axes.proportion, 'bins'), Number(axes.proportion?.percent));
-  if (rotationAggregate.possible > 0) {
-    appendCoverageRow(coverageGrid, 'Rotation', coverageText(rotationAggregate, 'bins'), Number(rotationAggregate.percent));
-  } else if (stats.rotation && stats.rotation.undefined > 0) {
-    appendCoverageRow(coverageGrid, 'Rotation', 'Not defined for round shapes');
-  } else {
-    appendCoverageRow(coverageGrid, 'Rotation', 'No rotation recorded yet');
-  }
+  const hasSize = !!(stats.size && stats.size.count > 0);
   appendCoverageRow(
-    coverageGrid,
-    'Combined coverage',
-    `${formatCoveragePercent(joint.percent)} · ${Number(joint.occupied || 0).toLocaleString()} / ${Number(joint.possible || 0).toLocaleString()} cells`,
-    Number(joint.percent)
+    grid,
+    'Size',
+    hasSize ? `${formatCoveragePercent(axes.size?.percent)} · ${shapeObservedSizeText(stats)}` : 'No data yet',
+    Number(axes.size?.percent),
+    `${Number(axes.size?.occupied || 0).toLocaleString()} / ${Number(axes.size?.possible || 0).toLocaleString()} size steps`
   );
-  coverageSection.appendChild(coverageGrid);
-  container.appendChild(coverageSection);
 
-  const observedSection = createStatsSection('Range', 'All time');
-  const observedGrid = createStatsElement('div', 'coverage-summary stats-overview-grid');
-  appendCoverageRow(observedGrid, 'Size', shapeObservedSizeText(stats));
-  appendCoverageRow(observedGrid, 'Proportion', shapeObservedProportionText(stats));
-  appendCoverageRow(observedGrid, 'Rotation', shapeRotationSummaryText(stats));
-  observedSection.appendChild(observedGrid);
-  container.appendChild(observedSection);
+  const hasProportion = !!(stats.proportion && stats.proportion.count > 0);
+  appendCoverageRow(
+    grid,
+    'Proportion',
+    hasProportion ? `${formatCoveragePercent(axes.proportion?.percent)} · ${shapeObservedProportionText(stats)}` : 'No data yet',
+    Number(axes.proportion?.percent),
+    `${Number(axes.proportion?.occupied || 0).toLocaleString()} / ${Number(axes.proportion?.possible || 0).toLocaleString()} proportion steps`
+  );
 
-  const note = createStatsElement('div', 'stats-overview-note', 'Coverage describes shapes drawn over time, not drawing quality. Span percentages can decrease when your range expands.');
-  container.appendChild(note);
+  if (rotationAggregate.possible > 0) {
+    appendCoverageRow(
+      grid,
+      'Rotation',
+      formatCoveragePercent(rotationAggregate.percent),
+      Number(rotationAggregate.percent),
+      `${rotationAggregate.occupied.toLocaleString()} / ${rotationAggregate.possible.toLocaleString()} rotation steps`
+    );
+  } else if (stats.rotation && stats.rotation.undefined > 0) {
+    appendCoverageRow(grid, 'Rotation', 'Does not apply');
+  } else {
+    appendCoverageRow(grid, 'Rotation', 'No data yet');
+  }
+
+  appendCoverageRow(
+    grid,
+    'Overall',
+    formatCoveragePercent(joint.percent),
+    Number(joint.percent),
+    `${Number(joint.occupied || 0).toLocaleString()} / ${Number(joint.possible || 0).toLocaleString()} size, proportion and rotation combinations`
+  );
+
+  section.appendChild(grid);
+  container.appendChild(section);
 }
 
 function renderShapeDistributionView(container, stats) {
@@ -111,7 +118,7 @@ function renderShapeDistributionView(container, stats) {
   renderDistributionBars(sizeBars, stats.size && stats.size.bins, 48, formatSizeDistributionRange);
   container.appendChild(sizeSection);
 
-  const rotationSection = createStatsSection('Rotation', shapeRotationSummaryText(stats));
+  const rotationSection = createStatsSection('Rotation', '');
   const rotationModes = createStatsElement('div', 'variation-rotation-modes');
   rotationSection.appendChild(rotationModes);
   renderRotationModes(rotationModes, stats.rotation);
@@ -137,7 +144,6 @@ function heatmapMapButtonLabel(map) {
 function renderSingleShapeHeatmap(container, map) {
   const header = createStatsElement('div', 'stats-map-header');
   header.appendChild(createStatsElement('span', '', heatmapModeLabel(map.mode, map.undefinedRotation)));
-  header.appendChild(createStatsElement('span', '', `${map.rows.length} × ${map.columnCount}`));
   container.appendChild(header);
 
   let peak = 1;
@@ -185,7 +191,7 @@ function renderSingleShapeHeatmap(container, map) {
 function renderShapeMapView(container, shapeName, stats) {
   const maps = CoverageAnalysis.buildSizeRotationMaps(stats);
   if (maps.length === 0) {
-    container.appendChild(createStatsElement('div', 'variation-empty', 'No combined coverage yet'));
+    container.appendChild(createStatsElement('div', 'variation-empty', 'No data yet'));
     return;
   }
 
@@ -212,9 +218,10 @@ function renderShapeMapView(container, shapeName, stats) {
   }
 
   const selectedMap = maps.find(map => heatmapMapKey(map) === selectedKey) || maps[0];
-  const section = createStatsSection('Size × rotation', 'Map');
+  const section = createStatsSection('Size by rotation', '');
   renderSingleShapeHeatmap(section, selectedMap);
   container.appendChild(section);
+  container.appendChild(createStatsElement('div', 'stats-overview-note', 'Each square is one size and rotation. Brighter means more shapes.'));
 }
 
 function renderStrokeDirectionView(container) {

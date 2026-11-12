@@ -213,16 +213,15 @@ function renderPromptApproximation() {
 function traceTransformChanged(a,b){if(!a||!b)return true;return Math.abs(a.displayScale-b.displayScale)>1e-6||Math.abs(a.screenAnchor?.x-b.screenAnchor?.x)>0.5||Math.abs(a.screenAnchor?.y-b.screenAnchor?.y)>0.5;}
 
 function renderTraceReference(snapshot=promptSession.snapshot()){
-  const layer=document.getElementById('trace-reference-layer'),actual=document.getElementById('trace-actual-width'),prefs=practicePreferences?.snapshot();
+  const layer=document.getElementById('trace-reference-layer'),prefs=practicePreferences?.snapshot();
   if(!layer||!prefs||typeof TraceReference==='undefined')return null;
   const active=snapshot.state==='active'?snapshot.active:null;
-  if(!active){layer.hidden=true;layer.replaceChildren();if(actual)actual.textContent='';return null;}
+  if(!active){layer.hidden=true;layer.replaceChildren();return null;}
   const visible=!!(prefs.trace.enabled&&prefs.trace.opacity>0),fit=visible?TraceReference.fit(prefs.trace.widthCssPx,window.innerWidth,window.innerHeight,active?.target):null;
   let targetChanged=false;
   if(visible){targetChanged=traceTransformChanged(active.effectiveTransform,fit);const contextChanged=active.assessmentMode!=='fixed-screen'||targetChanged;const alreadyRebased=targetChanged&&!!active.effectiveTransform&&promptRawCandidates.length?interruptActivePromptAttempt(true):false;if(contextChanged)promptSession.setAssessmentContext({visibleTrace:true,effectiveTransform:{displayScale:fit.displayScale,screenAnchor:fit.screenAnchor,actualWidthCssPx:fit.actualWidthCssPx,preferredWidthCssPx:fit.preferredWidthCssPx},targetChanged:targetChanged&&!!active.effectiveTransform&&!alreadyRebased});}
   else if(active.assessmentMode==='fixed-screen')promptSession.setAssessmentContext({visibleTrace:false,effectiveTransform:active.effectiveTransform});
   const result=TraceReference.render(layer,active.target,prefs.trace,{width:window.innerWidth,height:window.innerHeight});
-  if(actual){const size=result?Math.round(result.actualWidthCssPx):0;actual.textContent=result&&Math.abs(size-prefs.trace.widthCssPx)>1?`Preferred ${prefs.trace.widthCssPx}px · shown ${size}px`:result?`Shown at ${size}px`:`Preferred ${prefs.trace.widthCssPx}px`;}
   return result;
 }
 
@@ -313,12 +312,6 @@ function renderPromptCard() {
   const prefs=practicePreferences?.snapshot();
   const traceButton=document.getElementById('prompt-trace-toggle');
   if(traceButton){traceButton.setAttribute('aria-pressed',prefs?.trace.enabled?'true':'false');traceButton.disabled=!!isDrawing;}
-  const opacity=document.getElementById('trace-opacity'),width=document.getElementById('trace-width');
-  const opacityValue=document.getElementById('trace-opacity-value'),widthValue=document.getElementById('trace-width-value');
-  if(opacity&&prefs){opacity.value=String(prefs.trace.opacity);opacity.disabled=!!isDrawing;}
-  if(width&&prefs){width.value=String(prefs.trace.widthCssPx);width.disabled=!!isDrawing;}
-  if(opacityValue&&prefs)opacityValue.textContent=`${Math.round(prefs.trace.opacity*100)}%`;
-  if(widthValue&&prefs)widthValue.textContent=`${prefs.trace.widthCssPx} px`;
   renderTraceReference(snap);
   renderPromptApproximation();
 }

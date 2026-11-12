@@ -16,3 +16,5 @@ Internal keys such as `StraightRun`, `Square`, `angle` are unchanged; this gloss
 | A shape's turn angle | **Rotation** | orientation, direction (for shapes) |
 | Direction of drawn lines | **Direction** (only for lines, the ring) | stroke direction |
 | Counted items in shape stats | **shapes** | samples, observations |
+| Empty state (no data yet) | **No data yet** | No snapshot, No shapes recorded yet, No combined coverage yet |
+| Combined size, proportion and rotation coverage in the shape drawer | **Overall** | Combined coverage |

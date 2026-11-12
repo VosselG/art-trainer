@@ -256,8 +256,6 @@ function initializePromptRandomizerUI() {
   const promptChipChoices={line:['line',null],angle:['angle',null],arch:['arch',null],shape:['shape','2d'],form:['shape','3d'],mixed:['mixed','mixed']};
   for(const chip of ['line','angle','arch','shape','form','mixed'])document.getElementById(`prompt-category-${chip}`)?.addEventListener('click',()=>{if(promptSession.snapshot().state!=='idle')return;const [category,mode]=promptChipChoices[chip];promptSession.setCategory(category);if(mode)promptSession.setMode(mode);renderPromptCard();});
   document.getElementById('prompt-trace-toggle')?.addEventListener('click',()=>{if(isDrawing)return;const current=practicePreferences?.snapshot().trace;if(current)changeTracePreferences({enabled:!current.enabled});});
-  document.getElementById('trace-opacity')?.addEventListener('input',e=>{const value=Math.max(0,Math.min(1,Number(e.target.value)));const label=document.getElementById('trace-opacity-value');if(label)label.textContent=`${Math.round(value*100)}%`;queueTracePreferenceChange({opacity:value});});
-  document.getElementById('trace-width')?.addEventListener('input',e=>{const value=Math.max(64,Math.min(PracticePreferences.MAX_TRACE_WIDTH_CSS_PX,Math.round(Number(e.target.value))));const label=document.getElementById('trace-width-value');if(label)label.textContent=`${value} px`;queueTracePreferenceChange({widthCssPx:value});});
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') promptSession.commitVisible();
     else promptSession.resumeVisible();

@@ -1381,16 +1381,11 @@ body.glide-locked .custom-cursor {
 .prompt-approximation { height:18px; font-size:10px; line-height:18px; text-align:center; opacity:.48; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .prompt-trace-toggle { margin-right:auto; white-space:nowrap; }
 .prompt-trace-toggle[aria-pressed="true"] { opacity:1; background:rgba(255,255,255,.1); }
-.prompt-trace-controls { display:grid; gap:5px; font-size:9px; opacity:.72; }
-.prompt-trace-controls summary { cursor:pointer; font-size:10px; font-weight:600; }
-.prompt-trace-controls label { display:flex; justify-content:space-between; align-items:baseline; }
-.prompt-trace-controls input[type="range"] { width:100%; accent-color:var(--text-color); }
 .prompt-category-chip { display:flex; align-items:center; justify-content:center; gap:4px; min-width:0; }
 .prompt-chip-count { font-size:9px; font-weight:600; opacity:.62; font-variant-numeric:tabular-nums; }
 .prompt-completed summary { cursor:pointer; font-size:10px; font-weight:600; opacity:.7; }
 .prompt-tally { display:grid; gap:3px; padding-top:4px; font-size:10px; font-variant-numeric:tabular-nums; }
 .prompt-tally-row { display:flex; justify-content:space-between; gap:8px; opacity:.8; }
-.trace-actual-width { min-height:11px; text-align:right; font-size:8px; opacity:.72; }
 .prompt-actions { display:flex; align-items:center; justify-content:flex-end; gap:6px; }
 .prompt-complete { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; min-height:0; border-radius:6px; text-align:center; font-size:12px; font-weight:600; background:rgba(255,255,255,.045); }
 .prompt-complete[hidden], .prompt-idle[hidden], .prompt-active[hidden] { display:none; }

@@ -214,7 +214,7 @@ async function replaceSelectedBackupData(){
   statsDrawerState.importPreview=null;statsDrawerState.importSelection=null;
   let finishOperation=null;
   try{
-    const storage=appStorage.state?.()||{};if(!storage.readAvailable||!storage.writeAvailable||storage.sessionOnlyMode)throw new Error('Durable import is unavailable until readable and writable browser storage is restored. Use Load for this session only to practice from the selected sections.');
+    const storage=appStorage.state?.()||{};if(!storage.readAvailable||!storage.writeAvailable||storage.sessionOnlyMode)throw new Error('Durable import is unavailable until readable and writable browser storage is restored. Use Retry storage or Export recovery data.');
     drainPendingTracePreferenceChange();
     if(!Object.values(selection).some(Boolean))throw new Error('Select at least one valid section.');
     if(selection.activePrompt&&(!selection.drawing||!selection.preferences))throw new Error('Resuming an active prompt requires Drawing and Preferences & practice selection.');

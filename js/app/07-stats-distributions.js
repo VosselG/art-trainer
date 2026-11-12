@@ -160,8 +160,8 @@ function renderRotationModes(container, rotation) {
     const empty = document.createElement('div');
     empty.className = 'variation-empty';
     empty.textContent = rotation && rotation.undefined > 0
-      ? 'No defined rotation shapes yet'
-      : 'No shapes recorded yet';
+      ? 'Rotation does not apply to this shape'
+      : 'No data yet';
     container.appendChild(empty);
     return;
   }
@@ -202,10 +202,11 @@ function coverageText(summary, noun = 'bins') {
   return `${formatCoveragePercent(summary.percent)} · ${Number(summary.occupied || 0).toLocaleString()} / ${Number(summary.possible || 0).toLocaleString()} ${noun}`;
 }
 
-function appendCoverageRow(container, labelText, valueText, fillPercent = null) {
+function appendCoverageRow(container, labelText, valueText, fillPercent = null, titleText = '') {
   if (!container) return;
   const row = document.createElement('div');
   row.className = 'coverage-row';
+  if (titleText) row.title = titleText;
   const label = document.createElement('span');
   label.className = 'coverage-row-label';
   label.textContent = labelText;
@@ -226,112 +227,9 @@ function appendCoverageRow(container, labelText, valueText, fillPercent = null) 
   return row;
 }
 
-function renderShapeCoverage(container, stats) {
-  if (!container) return;
-  container.innerHTML = '';
-  const axes = CoverageAnalysis.shapeAxisCoverage(stats);
-  const rotations = CoverageAnalysis.shapeRotationCoverage(stats);
-  const joint = CoverageAnalysis.shapeJointCoverage(stats);
-
-  appendCoverageRow(container, 'Size', coverageText(axes.size, 'bins'));
-  appendCoverageRow(container, 'Proportion', coverageText(axes.proportion, 'bins'));
-
-  const rotationEntries = Object.entries(rotations);
-  if (rotationEntries.length === 0) {
-    if (stats && stats.rotation && stats.rotation.undefined > 0) {
-      appendCoverageRow(container, 'Rotation', 'Not defined for round shapes');
-    } else {
-      appendCoverageRow(container, 'Rotation', 'No rotation recorded yet');
-    }
-  } else {
-    for (const [modeName, summary] of rotationEntries) {
-      appendCoverageRow(container, rotationModeLabel(modeName).split(' · ')[0], coverageText(summary, 'bins'));
-    }
-    if (stats && stats.rotation && stats.rotation.undefined > 0) {
-      appendCoverageRow(container, 'Round rotation', `${Number(stats.rotation.undefined).toLocaleString()} undefined`);
-    }
-  }
-
-  appendCoverageRow(
-    container,
-    'Combined coverage',
-    `${formatCoveragePercent(joint.percent)} · ${joint.occupied.toLocaleString()} / ${joint.possible.toLocaleString()} cells`
-  );
-  appendCoverageRow(container, 'Shapes in combined coverage', Number(joint.eligibleSamples || 0).toLocaleString());
-}
-
 function heatmapModeLabel(mode, undefinedRotation) {
-  if (undefinedRotation) return 'Round · rotation undefined';
+  if (undefinedRotation) return 'No rotation';
   return rotationModeLabel(mode);
-}
-
-function renderShapeHeatmaps(container, stats) {
-  if (!container) return;
-  container.innerHTML = '';
-  const maps = CoverageAnalysis.buildSizeRotationMaps(stats);
-  if (maps.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'variation-empty';
-    empty.textContent = 'No combined coverage yet';
-    container.appendChild(empty);
-    return;
-  }
-
-  for (const map of maps) {
-    const group = document.createElement('div');
-    group.className = 'heatmap-group';
-    const label = document.createElement('div');
-    label.className = 'heatmap-label';
-    const left = document.createElement('span');
-    left.textContent = heatmapModeLabel(map.mode, map.undefinedRotation);
-    const right = document.createElement('span');
-    right.textContent = `${map.rows.length} × ${map.columnCount}`;
-    label.appendChild(left);
-    label.appendChild(right);
-
-    let peak = 1;
-    for (const row of map.rows) for (const count of row.counts) peak = Math.max(peak, count);
-
-    const scroll = document.createElement('div');
-    scroll.className = 'heatmap-scroll';
-    const grid = document.createElement('div');
-    grid.className = 'heatmap-grid';
-    grid.style.gridTemplateColumns = `repeat(${map.columnCount}, 7px)`;
-
-    for (const row of map.rows) {
-      for (let rotationBin = 0; rotationBin < map.columnCount; rotationBin++) {
-        const count = Number(row.counts[rotationBin]) || 0;
-        const cell = document.createElement('div');
-        cell.className = `heatmap-cell${count > 0 ? ' has-data' : ''}`;
-        cell.tabIndex = 0;
-        if (count > 0) {
-          const intensity = Math.sqrt(count / peak);
-          cell.style.setProperty('--heat-opacity', String(0.14 + 0.72 * intensity));
-        }
-        const sizeRange = formatSizeDistributionRange(row.sizeBin, row.sizeBin);
-        const rotationRange = map.undefinedRotation
-          ? 'rotation undefined'
-          : formatRotationDistributionRange(rotationBin, rotationBin, map.periodDegrees || 360);
-        const tooltipText = `${formatVariationSampleCount(count)} · ${sizeRange} · ${rotationRange}`;
-        cell.setAttribute?.('aria-label', tooltipText);
-        cell.addEventListener('mouseenter', (event) => showVariationBarTooltip(tooltipText, event));
-        cell.addEventListener('mousemove', positionVariationBarTooltip);
-        cell.addEventListener('mouseleave', () => hideVariationBarTooltip());
-        cell.addEventListener('focus', (event) => showVariationBarTooltip(tooltipText, event));
-        cell.addEventListener('blur', () => hideVariationBarTooltip());
-        cell.addEventListener('click', (event) => {
-          for (const selected of grid.querySelectorAll?.('.is-selected') || []) selected.classList.remove('is-selected');
-          cell.classList.add('is-selected');
-          showVariationBarTooltip(tooltipText, event, true);
-        });
-        grid.appendChild(cell);
-      }
-    }
-    scroll.appendChild(grid);
-    group.appendChild(label);
-    group.appendChild(scroll);
-    container.appendChild(group);
-  }
 }
 
 function formatDirectionRunCount(count) {
