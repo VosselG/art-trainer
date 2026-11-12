@@ -10,9 +10,9 @@ Contents: 1 Purpose and philosophy · 2 Screen map · 3 How you use it · 4 Arch
 
 ## 1. Purpose and philosophy
 
-Art Trainer is a private practice tool for two people: the owner and their sister. They use it to work on the absolute foundations of drawing, starting with lines. It is not a course, a game, or a product for other users.
+Art Trainer is a private practice tool for working on the absolute foundations of drawing, starting with lines. It is not a course, a game, or a product for other users.
 
-**How it is used.** The owner invents a *rule* for a kind of drawing, for example "only start a line from the end of another line, never branch more than three times, never cross lines". They then draw thousands of strokes under that rule, usually by tracing prompts, and watch what happens. After a long run they relax one part of the rule (say, allow crossing) and repeat. Sometimes a run ends with an *insight*. Much of the learning is pre-verbal: it comes from direct observation of many strokes, not from being told something. Insights that can be put into words are written down. Examples so far: the corner of every 3D shape has exactly three lines meeting; any small deviation in a line gives it a unique shape, so a line is itself a shape; two lines meeting at a sharper angle feel more like one shape than two lines meeting at a wide angle.
+**How it is used.** You invent a *rule* for a kind of drawing, for example "only start a line from the end of another line, never branch more than three times, never cross lines". You then draw thousands of strokes under that rule, usually by tracing prompts, and watch what happens. After a long run you relax one part of the rule (say, allow crossing) and repeat. Sometimes a run ends with an *insight*. Much of the learning is pre-verbal: it comes from direct observation of many strokes, not from being told something. Insights that can be put into words are written down. Examples so far: the corner of every 3D shape has exactly three lines meeting; any small deviation in a line gives it a unique shape, so a line is itself a shape; two lines meeting at a sharper angle feel more like one shape than two lines meeting at a wide angle.
 
 **Why small variations matter.** Tiny differences between strokes are the raw material of insight. So the app never judges a stroke as right or wrong.
 
