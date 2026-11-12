@@ -491,7 +491,10 @@ function finishStroke(clientX, clientY) {
     if (practiceStats.recordStroke({
       distanceCssPx: completedPracticeDistance,
       cornerAnglesDeg: cornerAnalysis.anglesDeg
-    })) updatePracticeHUD();
+    })) {
+      updatePracticeHUD();
+      if (practicePreferences && practicePreferences.addRuleStroke()) updateRuleLine();
+    }
     historyStats.recordStroke({
       distanceCssPx: completedPracticeDistance,
       cornerAnglesDeg: cornerAnalysis.anglesDeg,

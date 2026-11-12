@@ -164,6 +164,11 @@ function renderStatsDrawer() {
     panel.setAttribute?.('aria-label', 'Shortcuts');
     content.classList.add('shortcuts-view');
     renderShortcutsView(content);
+  } else if (statsDrawerState.mode === 'rules') {
+    if (eyebrow) eyebrow.textContent = 'Practice';
+    title.textContent = 'Rules & notes';
+    panel.setAttribute?.('aria-label', 'Rules and notes');
+    renderRulesView(content);
   }
 }
 
@@ -209,7 +214,7 @@ function openPracticeStatsDrawer(mode) {
 }
 
 function openUtilityStatsDrawer(mode) {
-  if (!['history','relationships','settings','shortcuts'].includes(mode)) return;
+  if (!['history','relationships','settings','shortcuts','rules'].includes(mode)) return;
   if (statsDrawerState.mode === mode) {
     closeStatsDrawer();
     return;

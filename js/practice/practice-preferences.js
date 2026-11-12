@@ -7,15 +7,73 @@
   const STORAGE_KEY = 'art-trainer-practice-preferences';
   const VERSION = 1;
   const MAX_TRACE_WIDTH_CSS_PX = 2400;
-  const DEFAULTS = Object.freeze({ version: VERSION, trace: Object.freeze({ enabled: false, opacity: 0.15, widthCssPx: 320 }), includeDrawingInBackup: false, lastExportRequestedAtMs: null });
+  const MAX_RULE_TEXT = 400;
+  const MAX_RULES = 1000;
+  const MAX_INSIGHT_TEXT = 500;
+  const MAX_INSIGHTS = 5000;
+  const DEFAULTS = Object.freeze({ version: VERSION, trace: Object.freeze({ enabled: false, opacity: 0.15, widthCssPx: 320 }), includeDrawingInBackup: false, lastExportRequestedAtMs: null, rules: Object.freeze({ nextId: 1, items: Object.freeze([]) }), insights: Object.freeze({ nextId: 1, items: Object.freeze([]) }) });
   const clone = value => JSON.parse(JSON.stringify(value));
+  function validateRules(value) {
+    if (value === undefined) return { nextId: 1, items: [] };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const { nextId, items } = value;
+    if (!Number.isSafeInteger(nextId) || nextId < 1 || !Array.isArray(items) || items.length > MAX_RULES) return null;
+    const seen = new Set();
+    const clean = [];
+    let openCount = 0;
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+      const { id, text, startedAtMs, endedAtMs, strokes } = item;
+      if (!Number.isSafeInteger(id) || id < 1 || id >= nextId || seen.has(id)) return null;
+      if (typeof text !== 'string' || text.trim().length < 1 || text.trim().length > MAX_RULE_TEXT) return null;
+      if (!Number.isFinite(startedAtMs) || startedAtMs < 0) return null;
+      if (endedAtMs !== null && (!Number.isFinite(endedAtMs) || endedAtMs < startedAtMs)) return null;
+      if (!Number.isSafeInteger(strokes) || strokes < 0) return null;
+      if (endedAtMs === null) {
+        openCount += 1;
+        if (i !== items.length - 1) return null;
+      }
+      seen.add(id);
+      clean.push({ id, text, startedAtMs, endedAtMs, strokes });
+    }
+    if (openCount > 1) return null;
+    return { nextId, items: clean };
+  }
+  function validateInsights(value, rules) {
+    if (value === undefined) return { nextId: 1, items: [] };
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const { nextId, items } = value;
+    if (!Number.isSafeInteger(nextId) || nextId < 1 || !Array.isArray(items) || items.length > MAX_INSIGHTS) return null;
+    const ruleIds = new Set(rules.items.map(rule => rule.id));
+    const seen = new Set();
+    const clean = [];
+    for (const item of items) {
+      if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+      const { id, text, atMs, ruleId, ruleStrokes } = item;
+      if (!Number.isSafeInteger(id) || id < 1 || id >= nextId || seen.has(id)) return null;
+      if (typeof text !== 'string' || text.trim().length < 1 || text.trim().length > MAX_INSIGHT_TEXT) return null;
+      if (!Number.isFinite(atMs) || atMs < 0) return null;
+      if (!(ruleId === null && ruleStrokes === null)) {
+        if (!Number.isSafeInteger(ruleId) || !ruleIds.has(ruleId)) return null;
+        if (!Number.isSafeInteger(ruleStrokes) || ruleStrokes < 0) return null;
+      }
+      seen.add(id);
+      clean.push({ id, text, atMs, ruleId, ruleStrokes });
+    }
+    return { nextId, items: clean };
+  }
   function validate(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== VERSION) return null;
     const t = value.trace;
     if (!t || typeof t !== 'object' || typeof t.enabled !== 'boolean' || !Number.isFinite(t.opacity) || t.opacity < 0 || t.opacity > 1 || !Number.isInteger(t.widthCssPx) || t.widthCssPx < 64 || t.widthCssPx > MAX_TRACE_WIDTH_CSS_PX || typeof value.includeDrawingInBackup !== 'boolean') return null;
     const last = value.lastExportRequestedAtMs == null ? null : value.lastExportRequestedAtMs;
     if (last !== null && (!Number.isFinite(last) || last < 0)) return null;
-    return { version: VERSION, trace: { enabled: t.enabled, opacity: t.opacity, widthCssPx: t.widthCssPx }, includeDrawingInBackup: value.includeDrawingInBackup, lastExportRequestedAtMs: last };
+    const rules = validateRules(value.rules);
+    if (!rules) return null;
+    const insights = validateInsights(value.insights, rules);
+    if (!insights) return null;
+    return { version: VERSION, trace: { enabled: t.enabled, opacity: t.opacity, widthCssPx: t.widthCssPx }, includeDrawingInBackup: value.includeDrawingInBackup, lastExportRequestedAtMs: last, rules, insights };
   }
   function create(storage, options = {}) {
     if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') throw new Error('PracticePreferences requires storage.');
@@ -53,13 +111,76 @@
       if (!Number.isFinite(ms) || ms < 0) return false;
       data.lastExportRequestedAtMs = ms; dirty = true; queue(); return true;
     }
+    function normalizeRuleText(text) {
+      const clean = String(text).replace(/\s+/g, ' ').trim();
+      return clean && clean.length <= MAX_RULE_TEXT ? clean : null;
+    }
+    function currentRuleIndex() {
+      const items = data.rules.items;
+      return items.length && items[items.length - 1].endedAtMs === null ? items.length - 1 : -1;
+    }
+    function commitRules(rules) {
+      const checked = validate({ ...data, rules });
+      if (!checked) return false;
+      data = checked; dirty = true; queue(); return true;
+    }
+    function startRule(text, nowMs = Date.now()) {
+      const clean = normalizeRuleText(text);
+      if (!clean) return false;
+      const items = data.rules.items.map(item => ({ ...item }));
+      const open = currentRuleIndex();
+      if (open !== -1) items[open].endedAtMs = Math.max(nowMs, items[open].startedAtMs);
+      items.push({ id: data.rules.nextId, text: clean, startedAtMs: nowMs, endedAtMs: null, strokes: 0 });
+      return commitRules({ nextId: data.rules.nextId + 1, items });
+    }
+    function setCurrentRuleText(text) {
+      const open = currentRuleIndex();
+      const clean = normalizeRuleText(text);
+      if (open === -1 || !clean) return false;
+      const items = data.rules.items.map(item => ({ ...item }));
+      items[open].text = clean;
+      return commitRules({ nextId: data.rules.nextId, items });
+    }
+    function endRule(nowMs = Date.now()) {
+      const open = currentRuleIndex();
+      if (open === -1) return false;
+      const items = data.rules.items.map(item => ({ ...item }));
+      items[open].endedAtMs = Math.max(nowMs, items[open].startedAtMs);
+      return commitRules({ nextId: data.rules.nextId, items });
+    }
+    function addRuleStroke() {
+      const open = currentRuleIndex();
+      if (open === -1) return false;
+      data.rules.items[open].strokes += 1; dirty = true; queue(); return true;
+    }
+    function commitInsights(insights) {
+      const checked = validate({ ...data, insights });
+      if (!checked) return false;
+      data = checked; dirty = true; queue(); return true;
+    }
+    function addInsight(text, nowMs = Date.now()) {
+      const clean = String(text).trim();
+      if (!clean || clean.length > MAX_INSIGHT_TEXT) return false;
+      const open = currentRuleIndex();
+      const rule = open === -1 ? null : data.rules.items[open];
+      const items = data.insights.items.map(item => ({ ...item }));
+      items.push({ id: data.insights.nextId, text: clean, atMs: nowMs, ruleId: rule ? rule.id : null, ruleStrokes: rule ? rule.strokes : null });
+      return commitInsights({ nextId: data.insights.nextId + 1, items });
+    }
+    function deleteInsight(id) {
+      const items = data.insights.items.map(item => ({ ...item }));
+      const index = items.findIndex(item => item.id === id);
+      if (index === -1) return false;
+      items.splice(index, 1);
+      return commitInsights({ nextId: data.insights.nextId, items });
+    }
     function replaceValidated(value) {
       const checked = validate(value); if (!checked) return false;
       cancelPendingWrites(); data = checked; blocked = false; rawCorrupt = null; error = null; dirty = true; return persist();
     }
     function resetTracePreferences() { cancelPendingWrites(); const oldBlocked=blocked; blocked=false; data.trace=clone(DEFAULTS.trace); dirty=true; const ok=persist(); if(!ok)blocked=oldBlocked; return ok; }
     function state() { return { blocked, dirty, error: error ? String(error.message || error) : null, rawCorrupt }; }
-    return { load, snapshot, setTrace, setLastExportRequestedAt, flush: persist, resetTracePreferences, replaceValidated, cancelPendingWrites, state, STORAGE_KEY };
+    return { load, snapshot, setTrace, setLastExportRequestedAt, startRule, setCurrentRuleText, endRule, addRuleStroke, addInsight, deleteInsight, flush: persist, resetTracePreferences, replaceValidated, cancelPendingWrites, state, STORAGE_KEY };
   }
   return { STORAGE_KEY, VERSION, MAX_TRACE_WIDTH_CSS_PX, DEFAULTS: clone(DEFAULTS), validate, create };
 });

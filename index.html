@@ -45,6 +45,7 @@
   </div>
 
   <div id="zoom-indicator" class="zoom-indicator ui-element" title="Zoom level">100%</div>
+  <button id="rule-line" class="rule-line ui-element" type="button" title="Rules &amp; notes" aria-label="Rules and notes"><span id="rule-line-text" class="rule-line-text">Set a rule</span><span id="rule-line-count" class="rule-line-count" hidden></span></button>
 
   <button id="rotation-reset-btn" class="rotation-reset-btn ui-element" aria-label="Reset rotation" title="Reset rotation" hidden>
     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -81,9 +82,11 @@
         </details>
       </div>
       <div id="prompt-active" class="prompt-active" hidden>
-        <div id="prompt-reference" class="prompt-reference"></div>
-        <div id="prompt-instruction" class="prompt-instruction"></div>
-        <div id="prompt-approximation" class="prompt-approximation">Approximation: —</div>
+        <div class="prompt-reference-frame">
+          <div id="prompt-reference" class="prompt-reference"></div>
+          <div id="prompt-approximation" class="prompt-approximation" title="Approximation">—</div>
+          <div id="prompt-complete-text" class="prompt-complete-text" hidden></div>
+        </div>
         <div class="prompt-actions">
           <button id="prompt-trace-toggle" class="prompt-secondary-button prompt-trace-toggle" type="button" aria-pressed="false" aria-label="Trace prompt. The guide stays fixed on screen while the canvas moves">Trace prompt</button>
           <button id="prompt-try-again" class="prompt-secondary-button" type="button">Try again</button>
@@ -91,7 +94,6 @@
           <button id="prompt-stop" class="prompt-secondary-button" type="button">Stop</button>
         </div>
       </div>
-      <div id="prompt-complete" class="prompt-complete" hidden><span id="prompt-complete-text">Completed</span><button id="prompt-stop-ack" class="prompt-secondary-button" type="button">Stop</button></div>
     </aside>
   </div>
 
@@ -193,6 +195,7 @@
   <script src="js/app/16-input-pointer.js"></script>
   <script src="js/app/17-view-controls.js"></script>
   <script src="js/app/18-autosave-export.js"></script>
+  <script src="js/app/19-rules-notes.js"></script>
 </body>
 
 </html>

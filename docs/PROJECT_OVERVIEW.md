@@ -20,7 +20,7 @@ art-trainer/
 ├── docs/                    this overview, WORDING_GLOSSARY.md, implementation-plans/, ideas/, telemetry/
 ├── index.html
 ├── js/
-│   ├── app/                 app scripts 01–18, loaded in order (see below)
+│   ├── app/                 app scripts 01–19, loaded in order (see below)
 │   ├── core/                storage, stroke store and persistence, viewport/zoom/glide math, backup, telemetry codecs
 │   ├── recognition/         shape classifier, recognizer and form-detector workers, corner and direction analysis, shape relationships
 │   ├── practice/            prompt generator, session, matcher, evaluator, adaptive selector, trace reference, preferences
@@ -30,7 +30,7 @@ art-trainer/
 
 ### `js/app/`
 
-The app script is split into 18 plain scripts. They share one global scope, so their order in `index.html` matters.
+The app script is split into 19 plain scripts. They share one global scope, so their order in `index.html` matters.
 
 - `01-state.js` — top-level state.
 - `02-stores.js` — persistence keys and telemetry stores.
@@ -50,6 +50,7 @@ The app script is split into 18 plain scripts. They share one global scope, so t
 - `16-input-pointer.js` — pointer buttons; ends a drag when its pointer is lost.
 - `17-view-controls.js` — zoom readout, F12 interface toggle, zoom and pan keys, `?` shortcuts key, Ctrl/Cmd+Z.
 - `18-autosave-export.js` — autosave, Save as PNG and Clear Canvas.
+- `19-rules-notes.js` — the current-rule line on the canvas and the Rules & notes drawer view.
 
 ## 3. Drawing and navigation
 
@@ -75,8 +76,8 @@ The app script is split into 18 plain scripts. They share one global scope, so t
 - **Idle:** six category chips in two rows of three — **Line, Corner, Arch, 2D Shape, 3D Form, Mixed**. Each chip shows its completed count. There is no Options block; prompts always use the varied breadth.
 - **Chip mapping:** 2D Shape is a 2D shape prompt, 3D Form is a 3D form prompt, Mixed draws from every category, and Line, Corner and Arch are their own categories.
 - Below the chips: **Start practice**, then a **Completed** details section with the rows Line, Corner, Triangle, Rectangle, Circle, Arch, Relationship, Composition, 3D form and Total.
-- **Completion** flashes `Completed - <Category> <n>`.
-- **Active prompt:** the instruction, the reference preview, one approximation line, then a row with **Trace prompt** on the left and **Try again**, **Skip** and **Stop** on the right.
+- **Completion** keeps the card the same size: the preview dims and `Completed - <Category> <n>` shows over it for a moment before the next prompt. Stop stays in the button row.
+- **Active prompt:** the reference preview with the approximation percentage in its bottom-right corner, then a row with **Trace prompt** on the left and **Try again**, **Skip** and **Stop** on the right.
 - Counts come from `PromptStats.completedTally` (`js/stats/prompt-stats.js`).
 
 ### Trace reference
@@ -99,6 +100,13 @@ The app script is split into 18 plain scripts. They share one global scope, so t
 - **History** has four subviews: Overview, Shapes, Coverage and Prompts. Its ranges are 7D, 30D and All. It is built from local-day totals, and on first run it records the current lifetime totals as its baseline rather than inventing earlier days.
 - **Relationships** classify pairs of shapes as **contains**, **overlaps**, **touches** or **nearby**. Containment direction is recorded (for example `Square>Circle`).
 - Telemetry modules live in `js/stats/`: shape counts, practice stats, stroke direction, shape variation, history, shape relationships, prompt stats, form practice stats, adaptive practice stats and practice preferences.
+
+### Rules and notes
+
+- The **rule line** at the top centre of the canvas shows the current rule and how many strokes were drawn under it. Click it to open the **Rules & notes** drawer view, where you can save the wording, start a new rule or stop the current one. Past rules are listed with their final counts and dates.
+- Each completed stroke that adds to the HUD Strokes total also adds 1 to the current rule. Resetting the stroke count does not change a rule's count.
+- Rules are stored in the practice-preferences record, so Export all and Import all include them. The Reset tracing preferences button does not touch them.
+- **Insights** are short notes you add in the same view. Each is stamped with the running rule and that rule's stroke count at the time (or 'no rule'). Delete asks for a second click. Insights are stored in the practice-preferences record with the rules, so Export all and Import all include them, and Reset tracing preferences does not touch them.
 
 ## 6. Data and storage
 
@@ -129,7 +137,7 @@ art-trainer-prompt-mode                prompt mode choice
 art-trainer-prompt-profile             prompt breadth (locked to varied)
 art-trainer-form-practice-stats        3D form practice
 art-trainer-adaptive-practice          adaptive learning
-art-trainer-practice-preferences       trace settings and preferences
+art-trainer-practice-preferences       trace settings, rules and preferences
 art-trainer-view                       zoom and camera (a viewing preference)
 ```
 

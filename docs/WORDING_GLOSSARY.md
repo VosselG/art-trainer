@@ -21,3 +21,7 @@ Internal keys such as `StraightRun`, `Square`, `angle` are unchanged; this gloss
 | Settings data resets | **Reset data** (collapsed section); section **History & relationships** (was "Phase 8 data") | Phase 8 data |
 | Time since last Export all | **Last backed up** | Last export request |
 | Relationship counts | **relationships** | observations |
+| A practice rule the user sets (its strokes are counted) | **Rule**, with its **strokes** count | — |
+| The drawer view for rules | **Rules & notes** | — |
+| Rules that were replaced or stopped | **Past rules** | — |
+| A short note the user writes about something noticed | **Insight** | — |

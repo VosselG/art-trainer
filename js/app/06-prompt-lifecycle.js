@@ -252,7 +252,6 @@ function initializePromptRandomizerUI() {
   document.getElementById('prompt-try-again')?.addEventListener('click',tryAgainActivePrompt);
   document.getElementById('prompt-skip')?.addEventListener('click', skipActivePrompt);
   document.getElementById('prompt-stop')?.addEventListener('click', stopActivePrompt);
-  document.getElementById('prompt-stop-ack')?.addEventListener('click', stopActivePrompt);
   const promptChipChoices={line:['line',null],angle:['angle',null],arch:['arch',null],shape:['shape','2d'],form:['shape','3d'],mixed:['mixed','mixed']};
   for(const chip of ['line','angle','arch','shape','form','mixed'])document.getElementById(`prompt-category-${chip}`)?.addEventListener('click',()=>{if(promptSession.snapshot().state!=='idle')return;const [category,mode]=promptChipChoices[chip];promptSession.setCategory(category);if(mode)promptSession.setMode(mode);renderPromptCard();});
   document.getElementById('prompt-trace-toggle')?.addEventListener('click',()=>{if(isDrawing)return;const current=practicePreferences?.snapshot().trace;if(current)changeTracePreferences({enabled:!current.enabled});});

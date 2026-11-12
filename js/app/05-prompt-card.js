@@ -195,19 +195,11 @@ function promptTitleText(target) {
   return String(target.targetType || 'Prompt').replace(/\+/g, ' + ');
 }
 
-function promptInstructionText(target) {
-  if (target?.family === 'corner') return 'Draw this corner in one continuous stroke, starting at either end.';
-  if (target?.family === 'direction') return 'Draw this line from the dot outward.';
-  return target?.instruction || 'Draw the reference.';
-}
-
-
 function renderPromptApproximation() {
   const el = document.getElementById('prompt-approximation');
   if (!el) return;
   const value = promptApproximationResult && promptApproximationResult.evidenceAvailable ? promptApproximationResult.percent : null;
-  const hint = promptApproximationResult?.reasonCodes?.includes('arch-direction') ? ' · start at the dot' : '';
-  el.textContent = `Approximation: ${Number.isInteger(value) ? `${value}%` : '—'}${hint}`;
+  el.textContent = Number.isInteger(value) ? `${value}%` : '—';
 }
 
 function traceTransformChanged(a,b){if(!a||!b)return true;return Math.abs(a.displayScale-b.displayScale)>1e-6||Math.abs(a.screenAnchor?.x-b.screenAnchor?.x)>0.5||Math.abs(a.screenAnchor?.y-b.screenAnchor?.y)>0.5;}
@@ -278,29 +270,24 @@ function renderPromptCard() {
   const snap = promptSession.snapshot();
   const idle = document.getElementById('prompt-idle');
   const active = document.getElementById('prompt-active');
-  const complete = document.getElementById('prompt-complete');
   const close = document.getElementById('prompt-close');
   const title = document.getElementById('prompt-title');
   const reference = document.getElementById('prompt-reference');
-  const instruction = document.getElementById('prompt-instruction');
   const categorySelector = document.getElementById('prompt-category-selector');
   const acknowledging = snap.state === 'completing' && !!promptCompletionAck;
   if (idle) idle.hidden = snap.state !== 'idle';
-  if (active) active.hidden = snap.state !== 'active';
-  if (complete) complete.hidden = !acknowledging;
+  if (active) active.hidden = !(snap.state === 'active' || acknowledging);
   if (close) close.hidden = snap.state !== 'idle';
   const displayTarget = snap.active?.target || promptCompletionAck?.target || null;
   if (title) title.textContent = promptTitleText(displayTarget);
-  if (snap.state === 'active' && snap.active) {
+  if ((snap.state === 'active' || acknowledging) && displayTarget) {
     if (reference) {
-      reference.innerHTML = snap.active.target.reference?.svg || '';
+      reference.innerHTML = displayTarget.reference?.svg || '';
       const svg=reference.querySelector?.('svg.prompt-reference-svg');
-      if(svg&&typeof TraceReference?.targetViewBox==='function')svg.setAttribute('viewBox',TraceReference.targetViewBox(snap.active.target));
+      if(svg&&typeof TraceReference?.targetViewBox==='function')svg.setAttribute('viewBox',TraceReference.targetViewBox(displayTarget));
     }
-    if (instruction) instruction.textContent = promptInstructionText(snap.active.target);
   } else {
     if (reference) reference.textContent = '';
-    if (instruction) instruction.textContent = '';
   }
   if(categorySelector)for(const chip of ['line','angle','arch','shape','form','mixed']){const button=document.getElementById(`prompt-category-${chip}`);if(!button)continue;const pressed=chip==='shape'?snap.category==='shape'&&snap.mode!=='3d':chip==='form'?snap.category==='shape'&&snap.mode==='3d':snap.category===chip;button.setAttribute('aria-pressed',pressed?'true':'false');}
   const tally=PromptStats.completedTally(promptStats.snapshot()),counts=promptCategoryCounts(tally);
@@ -309,6 +296,10 @@ function renderPromptCard() {
   if(tallyList){tallyList.textContent='';for(const [label,value] of promptTallyRows(tally)){const row=document.createElement('div');row.className='prompt-tally-row';const name=document.createElement('span');name.textContent=label;const number=document.createElement('strong');number.textContent=String(value);row.appendChild(name);row.appendChild(number);tallyList.appendChild(row);}}
   const completeText=document.getElementById('prompt-complete-text');
   if(completeText&&acknowledging){const requested=promptCompletionAck?.target?.configuredCategory;const key=requested==='shape'&&promptCompletionAck?.target?.configuredMode==='3d'?'form':requested;const category=Object.prototype.hasOwnProperty.call(counts,key)?key:'mixed';completeText.textContent='Completed - '+PROMPT_CATEGORY_LABELS[category]+' '+counts[category];}
+  const frame = document.querySelector('.prompt-reference-frame');
+  if (frame) frame.classList.toggle('is-completing', acknowledging);
+  if (completeText) completeText.hidden = !acknowledging;
+  for (const id of ['prompt-try-again', 'prompt-skip']) { const b = document.getElementById(id); if (b) b.disabled = acknowledging; }
   const prefs=practicePreferences?.snapshot();
   const traceButton=document.getElementById('prompt-trace-toggle');
   if(traceButton){traceButton.setAttribute('aria-pressed',prefs?.trace.enabled?'true':'false');traceButton.disabled=!!isDrawing;}
