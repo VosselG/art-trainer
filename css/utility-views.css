@@ -42,7 +42,7 @@
   border-radius: 2px 2px 0 0;
   background: currentColor;
   opacity: 0.45;
-  transition: opacity 90ms ease;
+  transition: opacity 90ms var(--ease-out-quart);
 }
 
 .history-bar-slot:hover .history-bar { opacity: 0.9; }

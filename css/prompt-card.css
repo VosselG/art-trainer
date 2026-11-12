@@ -41,7 +41,7 @@
 .prompt-primary-button { min-height:34px; font-size:11px; font-weight:600; }
 .prompt-secondary-button { min-height:28px; padding:4px 11px; font-size:10px; opacity:.65; }
 .prompt-primary-button:hover, .prompt-primary-button:focus-visible, .prompt-secondary-button:hover, .prompt-secondary-button:focus-visible { background:rgba(255,255,255,.095); opacity:1; }
-.prompt-reference-frame { position:relative; width:min(var(--prompt-preview-width), 100%); justify-self:center; margin-bottom:12px; --prompt-slide-distance: 80px; transition: opacity 1000ms cubic-bezier(0.22, 1, 0.36, 1), transform 1000ms cubic-bezier(0.22, 1, 0.36, 1); }
+.prompt-reference-frame { position:relative; width:min(var(--prompt-preview-width), 100%); justify-self:center; margin-bottom:12px; --prompt-slide-distance: 80px; transition: opacity 1000ms var(--ease-out-quart), transform 1000ms var(--ease-out-quart); }
 /* The 1000 ms here and PROMPT_COMPLETION_DELAY_MS in js/app/06-prompt-lifecycle.js (1000 ms leave + 100 ms gap) go together. */
 .prompt-reference-frame.is-leaving { opacity: 0; transform: translateX(var(--prompt-slide-distance)); }
 .prompt-reference-frame.is-leaving .prompt-approximation { visibility: hidden; }

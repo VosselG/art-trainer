@@ -549,12 +549,20 @@ function finishStroke(clientX, clientY) {
   if (Number.isFinite(completedPracticeDistance) && completedPracticeDistance > 0 && typeof playStrokeRipple === 'function') playStrokeRipple(clientX, clientY);
 }
 
-brushSizeInput.addEventListener('input', (e) => {
-  sizeDisplay.textContent = `${e.target.value}px`;
+brushSizeInput.addEventListener('input', () => {
+  updateBrushSizeReadout();
   updateCursorSize();
 });
 
 const toolGroup = document.querySelector('.tool-group');
+function updateBrushSizeReadout() {
+  const v = parseInt(brushSizeInput.value, 10);
+  const min = Number(brushSizeInput.min);
+  const max = Number(brushSizeInput.max);
+  toolGroup.querySelectorAll('.size-number').forEach((el) => { el.textContent = String(v); });
+  toolGroup.style.setProperty('--size-fill', `${((v - min) / (max - min)) * 100}%`);
+}
+updateBrushSizeReadout();
 toolGroup.addEventListener('wheel', (e) => {
   e.preventDefault();
   if(dataOperationInProgress)return;
@@ -572,6 +580,29 @@ toolGroup.addEventListener('wheel', (e) => {
     brushSizeInput.dispatchEvent(new Event('input'));
   }
 });
+
+// Brush panel: thin when the mouse is away, full width when it is near (or while dragging it).
+const BRUSH_PANEL_NEAR_CSS_PX = 48;
+const brushPanel = document.querySelector('.toolbar');
+let brushPanelDragging = false, brushPanelPointer = null;
+function updateBrushPanelProximity() {
+  if (!brushPanel) return;
+  const rect = brushPanel.getBoundingClientRect();
+  const fullWidth = parseFloat(getComputedStyle(brushPanel).getPropertyValue('--brush-panel-width')) || 48;
+  const p = brushPanelPointer;
+  const inside = !!p && p.x >= rect.left && p.x <= rect.left + fullWidth && p.y >= rect.top && p.y <= rect.bottom;
+  const near = !!p && p.x >= rect.left - BRUSH_PANEL_NEAR_CSS_PX && p.x <= rect.left + fullWidth + BRUSH_PANEL_NEAR_CSS_PX
+    && p.y >= rect.top - BRUSH_PANEL_NEAR_CSS_PX && p.y <= rect.bottom + BRUSH_PANEL_NEAR_CSS_PX;
+  const busy = isDrawing || isPanning;
+  brushPanel.classList.toggle('is-expanded', brushPanelDragging || inside || (near && !busy));
+  customCursor?.classList.toggle('is-over-brush-panel', brushPanelDragging || inside);
+}
+window.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; brushPanelPointer = { x:e.clientX, y:e.clientY }; updateBrushPanelProximity(); });
+document.documentElement.addEventListener('mouseleave', () => { brushPanelPointer = null; updateBrushPanelProximity(); });
+brushSizeInput.addEventListener('pointerdown', () => { brushPanelDragging = true; updateBrushPanelProximity(); });
+window.addEventListener('pointerup', () => { if (brushPanelDragging) { brushPanelDragging = false; updateBrushPanelProximity(); } });
+window.addEventListener('pointercancel', () => { if (brushPanelDragging) { brushPanelDragging = false; updateBrushPanelProximity(); } });
+updateBrushPanelProximity();
 
 inputSurface.addEventListener('contextmenu', e => e.preventDefault());
 

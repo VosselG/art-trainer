@@ -45,9 +45,11 @@
   <div class="toolbar ui-element">
     <div class="tool-group">
       <div class="slider-wrapper">
-        <input type="range" id="brush-size" min="1" max="100" value="1">
+        <div class="size-fill" aria-hidden="true"></div>
+        <div class="size-display" id="size-display"><span class="size-number">1</span><span class="size-unit">px</span></div>
+        <div class="size-display size-display-inverted" aria-hidden="true"><span class="size-number">1</span><span class="size-unit">px</span></div>
+        <input type="range" id="brush-size" min="1" max="100" value="1" aria-label="Brush size">
       </div>
-      <div class="size-display" id="size-display">1px</div>
     </div>
   </div>
 

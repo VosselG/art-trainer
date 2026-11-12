@@ -19,7 +19,6 @@ let practicePreferencesLoadResult = practicePreferences ? practicePreferences.lo
 const adaptivePracticeStats = typeof AdaptivePracticeStats !== 'undefined' ? AdaptivePracticeStats.create(appStorage) : null;
 let adaptivePracticeLoadResult = adaptivePracticeStats ? adaptivePracticeStats.load() : null;
 const brushSizeInput = document.getElementById('brush-size');
-const sizeDisplay = document.getElementById('size-display');
 const customCursor = document.getElementById('custom-cursor');
 
 // Live camera state follows input immediately. Committed camera state describes

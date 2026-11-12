@@ -39,7 +39,7 @@
   border-radius: 12px;
   padding: 16px;
   box-shadow: 0 10px 30px rgba(0,0,0,0.35);
-  animation: stats-drawer-enter 130ms ease-out both;
+  animation: stats-drawer-enter 130ms var(--ease-out-quart) both;
 }
 
 .stats-drawer[hidden] {
