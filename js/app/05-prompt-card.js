@@ -186,7 +186,7 @@ function setPromptCardOpen(open) {
 }
 
 function promptTitleText(target) {
-  if (!target) return 'What should I draw?';
+  if (!target) return 'Prompts';
   if (target.family === 'composition2d') return `${target.items?.length || 0} shapes`;
   if (target.family === 'formComposition') return '2 forms';
   if (target.targetType === 'TriangularPrism') return 'Triangular prism';
@@ -284,6 +284,7 @@ function renderPromptCard() {
   const acknowledging = snap.state === 'completing' && !!promptCompletionAck;
   if (idle) idle.hidden = snap.state !== 'idle';
   if (active) active.hidden = !(snap.state === 'active' || acknowledging);
+  card.classList.toggle('has-active-prompt', !!active && !active.hidden);
   if (close) close.hidden = snap.state !== 'idle';
   const displayTarget = snap.active?.target || promptCompletionAck?.target || null;
   if (title) title.textContent = promptTitleText(displayTarget);

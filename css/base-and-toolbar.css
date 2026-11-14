@@ -1,8 +1,36 @@
 :root {
+  /* Colours */
   --bg-color: #000000;
   --text-color: #ffffff;
   --panel-bg: rgba(20, 20, 20, 0.88);
+  --panel-bg-solid: rgba(18, 18, 18, 0.97);
+  --surface-1: rgba(255, 255, 255, 0.04);
+  --surface-2: rgba(255, 255, 255, 0.08);
+  --surface-3: rgba(255, 255, 255, 0.14);
+  --divider: rgba(255, 255, 255, 0.06);
   --panel-border: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.2);
+  --danger: #ff5555;
+  --danger-surface: rgba(255, 85, 85, 0.12);
+  --danger-surface-strong: rgba(255, 85, 85, 0.2);
+  --danger-border: rgba(255, 85, 85, 0.3);
+  /* Opacity levels */
+  --opacity-secondary: 0.85;
+  --opacity-muted: 0.6;
+  --opacity-faint: 0.4;
+  --opacity-mark: 0.5;
+  --opacity-mark-faint: 0.12;
+  --opacity-rest: 0.25;
+  /* Text sizes */
+  --font-xs: 10px;
+  --font-sm: 11px;
+  --font-md: 13px;
+  --font-lg: 19px;
+  --font-xl: 30px;
+  /* Shadows */
+  --shadow-panel: 0 4px 12px rgba(0, 0, 0, 0.2);
+  --shadow-raised: 0 10px 30px rgba(0, 0, 0, 0.35);
+  /* Motion */
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
@@ -47,13 +75,13 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   top: 50%;
   z-index: 1;
   transform: translate(-50%, -50%);
-  color: #ffffff;
+  color: var(--text-color);
   transition: opacity 1000ms var(--ease-out-quart);
   pointer-events: none;
 }
 #trace-reference-layer.trace-in-front {
   z-index: 3;
-  color: #ffffff;
+  color: var(--text-color);
   mix-blend-mode: difference;
 }
 #trace-reference-layer.trace-fade-out { opacity: 0; }
@@ -120,9 +148,9 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   width: var(--brush-panel-collapsed-width);
   height: var(--brush-panel-height);
   overflow: hidden;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-panel);
   z-index: 10;
-  transition: opacity 0.3s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.2s var(--ease-out-quart) !important;
+  transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart) !important;
 }
 
 .toolbar.is-expanded { width: var(--brush-panel-width); }
@@ -131,15 +159,6 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 .tool-group {
   width: 100%;
   height: 100%;
-}
-
-.tool-label {
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: var(--text-color);
-  opacity: 0.6;
 }
 
 .top-left-save {
@@ -156,15 +175,14 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-panel);
   transition: background-color 0.2s var(--ease-out-quart), color 0.2s var(--ease-out-quart), transform 0.2s var(--ease-out-quart), box-shadow 0.2s var(--ease-out-quart), border-color 0.2s var(--ease-out-quart);
   z-index: 10;
 }
 
 .top-left-save:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--surface-2);
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
 }
 
 .top-left-save:active {
@@ -185,20 +203,38 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow-panel);
   transition: background-color 0.2s var(--ease-out-quart), color 0.2s var(--ease-out-quart), transform 0.2s var(--ease-out-quart), box-shadow 0.2s var(--ease-out-quart), border-color 0.2s var(--ease-out-quart);
   z-index: 10;
 }
 
 .top-left-clear:hover {
-  background: rgba(255, 50, 50, 0.2);
-  color: #ff5555;
-  border-color: rgba(255, 50, 50, 0.3);
+  background: var(--danger-surface-strong);
+  color: var(--danger);
+  border-color: var(--danger-border);
   transform: translateY(-2px);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
 }
 
 .top-left-clear:active {
   transform: translateY(1px);
+}
+
+/* Receding (mouse and pen only): Save and Clear rest as thin bars on their left edge, dimmed to --opacity-rest, and open when the mouse is near.
+   The class is-expanded is set by updateRecedingPanels() in js/app/13-render-and-strokes.js.
+   Both inset() shapes are written in full so they can animate into each other; do not shorten them. */
+@media (hover: hover) {
+  .top-left-save, .top-left-clear {
+    clip-path: inset(-48px -48px -48px -48px round 0px);
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), clip-path 0.4s var(--ease-out-quart), border-radius 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), color 0.2s var(--ease-out-quart) !important;
+  }
+  .top-left-save svg, .top-left-clear svg { transition: opacity 0.4s var(--ease-out-quart); }
+  .top-left-save:not(.is-expanded), .top-left-clear:not(.is-expanded) {
+    clip-path: inset(0px calc(100% - 12px) 0px 0px round 6px);
+    border-radius: 6px;
+    border-color: transparent;
+    pointer-events: none;
+  }
+  body:not(.ui-hidden) .top-left-save:not(.is-expanded), body:not(.ui-hidden) .top-left-clear:not(.is-expanded) { opacity: var(--opacity-rest); }
+  .top-left-save:not(.is-expanded) svg, .top-left-clear:not(.is-expanded) svg { opacity: 0; }
 }
 

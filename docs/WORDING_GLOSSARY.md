@@ -25,5 +25,7 @@ Internal keys such as `StraightRun`, `Square`, `angle` are unchanged; this gloss
 | The drawer view for rules | **Rules & notes** | — |
 | Rules that were replaced or stopped | **Past rules** | — |
 | A short note the user writes about something noticed | **Insight** | — |
-| The soft ring that travels out after a stroke is released | **Ripple** (setting: **Ripple after each stroke**) | — |
+| The soft ring that travels out when a prompt is completed | **Ripple** (setting: **Ripple when a prompt is completed**) | — |
 | The Settings group for the drawing canvas | **Canvas** (group note: Visual only) | — |
+| The card that offers things to draw, its title when no prompt is running, and its HUD button | **Prompts** (reset row: **Prompt statistics**) | Prompt Randomizer, Randomizer, What should I draw? |
+| Confirming a reset or a delete | the first click shows **Cancel** and the action's name again in red (**Reset**, **Delete**); it waits, with no timer | Confirm delete |

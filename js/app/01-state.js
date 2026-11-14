@@ -68,6 +68,7 @@ let rotationFrame = null;        // requestAnimationFrame id for the exact rende
 
 let strokes = [];
 let currentStroke = null;
+let lastStrokeReleasePoint = null;
 let currentStrokeIndex = -1;
 let hasUnsavedChanges = false;
 let isStorageFull = false;

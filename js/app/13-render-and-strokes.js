@@ -446,6 +446,7 @@ function appendStrokePoint(point, force = false, clientX = null, clientY = null)
 
 function finishStroke(clientX, clientY) {
   if (!isDrawing || !currentStroke) return;
+  lastStrokeReleasePoint = (Number.isFinite(clientX) && Number.isFinite(clientY)) ? { x: clientX, y: clientY } : null;
 
   // Preserve the true release endpoint even when closer than the live sample threshold.
   if (Number.isFinite(clientX) && Number.isFinite(clientY)) appendStrokePoint(toWorld(clientX, clientY), true, clientX, clientY);
@@ -546,7 +547,6 @@ function finishStroke(clientX, clientY) {
   isDrawing = false;
   document.body.classList.remove('is-drawing');
   scheduleAutosaveAfterCompletedStroke();
-  if (Number.isFinite(completedPracticeDistance) && completedPracticeDistance > 0 && typeof playStrokeRipple === 'function') playStrokeRipple(clientX, clientY);
 }
 
 brushSizeInput.addEventListener('input', () => {
@@ -581,28 +581,60 @@ toolGroup.addEventListener('wheel', (e) => {
   }
 });
 
-// Brush panel: thin when the mouse is away, full width when it is near (or while dragging it).
-const BRUSH_PANEL_NEAR_CSS_PX = 48;
+// Receding panels: a panel rests thin or dimmed while the mouse is away and opens when the mouse is near it.
+// Nothing opens during a stroke or a pan. The look of each panel at rest is in the CSS (search for "Receding");
+// the rules are written down in docs/DESIGN_LANGUAGE.md, "Panels at rest".
+const PANEL_NEAR_CSS_PX = 48;
 const brushPanel = document.querySelector('.toolbar');
-let brushPanelDragging = false, brushPanelPointer = null;
-function updateBrushPanelProximity() {
-  if (!brushPanel) return;
-  const rect = brushPanel.getBoundingClientRect();
-  const fullWidth = parseFloat(getComputedStyle(brushPanel).getPropertyValue('--brush-panel-width')) || 48;
-  const p = brushPanelPointer;
-  const inside = !!p && p.x >= rect.left && p.x <= rect.left + fullWidth && p.y >= rect.top && p.y <= rect.bottom;
-  const near = !!p && p.x >= rect.left - BRUSH_PANEL_NEAR_CSS_PX && p.x <= rect.left + fullWidth + BRUSH_PANEL_NEAR_CSS_PX
-    && p.y >= rect.top - BRUSH_PANEL_NEAR_CSS_PX && p.y <= rect.bottom + BRUSH_PANEL_NEAR_CSS_PX;
-  const busy = isDrawing || isPanning;
-  brushPanel.classList.toggle('is-expanded', brushPanelDragging || inside || (near && !busy));
-  customCursor?.classList.toggle('is-over-brush-panel', brushPanelDragging || inside);
+const promptCardPanel = document.getElementById('prompt-card');
+const recedingPanels = [brushPanel, document.getElementById('download-btn'), document.getElementById('clear-btn'),
+  document.getElementById('shape-hud'), promptCardPanel,
+  document.getElementById('zoom-indicator'), document.getElementById('rotation-reset-btn')].filter(Boolean);
+// A panel that was just shown stays open until the mouse has visited it or a stroke starts.
+const heldOpenPanels = new Set();
+let brushPanelDragging = false, recedingPointer = null;
+function panelOpenRect(panel) {
+  const rect = panel.getBoundingClientRect();
+  // The brush panel changes its real width, so its open width comes from its CSS variable. The others keep their full box at rest.
+  const right = panel === brushPanel
+    ? rect.left + (parseFloat(getComputedStyle(panel).getPropertyValue('--brush-panel-width')) || 48)
+    : rect.right;
+  return { left: rect.left, top: rect.top, right, bottom: rect.bottom };
 }
-window.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; brushPanelPointer = { x:e.clientX, y:e.clientY }; updateBrushPanelProximity(); });
-document.documentElement.addEventListener('mouseleave', () => { brushPanelPointer = null; updateBrushPanelProximity(); });
-brushSizeInput.addEventListener('pointerdown', () => { brushPanelDragging = true; updateBrushPanelProximity(); });
-window.addEventListener('pointerup', () => { if (brushPanelDragging) { brushPanelDragging = false; updateBrushPanelProximity(); } });
-window.addEventListener('pointercancel', () => { if (brushPanelDragging) { brushPanelDragging = false; updateBrushPanelProximity(); } });
-updateBrushPanelProximity();
+function pointerWithin(rect, margin) {
+  const p = recedingPointer;
+  return !!p && p.x >= rect.left - margin && p.x <= rect.right + margin && p.y >= rect.top - margin && p.y <= rect.bottom + margin;
+}
+function updateRecedingPanels() {
+  const busy = isDrawing || isPanning;
+  for (const panel of recedingPanels) {
+    const dragging = panel === brushPanel && brushPanelDragging;
+    let near = false, inside = false;
+    if (!busy && !panel.hidden && recedingPointer) {
+      const rect = panelOpenRect(panel);
+      near = pointerWithin(rect, PANEL_NEAR_CSS_PX);
+      inside = near && pointerWithin(rect, 0);
+    }
+    if (busy || near || panel.hidden) heldOpenPanels.delete(panel);
+    panel.classList.toggle('is-expanded', dragging || near || heldOpenPanels.has(panel));
+    if (panel === brushPanel) customCursor?.classList.toggle('is-over-brush-panel', dragging || inside);
+  }
+}
+if (promptCardPanel) {
+  new MutationObserver(() => {
+    if (promptCardPanel.hidden) heldOpenPanels.delete(promptCardPanel);
+    else heldOpenPanels.add(promptCardPanel);
+    updateRecedingPanels();
+  }).observe(promptCardPanel, { attributes: true, attributeFilter: ['hidden'] });
+}
+window.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') recedingPointer = { x:e.clientX, y:e.clientY }; updateRecedingPanels(); });
+document.documentElement.addEventListener('mouseleave', () => { recedingPointer = null; updateRecedingPanels(); });
+brushSizeInput.addEventListener('pointerdown', () => { brushPanelDragging = true; updateRecedingPanels(); });
+// A stroke or a pan starts and ends without the mouse moving, so look again once the other handlers have run.
+window.addEventListener('pointerdown', () => { setTimeout(updateRecedingPanels, 0); });
+window.addEventListener('pointerup', () => { brushPanelDragging = false; setTimeout(updateRecedingPanels, 0); });
+window.addEventListener('pointercancel', () => { brushPanelDragging = false; setTimeout(updateRecedingPanels, 0); });
+updateRecedingPanels();
 
 inputSurface.addEventListener('contextmenu', e => e.preventDefault());
 

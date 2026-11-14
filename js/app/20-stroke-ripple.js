@@ -1,9 +1,9 @@
-// Stroke ripple: after a real stroke is released, several soft rings of dimming travel
-// outward from the release point, one right after another. Each ring is weaker than the
-// one before it and fades as it travels. It is visual only and identical for
-// every stroke. It never reads or changes stroke data, counts, statistics,
-// recognition or the drawing, and it never depends on quality, length, shape,
-// prompt, rule or progress (docs/PROJECT_OVERVIEW.md section 1).
+// Stroke ripple: when a prompt is completed, several soft rings of dimming travel
+// outward from the release point of the stroke that completed it, one right after
+// another. Each ring is weaker than the one before it and fades as it travels. It is
+// visual only and identical every time. It never reads or changes stroke data, counts,
+// statistics, recognition or the drawing, and it never depends on quality, length, shape,
+// rule or score (docs/PROJECT_OVERVIEW.md section 1).
 
 // Tuning values. Gentle by default.
 // STROKE_RIPPLE_MS: how long one ring takes to travel out and fade (ms).

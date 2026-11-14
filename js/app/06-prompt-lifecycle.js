@@ -134,6 +134,7 @@ function completeActivePrompt(detail = {}) {
   const accounting=replayedCompletion?{ok:true,durable:false,volatile:volatileTerminalIds.has(before.pendingTerminal.terminalEventId)}:finalizePrompt('completed',detail);
   if(!accounting.ok)return false;
   if (!promptSession.beginComplete()) return false;
+  if (!replayedCompletion && lastStrokeReleasePoint && typeof playStrokeRipple === 'function') playStrokeRipple(lastStrokeReleasePoint.x, lastStrokeReleasePoint.y);
   const completionDelayMs = PROMPT_COMPLETION_DELAY_MS;
   clearPromptCandidateEvidence();
   promptCompletionAck = { target, promptId:target.promptId };

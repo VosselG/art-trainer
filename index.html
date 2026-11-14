@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Infinite Canvas</title>
+  <title>Art Trainer</title>
   <link rel="stylesheet" href="css/base-and-toolbar.css">
   <link rel="stylesheet" href="css/hud.css">
   <link rel="stylesheet" href="css/cursor-and-glide.css">
@@ -68,12 +68,12 @@
   </div>
 
   <div id="prompt-station" class="prompt-station">
-    <aside id="prompt-card" class="prompt-card ui-element" hidden aria-live="polite" aria-label="Prompt Randomizer">
+    <aside id="prompt-card" class="prompt-card ui-element" hidden aria-live="polite" aria-label="Prompts">
       <div class="prompt-card-header">
         <div>
-          <div id="prompt-title" class="prompt-title">What should I draw?</div>
+          <div id="prompt-title" class="prompt-title">Prompts</div>
         </div>
-        <button id="prompt-close" class="variation-close" type="button" aria-label="Close Prompt Randomizer">×</button>
+        <button id="prompt-close" class="variation-close" type="button" aria-label="Close Prompts">×</button>
       </div>
       <div id="prompt-idle" class="prompt-idle">
         <div id="prompt-category-selector" class="prompt-mode-selector prompt-category-selector" role="group" aria-label="Practice category">
@@ -119,7 +119,7 @@
 
     <div id="shape-hud" class="shape-hud ui-element" aria-label="Total practice statistics">
       <div class="hud-utility-strip" aria-label="Statistics utilities">
-        <button id="utility-randomizer" class="hud-utility-button" type="button" aria-label="Open Prompt Randomizer" aria-pressed="false" title="Prompt Randomizer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.1" fill="currentColor" stroke="none"/></svg></button>
+        <button id="utility-randomizer" class="hud-utility-button" type="button" aria-label="Open Prompts" aria-pressed="false" title="Prompts"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5"/><circle cx="9" cy="9" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="15" cy="15" r="1.1" fill="currentColor" stroke="none"/></svg></button>
         <button id="utility-relationships" class="hud-utility-button" type="button" aria-label="Show shape relationships" aria-pressed="false" title="Relationships"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="12" r="5"/><circle cx="15" cy="12" r="5"/></svg></button>
         <button id="utility-history" class="hud-utility-button" type="button" aria-label="Show history" aria-pressed="false" title="History"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg></button>
         <button id="utility-settings" class="hud-utility-button" type="button" aria-label="Open settings" aria-pressed="false" title="Settings"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg></button>

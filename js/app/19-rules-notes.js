@@ -104,29 +104,28 @@ function renderRulesView(container) {
   addRow.appendChild(addButton);
   insightSection.appendChild(addRow);
 
-  const makeDeleteButton = id => {
-    const button = createStatsElement('button', 'settings-button rules-delete-button', 'Delete');
-    button.type = 'button';
-    let armed = false;
-    let timer = null;
-    button.addEventListener('click', () => {
-      if (!armed) {
-        armed = true;
-        button.textContent = 'Confirm delete';
-        button.classList.add('is-danger');
-        timer = setTimeout(() => {
-          armed = false;
-          button.textContent = 'Delete';
-          button.classList.remove('is-danger');
-        }, 4000);
-        return;
-      }
-      clearTimeout(timer);
-      if (!practicePreferences.deleteInsight(id)) return;
-      practicePreferences.flush();
-      renderStatsDrawer();
-    });
-    return button;
+  // Same confirm pattern as the Settings reset rows: Delete, then Cancel or a red Delete. No timer.
+  // The first click swaps the buttons in place (no re-render), so the list does not jump and unsaved wording is kept.
+  const makeDeleteControls = id => {
+    const actions = createStatsElement('div', 'settings-reset-actions');
+    const makeControl = (label, className, onClick) => {
+      const button = createStatsElement('button', className, label);
+      button.type = 'button';
+      button.addEventListener('click', onClick);
+      return button;
+    };
+    const showDelete = () => { actions.replaceChildren(makeControl('Delete', 'settings-button', showConfirm)); };
+    const showConfirm = () => {
+      actions.replaceChildren(
+        makeControl('Cancel', 'settings-button', showDelete),
+        makeControl('Delete', 'settings-button is-danger', () => {
+          if (!practicePreferences.deleteInsight(id)) return;
+          practicePreferences.flush();
+          renderStatsDrawer();
+        }));
+    };
+    showDelete();
+    return actions;
   };
 
   for (const item of [...insights].reverse()) {
@@ -135,7 +134,7 @@ function renderRulesView(container) {
     const rule = item.ruleId === null ? null : prefs.rules.items.find(r => r.id === item.ruleId);
     const ruleLabel = item.ruleId === null ? 'no rule' : `${rule ? rule.text : 'Rule'} at ${item.ruleStrokes.toLocaleString()} strokes`;
     row.appendChild(createStatsElement('div', 'rules-past-meta', `${formatRuleDate(item.atMs)} · ${ruleLabel}`));
-    row.appendChild(makeDeleteButton(item.id));
+    row.appendChild(makeDeleteControls(item.id));
     insightSection.appendChild(row);
   }
   container.appendChild(insightSection);

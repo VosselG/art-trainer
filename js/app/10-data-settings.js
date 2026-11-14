@@ -581,7 +581,7 @@ function renderSettingsView(container) {
     renderStatsDrawer();
   });
   rippleOption.appendChild(rippleToggle);
-  rippleOption.appendChild(createStatsElement('span', '', 'Ripple after each stroke'));
+  rippleOption.appendChild(createStatsElement('span', '', 'Ripple when a prompt is completed'));
   section.appendChild(rippleOption);
   container.appendChild(section);
   section = createStatsSection('Adaptive practice','Learning is separate for freehand and traced prompts');
@@ -627,8 +627,8 @@ function renderSettingsView(container) {
   appendResetRow(section, 'Shape relationships', 'relationships',
       'Keeps the visible drawing, but clears the tracked relationship baseline.');
   resetGroup.appendChild(section);
-  section = createStatsSection('Prompt Randomizer', 'Tracking added with randomized practice');
-  appendResetRow(section, 'Prompt Randomizer statistics', 'prompts',
+  section = createStatsSection('Prompts', 'Tracking added with randomized practice');
+  appendResetRow(section, 'Prompt statistics', 'prompts',
       'Keeps an active target visible and rebases its completion evidence.');
   appendResetRow(section, '3D Form Practice statistics', 'forms',
       'Clears all six prompted form counts and form-pair practice.');

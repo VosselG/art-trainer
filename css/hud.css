@@ -15,7 +15,7 @@
   gap: 9px;
   z-index: 100;
   pointer-events: none;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  box-shadow: var(--shadow-panel);
   color: var(--text-color);
 }
 
@@ -37,7 +37,7 @@
   border-radius: 6px;
   background: transparent;
   color: var(--text-color);
-  opacity: 0.55;
+  opacity: var(--opacity-muted);
   cursor: pointer;
   transition: opacity 90ms var(--ease-out-quart), background-color 90ms var(--ease-out-quart);
 }
@@ -46,8 +46,8 @@
 .hud-utility-button:focus-visible,
 .hud-utility-button.is-selected {
   opacity: 1;
-  background: rgba(255,255,255,0.07);
-  border-color: rgba(255,255,255,0.08);
+  background: var(--surface-2);
+  border-color: var(--panel-border);
 }
 
 .hud-utility-button:focus-visible,
@@ -60,10 +60,10 @@
 
 .hud-group-label {
   padding: 0 2px;
-  font-size: 9px;
-  letter-spacing: 0.09em;
+  font-size: var(--font-xs);
+  letter-spacing: 0.1em;
   text-transform: uppercase;
-  opacity: 0.4;
+  opacity: var(--opacity-faint);
 }
 
 .hud-shapes {
@@ -77,9 +77,9 @@
   box-sizing: border-box;
   color: var(--text-color);
   font: inherit;
-  border-radius: 7px;
+  border-radius: 6px;
   border: 1px solid transparent;
-  background: rgba(255,255,255,0.035);
+  background: var(--surface-1);
   transition: background-color 90ms var(--ease-out-quart), border-color 90ms var(--ease-out-quart);
 }
 
@@ -91,9 +91,6 @@
   padding: 8px 0 7px;
 }
 
-.hud-tile .hud-count { font-size: 14px; }
-
-.hud-rows,
 .hud-group > .hud-row { width: 100%; }
 
 .hud-row {
@@ -106,16 +103,16 @@
   text-align: left;
 }
 
-.hud-row-label { font-size: 11px; opacity: 0.6; }
+.hud-row-label { font-size: var(--font-sm); opacity: var(--opacity-muted); }
 
 .hud-icon {
   display: inline-grid;
   place-items: center;
-  opacity: 0.85;
+  opacity: var(--opacity-secondary);
 }
 
 .hud-count {
-  font-size: 13px;
+  font-size: var(--font-md);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -132,13 +129,13 @@
 .shape-stat-button:hover,
 .shape-stat-button:focus-visible,
 .shape-stat-button.is-selected {
-  background: rgba(255,255,255,0.08);
-  border-color: rgba(255,255,255,0.08);
+  background: var(--surface-2);
+  border-color: var(--panel-border);
 }
 
 .shape-stat-button.is-selected {
-  background: rgba(255,255,255,0.12);
-  border-color: rgba(255,255,255,0.14);
+  background: var(--surface-3);
+  border-color: var(--panel-border);
 }
 
 @keyframes hud-count-flash {
@@ -152,11 +149,11 @@
 }
 
 .slider-wrapper { position:relative; width:100%; height:100%; }
-.size-fill { position:absolute; left:0; right:0; bottom:0; height:var(--size-fill, 0%); background:#ffffff; pointer-events:none; }
-.size-display { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; color:var(--text-color); font-variant-numeric:tabular-nums; pointer-events:none; opacity:1; transition:opacity 0.2s var(--ease-out-quart); }
-.size-display-inverted { color:#000000; clip-path:inset(calc(100% - var(--size-fill, 0%)) 0 0 0); }
-.size-number { font-size:18px; font-weight:600; line-height:1; }
-.size-unit { font-size:11px; font-weight:500; line-height:1; opacity:.75; }
+.size-fill { position:absolute; left:0; right:0; bottom:0; height:var(--size-fill, 0%); background:var(--text-color); pointer-events:none; }
+.size-display { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; color:var(--text-color); font-variant-numeric:tabular-nums; pointer-events:none; opacity:1; transition:opacity 0.4s var(--ease-out-quart); }
+.size-display-inverted { color:var(--bg-color); clip-path:inset(calc(100% - var(--size-fill, 0%)) 0 0 0); }
+.size-number { font-size:var(--font-lg); font-weight:600; line-height:1; }
+.size-unit { font-size:var(--font-sm); font-weight:400; line-height:1; opacity:var(--opacity-secondary); }
 .slider-wrapper input[type=range] {
   -webkit-appearance:none; -moz-appearance:none; appearance:none; margin:0; background:transparent; cursor:pointer;
   width:var(--brush-panel-height); height:48px;
@@ -171,7 +168,7 @@
 /* Mouse and pen only: the number fades out while the panel is thin. Touch screens keep it visible. */
 @media (hover: hover) {
   .toolbar:not(.is-expanded) .size-display { opacity:0; }
-  body:not(.ui-hidden) .toolbar:not(.is-expanded) { opacity:0.25; }
+  body:not(.ui-hidden) .toolbar:not(.is-expanded) { opacity:var(--opacity-rest); }
 }
 .custom-cursor.is-over-brush-panel { visibility:hidden; }
 
@@ -184,21 +181,21 @@
   border: 1px solid var(--panel-border);
   border-radius: 8px;
   padding: 6px 10px;
-  font-size: 12px;
+  font-size: var(--font-sm);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-color);
-  opacity: 0.8;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  opacity: var(--opacity-secondary);
+  box-shadow: var(--shadow-panel);
   pointer-events: none;
   z-index: 100;
 }
 .zoom-indicator[hidden] { display: none; }
-.rule-line { position:absolute; top:24px; left:50%; transform:translateX(-50%); z-index:100; display:flex; align-items:baseline; gap:8px; min-width:0; max-width:min(520px, max(160px, calc(100vw - 800px))); padding:6px 12px; background:var(--panel-bg); border:1px solid var(--panel-border); border-radius:8px; color:var(--text-color); font:inherit; font-size:12px; cursor:pointer; opacity:.5; }
-.rule-line.has-rule { opacity:.85; }
+.rule-line { position:absolute; top:24px; left:50%; transform:translateX(-50%); z-index:100; display:flex; align-items:baseline; gap:8px; min-width:0; max-width:min(520px, max(160px, calc(100vw - 800px))); padding:6px 12px; background:var(--panel-bg); border:1px solid var(--panel-border); border-radius:8px; color:var(--text-color); font:inherit; font-size:var(--font-sm); cursor:pointer; opacity:var(--opacity-muted); }
+.rule-line.has-rule { opacity:var(--opacity-secondary); }
 .rule-line:hover, .rule-line:focus-visible { opacity:1; }
 .rule-line-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.rule-line-count { flex:0 0 auto; font-variant-numeric:tabular-nums; opacity:.7; }
+.rule-line-count { flex:0 0 auto; font-variant-numeric:tabular-nums; opacity:var(--opacity-muted); }
 .rule-line-count[hidden] { display:none; }
 
 /* Rotation reset: shown only while the canvas is turned. Sits directly above the zoom readout. */
@@ -216,13 +213,37 @@
   border: 1px solid var(--panel-border);
   border-radius: 10px;
   color: var(--text-color);
-  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+  box-shadow: var(--shadow-panel);
   cursor: pointer;
   z-index: 100;
 }
 .rotation-reset-btn[hidden] { display: none; }
-.rotation-reset-btn:hover { background: rgba(255, 255, 255, 0.1); }
+.rotation-reset-btn:hover { background: var(--surface-2); }
 .rotation-reset-btn:active { transform: translateY(1px); }
+
+/* Receding (mouse and pen only): the HUD rests as a thin bar on its right edge, dimmed to --opacity-rest, and opens when the mouse is near.
+   It stays open while the stats drawer is open (the drawer comes before the HUD inside #stats-cluster).
+   The zoom readout and the rotation reset are too small to become a bar, so they only dim.
+   The class is-expanded is set by updateRecedingPanels() in js/app/13-render-and-strokes.js.
+   Both inset() shapes are written in full so they can animate into each other; do not shorten them. */
+@media (hover: hover) {
+  .shape-hud {
+    clip-path: inset(-48px -48px -48px -48px round 0px);
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), clip-path 0.4s var(--ease-out-quart), border-radius 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart) !important;
+  }
+  .shape-hud > * { transition: opacity 0.4s var(--ease-out-quart), visibility 0.4s var(--ease-out-quart); }
+  .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) {
+    clip-path: inset(0px 0px 0px calc(100% - 12px) round 6px);
+    border-radius: 6px;
+    border-color: transparent;
+  }
+  body:not(.ui-hidden) .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) { opacity: var(--opacity-rest); }
+  .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) > * { opacity: 0; visibility: hidden; }
+  body:not(.ui-hidden) .zoom-indicator:not(.is-expanded),
+  body:not(.ui-hidden) .rotation-reset-btn:not(.is-expanded) { opacity: var(--opacity-rest); }
+  /* The zoom readout and the rotation reset have no transition of their own, so they take the 0.4s fade here. */
+  .zoom-indicator, .rotation-reset-btn { transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart) !important; }
+}
 
 /* F12: hide the interface. The tracing ghost (#trace-reference-layer) is not listed, so it stays. */
 body.ui-hidden .ui-element,
