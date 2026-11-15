@@ -62,7 +62,7 @@ function armNotesHold(x, y) {
   notesHoldTimer = setTimeout(() => {
     notesHoldTimer = null;
     notesHoldStart = null;
-    if (isDrawing || dataOperationInProgress || notesOpen) return;
+    if (isDrawing || dataOperationInProgress || notesOpen || (typeof isSettingsModalOpen === 'function' && isSettingsModalOpen())) return;
     notesHoldFired = true;
     dropPanPress(); // ends a pan in progress; the release will not toggle glide
     rightPanActiveAtMs = performance.now(); // lets the existing contextmenu guard swallow the browser menu
@@ -70,28 +70,39 @@ function armNotesHold(x, y) {
   }, NOTES_HOLD_MS);
 }
 
-let notesSwallowClick = false;
+let notesSwallowClick = false, notesSwallowRight = false, notesClosedByPanPress = false;
 
 window.addEventListener('pointerdown', (e) => {
   notesSwallowClick = false;
   if (notesOpen) {
     if (e.target === notesBox) return; // inside the box: normal text editing, the right-click menu stays usable
-    // Outside the box the dim is only a veil: any press closes the box.
     closeNotesBox();
-    if (e.button === 0) {
-      // A left click only closes: no stroke starts and no button under the dim is pressed.
-      e.preventDefault();
-      e.stopPropagation();
-      notesSwallowClick = true;
+    if (e.button === 1 || e.button === 2) {
+      // A middle or right press closes the box and carries on to the canvas as a pan press: dragging pans at once.
+      // A quick click only closes the box (see markPanPressNoGlide in 16-input-pointer.js), and the browser menu stays away.
+      if (e.button === 2) notesSwallowRight = true;
+      notesClosedByPanPress = true;
+      return;
     }
-    // A middle or right press carries on to the canvas as if the box was never there (hold and drag pans, a quick click enters glide).
+    // Any other press (left, pen, touch, extra buttons) is used up: it only closes the box.
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.button === 0) notesSwallowClick = true;
     return;
   }
   if (e.pointerType !== 'mouse' || e.button !== 2) return;
+  if (typeof isSettingsModalOpen === 'function' && isSettingsModalOpen()) return;
   cancelNotesHold();
   if (glide.active || isDrawing || dataOperationInProgress) return;
   armNotesHold(e.clientX, e.clientY);
 }, true);
+
+// Bubble phase: the input surface has already made its panPress by now.
+window.addEventListener('pointerdown', () => {
+  if (!notesClosedByPanPress) return;
+  notesClosedByPanPress = false;
+  markPanPressNoGlide();
+});
 
 window.addEventListener('click', (e) => {
   if (!notesSwallowClick) return;
@@ -111,13 +122,14 @@ window.addEventListener('pointermove', (e) => {
 }, true);
 
 window.addEventListener('pointerup', (e) => {
+  if (e.button === 2 && notesSwallowRight) { notesSwallowRight = false; rightPanActiveAtMs = performance.now(); }
   if (e.button !== 2) return;
   cancelNotesHold();
   if (notesHoldFired) { notesHoldFired = false; rightPanActiveAtMs = performance.now(); }
 }, true);
 
 window.addEventListener('pointercancel', cancelNotesHold, true);
-window.addEventListener('blur', () => { cancelNotesHold(); notesHoldFired = false; });
+window.addEventListener('blur', () => { cancelNotesHold(); notesHoldFired = false; notesSwallowRight = false; notesClosedByPanPress = false; });
 
 window.addEventListener('keydown', (e) => {
   if (notesOpen && (e.key === 'Escape' || e.code === 'Escape')) {

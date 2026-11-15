@@ -85,7 +85,7 @@ window.addEventListener('pointermove', (e) => {
   if (customCursor) {
     customCursor.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate3d(-50%, -50%, 0)`;
     // Hide the ring over any panel: the system cursor takes over there. While a stroke or a pan holds the pointer, the target is the input surface, so the ring stays.
-    customCursor.classList.toggle('is-over-ui', !!(e.target && e.target.closest && e.target.closest('.ui-element, #storage-warning, .notes-overlay')));
+    customCursor.classList.toggle('is-over-ui', !!(e.target && e.target.closest && e.target.closest('.ui-element, #storage-warning, .notes-overlay, .settings-overlay')));
   }
 
   lastMouseX = e.clientX;
@@ -105,7 +105,7 @@ window.addEventListener('pointerup', (e) => {
     const quick = performance.now() - press.time <= PAN_CLICK_MAX_MS;
     // A pen presses its barrel button to pan; a quick pen click must not latch glide
     // mode, which would silently disable drawing until Esc or a middle click exits it.
-    const mayToggleGlide = (e.pointerType || 'mouse') !== 'pen' && !press.spaceDrag;
+    const mayToggleGlide = (e.pointerType || 'mouse') !== 'pen' && !press.spaceDrag && !press.noGlide;
     if (!wasDragging && quick && mayToggleGlide && !isDrawing && !glide.active) enterGlide(press.x, press.y);
   } else if (e.button === 0 && isDrawing && touchStrokeId === null) {
     finishStroke(e.clientX, e.clientY);
@@ -126,6 +126,10 @@ window.addEventListener('pointerout', (e) => {
   if (panPress && e.relatedTarget === null && (e.pointerType === 'pen' || e.pointerId === panPress.pointerId)) dropPanPress();
 });
 
+// A right or middle press that closed a modal (notes box, Settings) still pans when dragged, but a quick click must only close it:
+// the modals call this from a bubble-phase pointerdown, after the input surface has made its panPress.
+function markPanPressNoGlide() { if (panPress) panPress.noGlide = true; }
+
 // Swallows the context menu a right-button pan would otherwise open when released over UI (see the constants above).
 window.addEventListener('contextmenu', (e) => {
   if ((panPress && panPress.button === 2) || performance.now() - rightPanActiveAtMs < RIGHT_PAN_CONTEXT_MENU_GRACE_MS) {
@@ -136,6 +140,7 @@ window.addEventListener('contextmenu', (e) => {
 function isInteractiveKeyboardTarget(target) {
   if (!target || typeof target !== 'object') return false;
   const tag = typeof target.tagName === 'string' ? target.tagName.toUpperCase() : '';
-  return tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || target.isContentEditable === true;
+  const role = typeof target.getAttribute === 'function' ? target.getAttribute('role') : null;
+  return tag === 'BUTTON' || tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || role === 'slider' || target.isContentEditable === true;
 }
 

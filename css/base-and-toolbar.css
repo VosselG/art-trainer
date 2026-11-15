@@ -1,3 +1,4 @@
+@property --edge-line { syntax: '<color>'; inherits: false; initial-value: transparent; }
 /* Fonts: local files so the app works from file://. Latin subset only. */
 @font-face { font-family: "Manrope"; src: url("../fonts/manrope-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }
 @font-face { font-family: "Passion One"; src: url("../fonts/passion-one-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
@@ -25,8 +26,9 @@
   --opacity-mark: 0.5;
   --opacity-mark-faint: 0.12;
   --opacity-rest: 0.25;
-  --opacity-dim: 0.6;
+  --opacity-dim: 0.5;
   --opacity-dim-deep: 0.75;
+  --opacity-dim-faint: 0.25;
   /* Text sizes */
   --font-xs: 10px;
   --font-sm: 11px;
@@ -158,7 +160,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   overflow: hidden;
   box-shadow: var(--shadow-panel);
   z-index: 10;
-  transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart) !important;
+  transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), --edge-line 0.09s var(--ease-out-quart), border-image-source 0s var(--ease-out-quart) 0.09s allow-discrete, border-color 0.4s var(--ease-out-quart) !important;
 }
 
 .toolbar.is-expanded { width: var(--brush-panel-width); }
@@ -227,12 +229,17 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
     padding: 0;
     justify-content: flex-start;
     overflow: hidden;
-    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), color 0.2s var(--ease-out-quart) !important;
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), color 0.2s var(--ease-out-quart), --edge-line 0.09s var(--ease-out-quart), border-image-source 0s var(--ease-out-quart) 0.09s allow-discrete !important;
+    border-image-slice: 0 0 0 1;
+    border-image-width: 0 0 0 1px;
   }
   .top-left-save svg, .top-left-clear svg { flex: none; margin-left: 11px; transition: opacity 0.4s var(--ease-out-quart); }
   .top-left-save:not(.is-expanded), .top-left-clear:not(.is-expanded) {
     width: 12px;
     border-color: transparent;
+    --edge-line: var(--text-color);
+    border-image-source: linear-gradient(to bottom, transparent 0, transparent 6px, var(--edge-line) 6px, var(--edge-line) calc(100% - 6px), transparent calc(100% - 6px));
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), color 0.2s var(--ease-out-quart), --edge-line 0.2s var(--ease-out-quart) 0.2s, border-image-source 0s var(--ease-out-quart) 0.2s allow-discrete !important;
     pointer-events: none;
   }
   body:not(.ui-hidden) .top-left-save:not(.is-expanded), body:not(.ui-hidden) .top-left-clear:not(.is-expanded) { opacity: var(--opacity-rest); }

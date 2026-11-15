@@ -40,7 +40,7 @@ function updateStatsHudSelection() {
     cornerRow.classList.toggle('is-selected', cornerSelected);
     cornerRow.setAttribute?.('aria-pressed', cornerSelected ? 'true' : 'false');
   }
-  for (const [id, mode] of [['utility-history','history'],['utility-relationships','relationships'],['utility-settings','settings'],['utility-shortcuts','shortcuts']]) {
+  for (const [id, mode] of [['utility-history','history'],['utility-relationships','relationships'],['utility-shortcuts','shortcuts']]) {
     const button = document.getElementById(id);
     const selected = statsDrawerState.mode === mode;
     if (button) {
@@ -154,11 +154,6 @@ function renderStatsDrawer() {
     panel.setAttribute?.('aria-label', 'Shape relationship statistics');
     renderRelationshipSubviewNavigation(subnav);
     renderRelationshipsView(content);
-  } else if (statsDrawerState.mode === 'settings') {
-    if (eyebrow) eyebrow.textContent = 'Data';
-    title.textContent = 'Settings';
-    panel.setAttribute?.('aria-label', 'Settings');
-    renderSettingsView(content);
   } else if (statsDrawerState.mode === 'shortcuts') {
     if (eyebrow) eyebrow.textContent = 'Help';
     title.textContent = 'Shortcuts';
@@ -216,7 +211,7 @@ function openPracticeStatsDrawer(mode) {
 }
 
 function openUtilityStatsDrawer(mode) {
-  if (!['history','relationships','settings','shortcuts','rules'].includes(mode)) return;
+  if (!['history','relationships','shortcuts','rules'].includes(mode)) return;
   if (statsDrawerState.mode === mode) {
     closeStatsDrawer();
     return;
@@ -235,7 +230,6 @@ document.getElementById('practice-row-strokes')?.addEventListener('click', () =>
 document.getElementById('practice-row-corners')?.addEventListener('click', () => openPracticeStatsDrawer('corner-angles'));
 document.getElementById('utility-history')?.addEventListener('click', () => openUtilityStatsDrawer('history'));
 document.getElementById('utility-relationships')?.addEventListener('click', () => openUtilityStatsDrawer('relationships'));
-document.getElementById('utility-settings')?.addEventListener('click', () => openUtilityStatsDrawer('settings'));
 document.getElementById('utility-shortcuts')?.addEventListener('click', () => openUtilityStatsDrawer('shortcuts'));
 document.getElementById('stats-close')?.addEventListener('click', closeStatsDrawer);
 

@@ -87,7 +87,9 @@
     padding-left: 0;
     padding-right: 0;
     justify-content: end;
-    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), background-color 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), box-shadow 0.4s var(--ease-out-quart), padding-top 0.4s var(--ease-out-quart), padding-bottom 0.4s var(--ease-out-quart), row-gap 0.4s var(--ease-out-quart) !important;
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), background-color 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), box-shadow 0.4s var(--ease-out-quart), padding-top 0.4s var(--ease-out-quart), padding-bottom 0.4s var(--ease-out-quart), row-gap 0.4s var(--ease-out-quart), --edge-line 0.09s var(--ease-out-quart), border-image-source 0s var(--ease-out-quart) 0.09s allow-discrete !important;
+    border-image-slice: 0 1 0 0;
+    border-image-width: 0 1px 0 0;
   }
   .prompt-card > *, .prompt-actions { transition: opacity 0.4s var(--ease-out-quart), visibility 0.4s var(--ease-out-quart); }
   .prompt-card > * { flex: none; width: calc(var(--panel-open-width) - 2 * var(--prompt-card-padding) - 2px); margin-right: var(--prompt-card-padding); }
@@ -97,6 +99,9 @@
   .prompt-card:not(.has-active-prompt):not(.is-expanded) {
     width: 12px;
     border-color: transparent;
+    --edge-line: var(--text-color);
+    border-image-source: linear-gradient(to bottom, transparent 0, transparent 6px, var(--edge-line) 6px, var(--edge-line) calc(100% - 6px), transparent calc(100% - 6px));
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), background-color 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), box-shadow 0.4s var(--ease-out-quart), padding-top 0.4s var(--ease-out-quart), padding-bottom 0.4s var(--ease-out-quart), row-gap 0.4s var(--ease-out-quart), --edge-line 0.2s var(--ease-out-quart) 0.2s, border-image-source 0s var(--ease-out-quart) 0.2s allow-discrete !important;
     overflow-y: hidden;
   }
   body:not(.ui-hidden) .prompt-card:not(.has-active-prompt):not(.is-expanded) { opacity: var(--opacity-rest); }

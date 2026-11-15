@@ -48,7 +48,7 @@ function beginDataOperation(kind) {
 function performResetDomain(domain) {
   if (dataOperationInProgress) {
     statsDrawerState.resetMessage = 'Wait for the current data operation to finish.';
-    renderStatsDrawer();
+    refreshSettingsView();
     return {ok: false, error: new Error('Data operation is active.')};
   }
   let result = {ok: true};
@@ -137,7 +137,7 @@ function performResetDomain(domain) {
     console.warn('Telemetry reset failed:', result && result.error);
   }
   statsDrawerState.pendingResetDomain = null;
-  renderStatsDrawer();
+  refreshSettingsView();
   return result;
 }
 function appendResetRow(container, labelText, domain, description = '') {
@@ -153,7 +153,7 @@ function appendResetRow(container, labelText, domain, description = '') {
     cancel.type = 'button';
     cancel.addEventListener('click', () => {
       statsDrawerState.pendingResetDomain = null;
-      renderStatsDrawer();
+      refreshSettingsView();
     });
     const confirm = createStatsElement('button', 'settings-button is-danger', domain === 'all-telemetry' ?
         'Reset everything' : 'Reset');
@@ -168,7 +168,7 @@ function appendResetRow(container, labelText, domain, description = '') {
     button.addEventListener('click', () => {
       statsDrawerState.pendingResetDomain = domain;
       statsDrawerState.resetMessage = '';
-      renderStatsDrawer();
+      refreshSettingsView();
     });
     row.appendChild(button);
   }
@@ -260,7 +260,7 @@ async function exportArtTrainerBackup() {
   } finally {
     finishOperation?.();
   }
-  renderStatsDrawer();
+  refreshSettingsView();
 }
 function chooseAndRestoreBackup() {
   const input = document.createElement('input');
@@ -276,7 +276,7 @@ function chooseAndRestoreBackup() {
       const checked = await DataBackup.parse(await file.text(), {fileSize: file.size});
       if (checked.errors.length) {
         statsDrawerState.backupMessage = `This file cannot be imported: ${checked.errors.join(' ')}`;
-        renderStatsDrawer();
+        refreshSettingsView();
         return;
       }
       const inc = checked.normalized.included, valid = checked.normalized.validSections;
@@ -284,7 +284,7 @@ function chooseAndRestoreBackup() {
           preferences: !!inc.preferences && valid.preferences, drawing: false, activePrompt: false};
       if (!selection.telemetry && !selection.learning && !selection.preferences) {
         statsDrawerState.backupMessage = 'This file has no stats or settings to import.';
-        renderStatsDrawer();
+        refreshSettingsView();
         return;
       }
       statsDrawerState.importPreview = checked;
@@ -292,7 +292,7 @@ function chooseAndRestoreBackup() {
       await replaceSelectedBackupData();
     } catch (error) {
       statsDrawerState.backupMessage = `Restore failed: ${error.message || error}`;
-      renderStatsDrawer();
+      refreshSettingsView();
     } finally {
       input.remove?.();
     }
@@ -311,7 +311,7 @@ async function exportRecoveryData() {
   } catch (error) {
     statsDrawerState.backupMessage = `Recovery export failed: ${error.message || error}`;
   }
-  renderStatsDrawer();
+  refreshSettingsView();
 }
 function reloadSessionSectionsFromStorage(selection) {
   if (selection.telemetry) {
@@ -400,7 +400,7 @@ async function retryStoragePersistence() {
       finishOperation?.();
     } finally {
       if (retryPrepared && !retryCommitted) appStorage.endDurableRetry?.();
-      renderStatsDrawer();
+      refreshSettingsView();
     }
   }
 }
@@ -457,7 +457,7 @@ async function replaceSelectedBackupData() {
     window.location.reload();
   } catch (error) {
     statsDrawerState.backupMessage = `Restore did not complete: ${error.message || error}`;
-    renderStatsDrawer();
+    refreshSettingsView();
   } finally {
     finishOperation?.();
   }
@@ -467,6 +467,10 @@ function describeBackupAge(ms) {
   const days = Math.max(0, Math.floor((Date.now() - ms) / 86400000));
   const text = days === 0 ? 'Today' : days === 1 ? 'Yesterday' : `${days} days ago`;
   return {text, stale: days >= 14};
+}
+// Settings now lives in the Settings modal (23-settings-modal.js), so changes redraw that, not the stats drawer.
+function refreshSettingsView() {
+  if (typeof renderSettingsModal === 'function') renderSettingsModal();
 }
 function renderSettingsView(container) {
   if (statsDrawerState.resetMessage)
@@ -478,8 +482,6 @@ function renderSettingsView(container) {
       'Unsaved changes · export a backup before closing' : status.readAvailable && status.writeAvailable ?
       'Saved locally' : 'Storage error';
   let section = createStatsSection('Backups & restore', storageLabel);
-  section.appendChild(createStatsElement('div', 'settings-reset-description',
-      'Export all saves your stats, adaptive practice data and settings to a file. Import all replaces them with a file you saved earlier. Your drawing is not included.'));
   appendStatsTotal(section, 'Storage status', storageLabel);
   if (terminalAccountingMessage)
     section.appendChild(createStatsElement('div', 'settings-message', terminalAccountingMessage));
@@ -525,7 +527,7 @@ function renderSettingsView(container) {
   traceToggle.addEventListener('change', () => {
     changeTracePreferences({enabled: !!traceToggle.checked});
     statsDrawerState.backupMessage = 'Tracing preference updated. Storage status is shown above.';
-    renderStatsDrawer();
+    refreshSettingsView();
   });
   traceOption.appendChild(traceToggle);
   traceOption.appendChild(createStatsElement('span', '', 'Enable tracing by default'));
@@ -537,36 +539,23 @@ function renderSettingsView(container) {
   inFrontToggle.addEventListener('change', () => {
     changeTracePreferences({inFront: !!inFrontToggle.checked});
     statsDrawerState.backupMessage = 'Tracing preference updated. Storage status is shown above.';
-    renderStatsDrawer();
+    refreshSettingsView();
   });
   inFrontOption.appendChild(inFrontToggle);
   inFrontOption.appendChild(createStatsElement('span', '', 'Guide in front of strokes'));
   section.appendChild(inFrontOption);
-  const addTraceSlider = (key, title, min, max, step, value, text) => {
-    const row = createStatsElement('label', 'settings-trace-slider-row'), copy = createStatsElement('span',
-        'settings-trace-slider-copy', title), output = createStatsElement('output', '', text), input =
-        createStatsElement('input', 'settings-trace-slider');
-    input.type = 'range';
-    input.min = String(min);
-    input.max = String(max);
-    input.step = String(step);
-    input.value = String(value);
-    input.setAttribute('data-trace-setting', key);
-    input.setAttribute('aria-label', title);
-    input.disabled = !!isDrawing;
-    input.addEventListener('input', () => {
-      const n = Number(input.value);
-      output.textContent = key === 'opacity' ? `${Math.round(n * 100)}%` : `${n} px`;
-      queueTracePreferenceChange({[key]: n});
-    });
-    copy.appendChild(output);
-    row.appendChild(copy);
-    row.appendChild(input);
+  const addTraceSlider = (key, title, min, max, step, value, format) => {
+    const row = createStatsElement('div', 'settings-slider-row');
+    row.appendChild(createStatsElement('span', 'settings-slider-label', title));
+    row.appendChild(createMiniSlider({
+      label: title, min, max, step, value, format, dataKey: key, disabled: !!isDrawing,
+      onInput: (n) => queueTracePreferenceChange({[key]: n})
+    }));
     section.appendChild(row);
   };
-  addTraceSlider('opacity', 'Guide opacity', 0, 1, 0.01, trace.opacity, `${Math.round(trace.opacity * 100)}%`);
+  addTraceSlider('opacity', 'Guide opacity', 0, 1, 0.01, trace.opacity, (n) => `${Math.round(n * 100)}%`);
   addTraceSlider('widthCssPx', 'Preferred guide width', 64, PracticePreferences.MAX_TRACE_WIDTH_CSS_PX, 1, trace.widthCssPx,
-      `${trace.widthCssPx} px`);
+      (n) => `${n} px`);
   appendResetRow(section, 'Reset tracing preferences', 'trace-preferences',
       'Returns tracing to off, 15% opacity, 320 px, and behind the strokes.');
   container.appendChild(section);
@@ -579,7 +568,7 @@ function renderSettingsView(container) {
     if (practicePreferences) practicePreferences.setPanelsRecede(!!panelsToggle.checked);
     if (typeof updateRecedingPanels === 'function') updateRecedingPanels();
     statsDrawerState.backupMessage = 'Interface preference updated. Storage status is shown above.';
-    renderStatsDrawer();
+    refreshSettingsView();
   });
   panelsOption.appendChild(panelsToggle);
   panelsOption.appendChild(createStatsElement('span', '', 'Panels thin out when the mouse is away'));
@@ -593,24 +582,11 @@ function renderSettingsView(container) {
   rippleToggle.addEventListener('change', () => {
     if (practicePreferences) practicePreferences.setStrokeRipple(!!rippleToggle.checked);
     statsDrawerState.backupMessage = 'Canvas preference updated. Storage status is shown above.';
-    renderStatsDrawer();
+    refreshSettingsView();
   });
   rippleOption.appendChild(rippleToggle);
   rippleOption.appendChild(createStatsElement('span', '', 'Ripple when a prompt is completed'));
   section.appendChild(rippleOption);
-  container.appendChild(section);
-  section = createStatsSection('Adaptive practice','Learning is separate for freehand and traced prompts');
-  if (adaptivePracticeStats) {
-    const learner = adaptivePracticeStats.snapshot();
-    appendStatsTotal(section, 'Prompts shown', Number(learner.totals.shown || 0).toLocaleString());
-    appendStatsTotal(section, 'Completed / skipped / stopped', `${learner.totals.completed || 0} / ${learner.totals.skipped || 0} / ${learner.totals.stopped || 0}`);
-    appendStatsTotal(section, 'Freehand quality observations', Number(learner.totals.observationsByAssistance.freehand ||
-        0).toLocaleString());
-    appendStatsTotal(section, 'Traced quality observations', Number(learner.totals.observationsByAssistance.traced || 0).toLocaleString(
-        ));
-    appendStatsTotal(section, 'Quality unavailable', Number(learner.totals.unavailableQuality || 0).toLocaleString());
-    appendStatsTotal(section, 'Interrupted attempts', Number(learner.totals.interruptedAttempts || 0).toLocaleString());
-  }
   container.appendChild(section);
   const resetGroup = createStatsElement('details', 'settings-reset-group');
   resetGroup.open = !!statsDrawerState.resetGroupOpen || !!statsDrawerState.pendingResetDomain;

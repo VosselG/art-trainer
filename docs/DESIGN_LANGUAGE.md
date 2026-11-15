@@ -10,8 +10,8 @@ Section 8 lists the few places that keep their own values on purpose.
 
 | Variable | Value | Use |
 |---|---|---|
-| `--bg-color` | `#000000` | canvas background; the number on top of the white brush fill |
-| `--text-color` | `#ffffff` | text, icons, chart marks, the brush fill, the trace guide, slider and checkbox accents |
+| `--bg-color` | `#000000` | canvas background; the number on top of the white brush fill; the number over a mini slider's fill |
+| `--text-color` | `#ffffff` | text, icons, chart marks, the brush fill, the trace guide, slider and checkbox accents; the line on the outer edge of a resting bar; the fill of a mini slider |
 | `--panel-bg` | `rgba(20, 20, 20, 0.88)` | panels that float on the canvas: brush panel, Save, Clear, HUD, zoom readout, rule line, rotation reset, the prompt card |
 | `--panel-bg-solid` | `rgba(18, 18, 18, 0.97)` | panels with text to read, so strokes never show through: stats drawer, chart tooltip, the notes box |
 | `--surface-1` | `rgba(255, 255, 255, 0.04)` | resting fill of buttons, tiles, text boxes and inset areas |
@@ -36,7 +36,7 @@ There is no accent colour. The interface is white on black; red is used only for
 | `--font-body` | Manrope (variable weight) | all regular text: rows, buttons, the rule line, chips, settings text, notes and values, and the notes box |
 | `--font-title` | Passion One, always uppercase | the titles: the prompt card title (`.prompt-title`), the drawer title (`.variation-title`), the drawer eyebrow (`.variation-eyebrow`), the drawer section heads (the first child of `.variation-section-head`) and the HUD group labels (`.hud-group-label`) |
 
-The Passion One Regular file is loaded by `@font-face`. The cutout title in the notes box (section 10) is set in Fascinate, but only as a drawn path: Fascinate has no `@font-face`, and its file in `fonts/` is only the source for redrawing that path.
+The Passion One Regular file is loaded by `@font-face`. The cutout title in the notes box (section 10) is set in Fascinate, but only as a drawn path: Fascinate has no `@font-face`, and its file in `fonts/` is only the source for redrawing that path. The cutout title SETTINGS in the Settings modal (section 12) is set in Passion One, also only as a drawn path, so it needs no font to load.
 
 **Sizes**
 
@@ -62,8 +62,9 @@ Exception: titles set in Passion One use `400` (Regular), never `600`: only the 
 | `--opacity-secondary` | `0.85` | supporting text that should still read easily: icons, messages, a set rule |
 | `--opacity-muted` | `0.6` | labels beside values, idle buttons, meta lines |
 | `--opacity-faint` | `0.4` | hints, notes, group labels, disabled buttons |
-| `--opacity-dim` | `0.6` | the dim behind the notes box, and the strength of the cutout title (a `--bg-color` layer fading to this strength) |
-| `--opacity-dim-deep` | `0.75` | the dim outside the notes title: a second `--bg-color` layer over the `--opacity-dim` layer (about 0.375 alpha at the current `--opacity-dim`, worked out with `calc`) |
+| `--opacity-dim` | `0.5` | the strength of the title in the notes box: the letters are the inverse of the dimmed picture, faded toward black to this strength; 1 is the full inverse, lower is dimmer |
+| `--opacity-dim-deep` | `0.75` | the dim over the whole screen behind the notes box (`.notes-dim`) |
+| `--opacity-dim-faint` | `0.25` | the strength of the title in the Settings modal (same method as `--opacity-dim`, but fainter) |
 
 Chart marks use two levels of their own: `--opacity-mark` (`0.5`) for bars and meter fills, and `--opacity-mark-faint` (`0.12`) for guide lines. A mark goes to full strength on hover.
 
@@ -75,10 +76,10 @@ Radii are plain numbers on the scale 12 / 10 / 8 / 6. Nothing else for new work.
 
 | Radius | Used for |
 |---|---|
-| 12px | big floating surfaces and square buttons: brush panel, Save, Clear, stats drawer, notes box |
+| 12px | big floating surfaces and square buttons: brush panel, Save, Clear, stats drawer, notes box, the Settings modal |
 | 10px | cards and the HUD: prompt card, HUD, rotation reset |
-| 8px | small panels and insets: zoom readout, rule line, prompt preview, the tab strip, storage warning |
-| 6px | buttons, chips, tiles, rows, text boxes and tooltips inside panels |
+| 8px | small panels and insets: zoom readout, rule line, prompt preview, the tab strip, storage warning, the cards inside the Settings modal |
+| 6px | buttons, chips, tiles, rows, text boxes, tooltips inside panels, the mini slider |
 | 50% | circles (cursor, close button) |
 | 999px | pills (meter tracks) |
 | 2px, 1px | chart marks only (bar tops, heatmap cells) |
@@ -142,7 +143,8 @@ These keep their own values on purpose. Do not copy them into new work.
 - **Opacity set from data:** heatmap cells (`--heat-opacity`), direction spokes (`--direction-opacity`) and distribution bars (set in `js/app/07-stats-distributions.js`).
 - **Drawn by JavaScript:** colours and sizes used on the canvas and inside generated SVG (prompt previews, charts, the stroke ripple) are set in the scripts, not by these variables.
 - **Notes box:** dashed border.
-- **Notes title cutout:** the glyph path and its size and place (700px, centred) are set in `css/utility-views.css`, not by variables.
+- **Notes title cutout:** the glyph path and its size and place (700px, centred) are set in `css/utility-views.css`, not by variables. The dim, inverted and fade layers (`.notes-dim`, `.notes-title-invert`, `.notes-title-fade`) are extra elements in `index.html` for the reason in section 10.
+- **Settings title cutout:** the glyph path (`--settings-title-mask`), its width (76% of the window width, at most 400% of its height) and its place (centred on the screen, the same centre as the modal, which hides the middle of the word) are set in `css/utility-views.css`, not by variables. The dim, inverted and fade layers (`.settings-dim`, `.settings-title-invert`, `.settings-title-fade`) are extra elements in `index.html` for the reason in section 10.
 
 ## 9. Panels at rest
 
@@ -150,18 +152,18 @@ On a screen with a mouse or pen, a panel gets out of the way while the pointer i
 
 | Panel | At rest |
 |---|---|
-| Save, Clear | a 12px bar on the left edge, kept at its normal dark fill without a border and dimmed to `--opacity-rest`, the same as the brush panel; the icon is hidden |
-| HUD | a 12px bar on the right edge, kept at its normal dark fill without a border and dimmed to `--opacity-rest`, the same as the brush panel; the content is hidden. It stays open while the stats drawer is open |
-| Prompt card, no prompt running | a 12px bar on the right edge, kept at its normal dark fill without a border and dimmed to `--opacity-rest`, the same as the brush panel; the content is hidden |
+| Save, Clear | a 12px bar on the left edge, kept at its normal dark fill without a border and with a straight `--text-color` line down its outer edge (left for Save and Clear, right for the HUD and the prompt card), dimmed to `--opacity-rest`, the same as the brush panel; the icon is hidden |
+| HUD | a 12px bar on the right edge, kept at its normal dark fill without a border and with a straight `--text-color` line down its outer edge (left for Save and Clear, right for the HUD and the prompt card), dimmed to `--opacity-rest`, the same as the brush panel; the content is hidden. It stays open while the stats drawer is open |
+| Prompt card, no prompt running | a 12px bar on the right edge, kept at its normal dark fill without a border and with a straight `--text-color` line down its outer edge (left for Save and Clear, right for the HUD and the prompt card), dimmed to `--opacity-rest`, the same as the brush panel; the content is hidden |
 | Prompt card, prompt running | only the preview, not dimmed; the frame, title and buttons fade out and the preview glides up to the card's top edge |
-| Brush panel | 12px wide and dimmed to `--opacity-rest`; its white fill still shows the size |
+| Brush panel | 12px wide and dimmed to `--opacity-rest`; its white fill still shows the size and a straight `--text-color` line down its left edge |
 | Zoom readout | dimmed to `--opacity-muted`, the same as the rule line |
 | Rotation reset | dimmed to `--opacity-rest` |
 | Rule line, stats drawer, storage warning, notes box | do not recede |
 
-- A bar is a real narrow box, not a cut: its width shrinks to 12px with `overflow: hidden`, a constant corner radius (12px for Save and Clear, 10px for the HUD and prompt card, which the browser draws shrunk to 6px while the box is 12px wide) and a transparent border. Like the brush panel, its border, shadow and corners travel with the opening edge. The brush panel, Save, Clear, the HUD and the prompt card all work this way.
+- A bar is a real narrow box, not a cut: its width shrinks to 12px with `overflow: hidden`, a constant corner radius (12px for Save and Clear, 10px for the HUD and prompt card, which the browser draws shrunk to 6px while the box is 12px wide) and a transparent border. Like the brush panel, its border, shadow and corners travel with the opening edge. The brush panel, Save, Clear, the HUD and the prompt card all work this way. At rest each bar's own border draws the line: a border image (`border-image`) on the edge nearest the window border (left for Save, Clear and the brush panel, right for the HUD and the prompt card). It is a straight 1px `--text-color` line, inset 6px from each end so the rounded corners are not touched. A plain border colour cannot do this, because a border follows the corner curve; while the border image shows, the normal border is not drawn. The brush panel's own border is transparent at rest, like the others, so only the line shows. The panel's own dimming makes the line soft. Its colour is the registered property `--edge-line` (`@property` in `css/base-and-toolbar.css`). Opening, the colour fades out in 90ms and the border image is removed at 90ms, which brings back the normal 1px `--panel-border`; closing, the border image is switched on after 200ms, when the normal border has already faded, and its colour fades in over 200ms. Together with the panel's own opacity change this means the line only gets dimmer while a panel opens and only brighter while it closes.
 - Opening, closing and dimming all take 400ms, the same for every panel; it is typed as `0.4s` in each rule (no variable).
-- A resting bar does not change colour: only its shape and its opacity animate, so there is no flash when it opens.
+- A resting bar does not change fill: only its shape, its opacity and its edge line animate, so there is no flash when it opens.
 - Content that is hidden cannot be clicked.
 - A panel that was just shown (the prompt card) stays open until the pointer has visited it or a stroke starts.
 - Touch-only screens do not recede: every rest rule is inside `@media (hover: hover)`.
@@ -171,8 +173,30 @@ On a screen with a mouse or pen, a panel gets out of the way while the pointer i
 
 ## 10. Dim with a cutout title
 
-- A modal that dims the screen may name itself with a title that is a cutout in the dim instead of text on top of it. Used only by the notes box for now.
-- The dim outside the title is `--opacity-dim-deep` (75%); the letters are dimmed only `--opacity-dim` (60%), so over a white canvas they read as a lighter title. The title is built from two `--bg-color` layers (`::before` and `::after` of `.notes-overlay`); the second has a mask that leaves the letters out.
-- The title is the word (Fascinate, capitals; the cutout is the one place Fascinate is used, the modal titles stay Passion One), drawn as an SVG path in a data-URI mask, not as text, because a mask image cannot load web fonts. If the word or the font changes, redraw the path from the font file `fonts/fascinate-latin-400-normal.woff2` (Python fontTools: outline the glyphs, scale the ink to 700 units wide, flip the y axis).
-- It is narrower than the modal's maximum width (700px against 772px), and is centred on the screen, in the same centre as the modal, behind it. The box is drawn above it, so a long text covers it.
-- It fades with the rest of the modal: opacity only, 300ms, ease-out quart.
+- A modal that dims the screen may name itself with a title that is a cutout in the dim instead of text on top of it. Used by the notes box (NOTES, Fascinate, centred) and the Settings modal (SETTINGS, Passion One, very big and centred on the screen behind the modal, at the fainter strength `--opacity-dim-faint`).
+- The screen is dimmed to `--opacity-dim-deep` by `.notes-dim` (a `--bg-color` layer over everything, with no hole). On top of it, `.notes-title-invert` shows the full inverse of what is on screen: white with `mix-blend-mode: difference`, masked to the letters, at full opacity. `.notes-title-fade` then lays the same letters in `--bg-color` over it at `1 - --opacity-dim`, so the letters are `--opacity-dim` times the inverse of the dimmed picture. It reads about the same over black and over strokes (the stroke is as strong as the dim lets it be). No `backdrop-filter`.
+- `.notes-dim`, `.notes-title-invert` and `.notes-title-fade` are siblings placed right after `.notes-overlay`, not children, because a blend mode only mixes inside its own stacking context and the overlay is one. They sit at `z-index: 197`, `198` and `199`, just under the overlay (200), so the modal's box is still drawn above them.
+- The title is the word (Fascinate, capitals; the cutout is the one place Fascinate is used, the modal titles stay Passion One), drawn as an SVG path in a data-URI mask kept once in `--notes-title-mask` and used by both layers, not as text, because a mask image cannot load web fonts. If the word or the font changes, redraw the path from the font file `fonts/fascinate-latin-400-normal.woff2` (Python fontTools: outline the glyphs, scale the ink to 700 units wide, flip the y axis).
+- It is narrower than the modal's maximum width (700px against 772px), centred on the screen, in the same centre as the modal, behind it. The box is drawn above it, so a long text covers it.
+- All three layers fade with the rest of the modal: opacity only, 300ms, ease-out quart. None is shown while the overlay is hidden.
+- The Settings modal uses its own layers, `.settings-dim`, `.settings-title-invert` and `.settings-title-fade`, with the same z-indexes (197, 198, 199), the overlay at 200 and the same fade (300ms, ease-out quart).
+
+## 11. Mini slider
+
+- It is the slider for every setting: a small horizontal copy of the brush panel slider (`createMiniSlider`, `js/app/22-mini-slider.js`). Do not use a native range input for a setting.
+- 160px by 28px. A `1px` `--panel-border` box with a 6px radius, `--surface-1` at rest and `--surface-2` on hover (90ms, ease-out quart).
+- A `--text-color` fill grows from the left and follows the pointer with no transition. There is no knob.
+- The number is centred in `--font-sm`, weight 600, tabular numerals: `--text-color` over the empty part and `--bg-color` over the fill (two stacked copies, the top one clipped to the fill, as in the brush slider).
+- Disabled is `--opacity-faint` with no pointer. Keyboard focus shows `--border-strong`.
+- Arrows, PageUp/PageDown and Home/End work. There is no mouse-wheel handling on purpose, so a scrolling panel keeps scrolling.
+
+## 12. Settings modal
+
+- It opens in the middle of the screen like the notes box, from the HUD Settings button. It has no title and no buttons but a close X at its top right. It fades in and out over 300ms, opacity only, ease-out quart.
+- Size: `min(560px, 100vw - 48px)` by `min(680px, 100vh - 200px)`, scrolling inside. Fill `--panel-bg-solid`, 1px `--panel-border`, 12px radius, `--shadow-panel`.
+- Its sections are cards: `--surface-1` fill, 1px `--panel-border`, 8px radius, 14px 16px padding, 12px apart.
+- Section heads are Passion One uppercase, `--font-xs`, 0.1em spacing, muted, with a `--divider` hairline below.
+- Reset data is a `<details>` card. Its summary looks like a section head with a small 1px chevron that turns over in 200ms, ease-out quart. Its sub-sections are separated by hairlines, not nested cards.
+- The title SETTINGS is a cutout in the dim, Passion One capitals, very big and centred on the screen behind the modal, at `--opacity-dim-faint` strength (section 10).
+- Sliders are mini sliders (section 11).
+- A press outside the modal closes it: a left press is used up (it starts no stroke, no pan and no glide, and presses no button); a middle or right press closes it and carries on to the canvas as a pan press: dragging pans at once, and a quick click only closes it (no glide, no browser menu).

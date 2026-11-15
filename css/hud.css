@@ -171,6 +171,8 @@
 /* Mouse and pen only: the number fades out while the panel is thin. Touch screens keep it visible. */
 @media (hover: hover) {
   .toolbar:not(.is-expanded) .size-display { opacity:0; }
+  .toolbar { border-image-slice: 0 0 0 1; border-image-width: 0 0 0 1px; }
+  .toolbar:not(.is-expanded) { border-color: transparent; --edge-line: var(--text-color); border-image-source: linear-gradient(to bottom, transparent 0, transparent 6px, var(--edge-line) 6px, var(--edge-line) calc(100% - 6px), transparent calc(100% - 6px)); transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), --edge-line 0.2s var(--ease-out-quart) 0.2s, border-image-source 0s var(--ease-out-quart) 0.2s allow-discrete !important; }
   body:not(.ui-hidden) .toolbar:not(.is-expanded) { opacity:var(--opacity-rest); }
 }
 .custom-cursor.is-over-brush-panel { visibility:hidden; }
@@ -235,12 +237,17 @@
     padding-right: 0;
     align-items: flex-end;
     overflow: hidden;
-    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart) !important;
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), --edge-line 0.09s var(--ease-out-quart), border-image-source 0s var(--ease-out-quart) 0.09s allow-discrete !important;
+    border-image-slice: 0 1 0 0;
+    border-image-width: 0 1px 0 0;
   }
   .shape-hud > * { flex: none; width: calc(var(--panel-open-width) - 18px); margin-right: 8px; transition: opacity 0.4s var(--ease-out-quart), visibility 0.4s var(--ease-out-quart); }
   .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) {
     width: 12px;
     border-color: transparent;
+    --edge-line: var(--text-color);
+    border-image-source: linear-gradient(to bottom, transparent 0, transparent 6px, var(--edge-line) 6px, var(--edge-line) calc(100% - 6px), transparent calc(100% - 6px));
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), --edge-line 0.2s var(--ease-out-quart) 0.2s, border-image-source 0s var(--ease-out-quart) 0.2s allow-discrete !important;
   }
   body:not(.ui-hidden) .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) { opacity: var(--opacity-rest); }
   .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) > * { opacity: 0; visibility: hidden; }

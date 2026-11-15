@@ -242,8 +242,8 @@ function interruptActivePromptAttempt(targetChanged=false){
 
 function syncTracePreferenceControls(trace=practicePreferences?.snapshot().trace){
   if(!trace)return;
-  for(const input of document.querySelectorAll?.('[data-trace-setting="opacity"]')||[]){input.value=String(trace.opacity);input.disabled=!!isDrawing;const output=input.parentElement?.querySelector?.('output');if(output)output.textContent=`${Math.round(trace.opacity*100)}%`;}
-  for(const input of document.querySelectorAll?.('[data-trace-setting="widthCssPx"]')||[]){input.value=String(trace.widthCssPx);input.disabled=!!isDrawing;const output=input.parentElement?.querySelector?.('output');if(output)output.textContent=`${trace.widthCssPx} px`;}
+  for(const el of document.querySelectorAll?.('[data-trace-setting="opacity"]')||[]){if(el.miniSlider)el.miniSlider.set(trace.opacity,!!isDrawing);}
+  for(const el of document.querySelectorAll?.('[data-trace-setting="widthCssPx"]')||[]){if(el.miniSlider)el.miniSlider.set(trace.widthCssPx,!!isDrawing);}
 }
 
 function changeTracePreferences(patch){
