@@ -26,6 +26,8 @@
   // OUTLINE_ARCH is the more forgiving set for arches. See docs/implementation-plans/ART_TRAINER_ARCH_SCORING_FORGIVENESS_PLAN.md.
   const OUTLINE_CLOSED = Object.freeze({ tolMin:3, tolFrac:.035, boundaryScale:.035, targetCov:.82, userCov:.78, minContourCov:.72, rmsFrac:.045, quality:.78 });
   const OUTLINE_ARCH = Object.freeze({ tolMin:5, tolFrac:.06, boundaryScale:.065, targetCov:.76, userCov:.73, minContourCov:.62, rmsFrac:.075, quality:.69 });
+  // Pattern prompts (S-curve, spiral, figure-8, parallel lines) start with the arch numbers, kept separate so they can be tuned alone.
+  const OUTLINE_CURVE = Object.freeze({ tolMin:5, tolFrac:.06, boundaryScale:.065, targetCov:.76, userCov:.73, minContourCov:.62, rmsFrac:.075, quality:.69 });
 
   function pointsOf(candidate) {
     if (Array.isArray(candidate?.points)) return candidate.points;
@@ -393,7 +395,7 @@
     if (!targetSegments.length || !userSegments.length) return null;
     const targetFlat = targetSamples.flat(), targetBounds = PromptGeometry.bounds(contours);
     const diagonal = Math.max(1, Math.hypot(targetBounds.maxX - targetBounds.minX, targetBounds.maxY - targetBounds.minY));
-    const profile = target?.targetType === 'Arch' ? OUTLINE_ARCH : OUTLINE_CLOSED;
+    const profile = target?.targetType === 'Arch' ? OUTLINE_ARCH : ['SCurve','Spiral','Figure8','ParallelLines'].includes(target?.targetType) ? OUTLINE_CURVE : OUTLINE_CLOSED;
     const tolerance = Math.max(profile.tolMin, profile.tolFrac * diagonal);
     const targetCoverage = targetFlat.filter(point => nearestDistance(point, userSegments) <= tolerance).length / Math.max(1, targetFlat.length);
     const userCoverage = userSamples.filter(point => nearestDistance(point, targetSegments) <= tolerance).length / Math.max(1, userSamples.length);

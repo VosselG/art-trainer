@@ -36,6 +36,7 @@ function featureKeyNovelty(descriptor,recent){
   let nearest=1;for(const prior of recent){const old=new Set(prior?.featureKeys||[]);if(!old.size)continue;let overlap=0;for(const key of keys)if(old.has(key))overlap++;const distance=1-overlap/Math.max(1,new Set([...keys,...old]).size);nearest=Math.min(nearest,distance);}return nearest;
 }
 
+const PATTERN_CHIPS=['scurve','spiral','figure8','parallel'];
 function promptSeed() { if (window.crypto?.getRandomValues) { const value=new Uint32Array(1); window.crypto.getRandomValues(value); return value[0]>>>0; } return (Math.random()*0xffffffff)>>>0; }
 
 function adaptivePromptCells(category, mode, profile, seed, displayScale, recentDescriptors=[]) {
@@ -130,8 +131,11 @@ function materializeAdaptiveCells(candidates,seed,profile){
 function generatePromptForCurrentMode() {
   normalizePromptChoice();
   const state=promptSession.state(),mode=state.mode,profile=state.profile,category=state.category||'mixed';
-  const effectiveMode=(category==='line'||category==='angle'||category==='arch')?'2d':mode;
+  const effectiveMode=(category==='line'||category==='angle'||category==='arch'||category==='pattern'||PATTERN_CHIPS.includes(category))?'2d':mode;
   const fallback=()=>{const fallbackSeed=promptSeed(),structure=PromptGenerator.chooseStructure({seed:fallbackSeed,mode:effectiveMode,profile,category,telemetry:promptTelemetryContext()});return PromptGenerator.realizeStructure(structure,{seed:fallbackSeed,rootSeed:fallbackSeed,mode:structure.mode,profile});};
+  const patternPrompt=(cat='pattern')=>{const s=promptSeed(),structure=PromptGenerator.chooseStructure({seed:s,mode:'2d',profile,category:cat,telemetry:promptTelemetryContext()});return PromptGenerator.realizeStructure(structure,{seed:s,rootSeed:s,mode:'2d',profile});};
+  if(category==='pattern'||PATTERN_CHIPS.includes(category))return patternPrompt(category);
+  if(category==='mixed'&&effectiveMode!=='3d'&&(promptSeed()%100)<14)return patternPrompt();
   if(!adaptivePracticeStats||typeof AdaptiveSelector==='undefined'||typeof PromptGeometry==='undefined')return fallback();
   const preferences=practicePreferences?.snapshot(),traceExpected=!!(preferences?.trace.enabled&&preferences.trace.opacity>0),fit=traceExpected?TraceReference.fit(preferences.trace.widthCssPx,window.innerWidth,window.innerHeight):{displayScale:1};
   const seed=promptSeed(),model=adaptivePracticeStats.snapshot(),cells=materializeAdaptiveCells(adaptivePromptCells(category,effectiveMode,profile,seed,fit.displayScale,model.recentDescriptors),seed,profile);
@@ -192,6 +196,9 @@ function promptTitleText(target) {
   if (target.targetType === 'TriangularPrism') return 'Triangular prism';
   if (target.targetType === 'StraightRun') return 'Line';
   if (target.targetType === 'Square') return 'Rectangle';
+  if (target.targetType === 'SCurve') return 'S-curve';
+  if (target.targetType === 'Figure8') return 'Figure-8';
+  if (target.targetType === 'ParallelLines') return 'Parallel lines';
   return String(target.targetType || 'Prompt').replace(/\+/g, ' + ');
 }
 
@@ -267,10 +274,10 @@ function drainPendingTracePreferenceChange(){
   return changeTracePreferences(patch);
 }
 
-function promptCategoryCounts(tally){return{line:tally.line,shape:tally.shape.triangle+tally.shape.rectangle+tally.shape.circle,form:tally.form,angle:tally.angle,arch:tally.shape.arch,mixed:tally.total};}
+function promptCategoryCounts(tally){return{line:tally.line,shape:tally.shape.triangle+tally.shape.rectangle+tally.shape.circle,form:tally.form,angle:tally.angle,arch:tally.shape.arch,scurve:tally.pattern.scurve,spiral:tally.pattern.spiral,figure8:tally.pattern.figure8,parallel:tally.pattern.parallel,mixed:tally.total};}
 // Legacy saved combinations that the single chip row cannot show map onto a chip.
 function normalizePromptChoice(){const s=promptSession.state();if(s.category==='shape'&&s.mode==='mixed')promptSession.setMode('2d');else if(s.category==='mixed'&&s.mode!=='mixed')promptSession.setMode('mixed');}
-function promptTallyRows(tally){return[['Line',tally.line],['Corner',tally.angle],['Triangle',tally.shape.triangle],['Rectangle',tally.shape.rectangle],['Circle',tally.shape.circle],['Arch',tally.shape.arch],['Relationship',tally.relationship],['Composition',tally.composition],['3D form',tally.form],['Total',tally.total]];}
+function promptTallyRows(tally){return[['Line',tally.line],['Corner',tally.angle],['Triangle',tally.shape.triangle],['Rectangle',tally.shape.rectangle],['Circle',tally.shape.circle],['Arch',tally.shape.arch],['S-curve',tally.pattern.scurve],['Spiral',tally.pattern.spiral],['Figure-8',tally.pattern.figure8],['Parallel lines',tally.pattern.parallel],['Relationship',tally.relationship],['Composition',tally.composition],['3D form',tally.form],['Total',tally.total]];}
 function renderPromptCard() {
   const card = document.getElementById('prompt-card');
   if (!card) return;
@@ -297,7 +304,7 @@ function renderPromptCard() {
   } else {
     if (reference) reference.textContent = '';
   }
-  if(categorySelector)for(const chip of ['line','angle','arch','shape','form','mixed']){const button=document.getElementById(`prompt-category-${chip}`);if(!button)continue;const pressed=chip==='shape'?snap.category==='shape'&&snap.mode!=='3d':chip==='form'?snap.category==='shape'&&snap.mode==='3d':snap.category===chip;button.setAttribute('aria-pressed',pressed?'true':'false');}
+  if(categorySelector)for(const chip of ['line','angle','arch','scurve','spiral','figure8','parallel','shape','form','mixed']){const button=document.getElementById(`prompt-category-${chip}`);if(!button)continue;const pressed=chip==='shape'?snap.category==='shape'&&snap.mode!=='3d':chip==='form'?snap.category==='shape'&&snap.mode==='3d':snap.category===chip;button.setAttribute('aria-pressed',pressed?'true':'false');}
   const tally=PromptStats.completedTally(promptStats.snapshot()),counts=promptCategoryCounts(tally);
   for(const category of Object.keys(counts)){const count=document.getElementById('prompt-count-'+category);if(count)count.textContent=String(counts[category]);}
   const tallyList=document.getElementById('prompt-tally');
