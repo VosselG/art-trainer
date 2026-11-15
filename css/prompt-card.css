@@ -33,6 +33,7 @@
 .prompt-active { display:grid; gap:6px; min-height:0; }
 .prompt-mode-selector { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
 .prompt-category-selector { grid-template-columns:repeat(2,1fr); }
+.prompt-category-selector #prompt-category-mixed { grid-column:1 / -1; }
 .prompt-mode-button, .prompt-primary-button, .prompt-secondary-button {
   appearance:none; border:1px solid var(--panel-border); border-radius:6px;
   background:var(--surface-1); color:var(--text-color); font:inherit; cursor:pointer;

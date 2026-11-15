@@ -87,6 +87,8 @@
 .shortcuts-view .shortcut-dim { opacity: var(--opacity-faint); font-weight: 400; }
 .rules-textarea { display:block; margin-top:8px; width:100%; box-sizing:border-box; min-height:84px; resize:vertical; padding:8px; border:1px solid var(--panel-border); border-radius:6px; background:var(--surface-1); color:var(--text-color); font:inherit; font-size:var(--font-sm); line-height:1.4; }
 .rules-textarea:focus { outline:none; border-color:var(--border-strong); }
+.rules-preset { display:block; width:100%; text-align:left; padding:6px 8px; margin-top:4px; background:var(--surface-1); border:1px solid var(--panel-border); border-radius:6px; color:var(--text-color); font:inherit; font-size:var(--font-sm); line-height:1.35; opacity:var(--opacity-secondary); cursor:pointer; transition:background 0.2s var(--ease-out-quart), opacity 0.2s var(--ease-out-quart); }
+.rules-preset:hover, .rules-preset:focus-visible { background:var(--surface-2); opacity:1; }
 .stats-drawer-content.rules-view { padding-right:14px; }
 .rules-past-row { display:grid; gap:2px; padding:7px 0; border-top:1px solid var(--divider); }
 .rules-past-text { font-size:var(--font-sm); line-height:1.35; overflow-wrap:anywhere; white-space:pre-wrap; }

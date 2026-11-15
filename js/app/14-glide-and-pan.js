@@ -275,8 +275,8 @@ window.addEventListener('blur', () => {
 // Zooms by zoomFactor (>1 zooms in, <1 zooms out) around the screen point (zoomX, zoomY).
 function zoomByFactorAt(zoomFactor, zoomX, zoomY) {
   const oldScale = scale;
-  const proposedScale = oldScale * zoomFactor;
-  if (!Number.isFinite(proposedScale) || proposedScale <= 1e-12) return;
+  const proposedScale = ViewZoom.clampScale(oldScale * zoomFactor);
+  if (!Number.isFinite(proposedScale) || proposedScale <= 1e-12 || proposedScale === oldScale) return;
 
   const zoomed = ViewportMath.zoomAroundPoint(cameraX, cameraY, oldScale, proposedScale, zoomX, zoomY);
   if (!zoomed) return;

@@ -14,11 +14,16 @@
   // Same guard the wheel handler uses, so anything it can produce can be restored.
   const MIN_SCALE = 1e-12;
   const MAX_SCALE = 1e12;
+  // The zoom range the app allows: 25% to 3000%. Older saves had no limit, so a saved scale outside it is clamped on load.
+  const MIN_ZOOM = 0.25;
+  const MAX_ZOOM = 30;
   const MAX_CAMERA_CSS_PX = 1e9;
 
   function isValidScale(value) {
     return Number.isFinite(value) && value >= MIN_SCALE && value <= MAX_SCALE;
   }
+
+  function clampScale(value) { return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, value)); }
 
   function isValidCamera(value) {
     return Number.isFinite(value) && Math.abs(value) <= MAX_CAMERA_CSS_PX;
@@ -42,13 +47,13 @@
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object' &&
             isValidScale(parsed.scale) && isValidCamera(parsed.cameraX) && isValidCamera(parsed.cameraY)) {
-          return { scale: parsed.scale, cameraX: parsed.cameraX, cameraY: parsed.cameraY, angle: angleOf(parsed.angle) };
+          return { scale: clampScale(parsed.scale), cameraX: parsed.cameraX, cameraY: parsed.cameraY, angle: angleOf(parsed.angle) };
         }
         return { ...DEFAULT_VIEW };
       }
       const legacy = storage ? storage.getItem(LEGACY_ZOOM_KEY) : null;
       const scale = legacy === null || legacy === undefined ? NaN : Number(legacy);
-      return { ...DEFAULT_VIEW, scale: isValidScale(scale) ? scale : DEFAULT_VIEW.scale };
+      return { ...DEFAULT_VIEW, scale: isValidScale(scale) ? clampScale(scale) : DEFAULT_VIEW.scale };
     } catch (_) {
       return { ...DEFAULT_VIEW };
     }
@@ -68,5 +73,5 @@
     }
   }
 
-  return { KEY, LEGACY_ZOOM_KEY, DEFAULT_VIEW, loadView, saveView };
+  return { KEY, LEGACY_ZOOM_KEY, DEFAULT_VIEW, MIN_ZOOM, MAX_ZOOM, clampScale, loadView, saveView };
 });

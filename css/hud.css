@@ -171,6 +171,7 @@
   body:not(.ui-hidden) .toolbar:not(.is-expanded) { opacity:var(--opacity-rest); }
 }
 .custom-cursor.is-over-brush-panel { visibility:hidden; }
+.custom-cursor.is-over-ui { visibility:hidden; }
 
 /* Zoom readout: bottom-left, same panel treatment as the toolbar and HUD. */
 .zoom-indicator {
@@ -223,7 +224,7 @@
 
 /* Receding (mouse and pen only): the HUD rests as a thin bar on its right edge, dimmed to --opacity-rest, and opens when the mouse is near.
    It stays open while the stats drawer is open (the drawer comes before the HUD inside #stats-cluster).
-   The zoom readout and the rotation reset are too small to become a bar, so they only dim.
+   The zoom readout and the rotation reset are too small to become a bar, so they only dim: the zoom readout rests at --opacity-muted, the same as the rule line, and the rotation reset at --opacity-rest.
    The class is-expanded is set by updateRecedingPanels() in js/app/13-render-and-strokes.js.
    Both inset() shapes are written in full so they can animate into each other; do not shorten them. */
 @media (hover: hover) {
@@ -239,7 +240,7 @@
   }
   body:not(.ui-hidden) .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) { opacity: var(--opacity-rest); }
   .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) > * { opacity: 0; visibility: hidden; }
-  body:not(.ui-hidden) .zoom-indicator:not(.is-expanded),
+  body:not(.ui-hidden) .zoom-indicator:not(.is-expanded) { opacity: var(--opacity-muted); }
   body:not(.ui-hidden) .rotation-reset-btn:not(.is-expanded) { opacity: var(--opacity-rest); }
   /* The zoom readout and the rotation reset have no transition of their own, so they take the 0.4s fade here. */
   .zoom-indicator, .rotation-reset-btn { transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart) !important; }

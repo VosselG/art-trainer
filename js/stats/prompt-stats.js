@@ -84,9 +84,9 @@
     const families = snapshot && snapshot.byFamily || {}, types = snapshot && snapshot.byTargetType || {};
     const done = bucket => Math.max(0, Number(bucket && bucket.completed) || 0);
     const shape = { triangle: done(types.Triangle), rectangle: done(types.Square), circle: done(types.Circle), arch: done(types.Arch) };
-    const pattern = { scurve: done(types.SCurve), spiral: done(types.Spiral), figure8: done(types.Figure8), parallel: done(types.ParallelLines) };
+    const pattern = { spiral: done(types.Spiral), figure8: done(types.Figure8), parallel: done(types.ParallelLines) };
     const tally = { line: done(families.direction), angle: done(families.corner), shape, pattern, relationship: done(families.relationship), composition: done(families.composition2d), form: done(families.form) + done(families.formComposition) };
-    tally.total = tally.line + tally.angle + shape.triangle + shape.rectangle + shape.circle + shape.arch + pattern.scurve + pattern.spiral + pattern.figure8 + pattern.parallel + tally.relationship + tally.composition + tally.form;
+    tally.total = tally.line + tally.angle + shape.triangle + shape.rectangle + shape.circle + shape.arch + pattern.spiral + pattern.figure8 + pattern.parallel + tally.relationship + tally.composition + tally.form;
     return tally;
   }
   return { STORAGE_KEY, STORAGE_VERSION, MODES, PROFILES, create, fresh, normalize, completedTally };

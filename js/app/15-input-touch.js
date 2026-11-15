@@ -146,9 +146,9 @@ function applyTouchGestureMove() {
   cameraX += m.cx - touchGesture.lastCx;
   cameraY += m.cy - touchGesture.lastCy;
   const factor = touchGesture.lastDist > 0 ? m.dist / touchGesture.lastDist : 1;
-  const proposedScale = oldScale * factor;
+  const proposedScale = ViewZoom.clampScale(oldScale * factor);
   let zoomed = false;
-  if (factor !== 1 && Number.isFinite(proposedScale) && proposedScale > 1e-12) {
+  if (factor !== 1 && Number.isFinite(proposedScale) && proposedScale > 1e-12 && proposedScale !== oldScale) {
     const next = ViewportMath.zoomAroundPoint(cameraX, cameraY, oldScale, proposedScale, m.cx, m.cy);
     if (next) {
       cameraX = next.cameraX;

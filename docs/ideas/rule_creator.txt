@@ -1,0 +1,14 @@
+Rule creator, and an overhaul of the Rules & notes modal (not built yet; do after the built-in rules exist)
+
+Rule creator
+- Build a rule by chaining conditions together, one after the other, instead of typing the whole wording.
+- Each condition is a short phrase, for example "start from the end of another line", "no more than 3 branching lines", "no crossing lines", "crossing lines allowed".
+- The phrases are scrollable: a strip or list of phrases to pick from, and each pick is added to the end of the rule being built.
+- The chain reads as one sentence, so the finished rule still ends up as plain wording (the same text the rule line shows today).
+- Open points: can a phrase be removed or reordered after it is added; can the user type their own phrase and keep it for later; are some phrases mutually exclusive ("no crossing lines" and "crossing lines allowed").
+
+Rules & notes modal overhaul
+- The modal is too mushed together: the current rule, its wording box, the insights box and list, and past rules all share one scroll.
+- Split it into something more organised (for example separate tabs or views for Rule, Insights and Past rules), or remove it and move the pieces elsewhere.
+- Decide this together with the rule creator, since the creator changes what the Rule part of the modal looks like.
+- Keep the rules and insights stored in the practice-preferences record (no new storage key), so Export all and Import all keep working.

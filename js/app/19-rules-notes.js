@@ -33,6 +33,13 @@ function updateRuleLine() {
   }
 }
 
+// Preset wordings. Clicking one fills the wording box; the rule only starts when the user presses Start rule.
+const BUILT_IN_RULES = [
+  'Start every line from the end of another line. No more than 3 lines may branch from one end. Lines may not cross.',
+  'Start every line from the end of another line. No more than 3 lines may branch from one end. Lines may cross.',
+  'Start every line from the end of the line before it, so the lines form one chain. No branching. Lines may cross.'
+];
+
 function renderRulesView(container) {
   const prefs = practicePreferences?.snapshot();
   const current = currentRuleOf(prefs);
@@ -48,6 +55,15 @@ function renderRulesView(container) {
   textarea.placeholder = 'e.g. Start only from the end of another line. Never cross lines.';
   textarea.setAttribute?.('aria-label', 'Rule');
   container.appendChild(textarea);
+
+  const presets = createStatsSection('Built-in rules', '');
+  for (const wording of BUILT_IN_RULES) {
+    const preset = createStatsElement('button', 'rules-preset', wording);
+    preset.type = 'button';
+    preset.addEventListener('click', () => { textarea.value = wording; textarea.focus?.(); });
+    presets.appendChild(preset);
+  }
+  container.appendChild(presets);
 
   const runAction = action => {
     if (action !== 'stop' && !textarea.value.trim()) {

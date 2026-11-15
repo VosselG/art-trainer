@@ -70,6 +70,7 @@
   function validateSession(p){
     if(!isObj(p)||![1,2,3].includes(p.version)||!['2d','mixed','3d'].includes(p.mode)||!['idle','active','completing'].includes(p.state))return false;
     if(p.version>=2&&!['simple','varied','full'].includes(p.profile))return false;
+    // 'scurve' stays valid so older backups still import; the prompt session falls back to 'mixed'.
     if(p.version>=3&&!['line','shape','angle','arch','pattern','scurve','spiral','figure8','parallel','mixed'].includes(p.category))return false;
     if(p.state!=='idle'&&(!isObj(p.active)||!isObj(p.active.target)||typeof p.active.target.promptId!=='string'||p.active.target.promptId.length>180))return false;
     if(p.version===3){
@@ -188,6 +189,7 @@
     for(const name of TELEMETRY_FIELDS){const value=normalizeSection(name,payload.telemetry[name]);if(!value)errors.push(`Telemetry section “${name}” is invalid.`);else clean.telemetry[name]=value;}
     clean.adaptivePractice=normalizeSection('adaptive',payload.adaptivePractice);if(!clean.adaptivePractice)errors.push('Learning section is invalid or uses an unsupported learner version.');
     clean.preferences=normalizeSection('preferences',payload.preferences);if(!clean.preferences)errors.push('Preferences section is invalid.');
+    // 'scurve' stays valid so older backups still import; the prompt session falls back to 'mixed'.
     const s=payload.promptSelection;if(!isObj(s)||!['line','shape','angle','arch','pattern','scurve','spiral','figure8','parallel','mixed'].includes(s.category)||!['2d','mixed','3d'].includes(s.mode)||!['simple','varied','full'].includes(s.profile))errors.push('Prompt selection preferences are invalid.');else clean.promptSelection={category:s.category,mode:s.mode,profile:s.profile};
     if(included.drawing){clean.drawing=strictDrawing(payload.drawing);if(!clean.drawing)errors.push('Drawing section is invalid.');}else if(payload.drawing!==null)errors.push('Drawing data is present while marked excluded.');
     if(included.canvasRelationships){const rel=payload.canvasRelationships,m=modules();if(!included.drawing||!isObj(rel)||!safeTree(rel)||typeof rel.drawingDigest!=='string'||!isObj(rel.registry)||!m.Relationships.normalizeCanvas(rel.registry))errors.push('Current-canvas relationships are invalid or unbound.');else clean.canvasRelationships={drawingDigest:rel.drawingDigest,registry:m.Relationships.normalizeCanvas(rel.registry)};}else if(payload.canvasRelationships!==null)errors.push('Canvas registry is present while marked excluded.');

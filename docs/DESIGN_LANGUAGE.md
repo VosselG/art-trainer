@@ -56,7 +56,7 @@ Font stack (`css/base-and-toolbar.css`): `Inter, ui-sans-serif, system-ui, -appl
 
 Chart marks use two levels of their own: `--opacity-mark` (`0.5`) for bars and meter fills, and `--opacity-mark-faint` (`0.12`) for guide lines. A mark goes to full strength on hover.
 
-`--opacity-rest` (`0.25`) is the strength of a dimmed panel at rest: Save, Clear, the HUD, the idle prompt card, the brush panel, the zoom readout and the rotation reset when the mouse is away (section 9).
+`--opacity-rest` (`0.25`) is the strength of a dimmed panel at rest: Save, Clear, the HUD, the idle prompt card, the brush panel and the rotation reset when the mouse is away (section 9). The zoom readout rests at `--opacity-muted` (`0.6`), the same as the rule line when no rule is set.
 
 ## 4. Corner radii
 
@@ -133,7 +133,8 @@ On a screen with a mouse or pen, a panel gets out of the way while the pointer i
 | Prompt card, no prompt running | a 12px bar on the right edge, kept at its normal dark fill without a border and dimmed to `--opacity-rest`, the same as the brush panel; the content is hidden |
 | Prompt card, prompt running | only the preview, not dimmed; the frame, title and buttons fade out and the preview glides up to the card's top edge |
 | Brush panel | 12px wide and dimmed to `--opacity-rest`; its white fill still shows the size |
-| Zoom readout, rotation reset | dimmed to `--opacity-rest` |
+| Zoom readout | dimmed to `--opacity-muted`, the same as the rule line |
+| Rotation reset | dimmed to `--opacity-rest` |
 | Rule line, stats drawer, storage warning | do not recede |
 
 - A bar is cut with `clip-path` (the panel keeps its size and place), has 6px corners and no border. The brush panel is the one panel that changes its real width.
