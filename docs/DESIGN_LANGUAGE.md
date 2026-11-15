@@ -62,8 +62,8 @@ Exception: titles set in Passion One use `400` (Regular), never `600`: only the 
 | `--opacity-secondary` | `0.85` | supporting text that should still read easily: icons, messages, a set rule |
 | `--opacity-muted` | `0.6` | labels beside values, idle buttons, meta lines |
 | `--opacity-faint` | `0.4` | hints, notes, group labels, disabled buttons |
-| `--opacity-dim` | `0.7` | the dim behind the notes box, and the strength of the cutout title (a `--bg-color` layer fading to this strength) |
-| `--opacity-dim-deep` | `0.75` | the dim outside the notes title: a second `--bg-color` layer over the `--opacity-dim` layer (about 0.17 alpha at the current `--opacity-dim`, worked out with `calc`) |
+| `--opacity-dim` | `0.6` | the dim behind the notes box, and the strength of the cutout title (a `--bg-color` layer fading to this strength) |
+| `--opacity-dim-deep` | `0.75` | the dim outside the notes title: a second `--bg-color` layer over the `--opacity-dim` layer (about 0.375 alpha at the current `--opacity-dim`, worked out with `calc`) |
 
 Chart marks use two levels of their own: `--opacity-mark` (`0.5`) for bars and meter fills, and `--opacity-mark-faint` (`0.12`) for guide lines. A mark goes to full strength on hover.
 
@@ -172,7 +172,7 @@ On a screen with a mouse or pen, a panel gets out of the way while the pointer i
 ## 10. Dim with a cutout title
 
 - A modal that dims the screen may name itself with a title that is a cutout in the dim instead of text on top of it. Used only by the notes box for now.
-- The dim outside the title is `--opacity-dim-deep` (75%); the letters are dimmed only `--opacity-dim` (70%), so over a white canvas they read as a lighter title. The title is built from two `--bg-color` layers (`::before` and `::after` of `.notes-overlay`); the second has a mask that leaves the letters out.
+- The dim outside the title is `--opacity-dim-deep` (75%); the letters are dimmed only `--opacity-dim` (60%), so over a white canvas they read as a lighter title. The title is built from two `--bg-color` layers (`::before` and `::after` of `.notes-overlay`); the second has a mask that leaves the letters out.
 - The title is the word (Fascinate, capitals; the cutout is the one place Fascinate is used, the modal titles stay Passion One), drawn as an SVG path in a data-URI mask, not as text, because a mask image cannot load web fonts. If the word or the font changes, redraw the path from the font file `fonts/fascinate-latin-400-normal.woff2` (Python fontTools: outline the glyphs, scale the ink to 700 units wide, flip the y axis).
 - It is narrower than the modal's maximum width (700px against 772px), and is centred on the screen, in the same centre as the modal, behind it. The box is drawn above it, so a long text covers it.
 - It fades with the rest of the modal: opacity only, 300ms, ease-out quart.

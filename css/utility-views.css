@@ -150,7 +150,7 @@
 .notes-overlay::before { content:''; position:absolute; inset:0; background:var(--bg-color); opacity:0; transition:opacity 0.3s var(--ease-out-quart); }
 .notes-overlay.is-open::before { opacity:var(--opacity-dim); }
 /* Title cutout: a second dim layer over everything except the letters NOTES (Fascinate, drawn as a path so no font has to load; redraw it from fonts/fascinate-latin-400-normal.woff2 if the word changes).
-   0.7 + about 0.17 black layers make the 75% dim outside the title; inside the letters only the first layer shows, so they are dimmed 70%.
+   0.6 + 0.375 black layers make the 75% dim outside the title; inside the letters only the first layer shows, so they are dimmed 60%.
    The box (z-index 1) sits above both layers, so a long note covers the title. */
 .notes-overlay { --notes-title-width: min(700px, calc(100vw - 96px)); }
 .notes-overlay::after { content:''; position:absolute; inset:0; background:var(--bg-color); opacity:0; transition:opacity 0.3s var(--ease-out-quart);
