@@ -22,12 +22,13 @@ Internal keys such as `StraightRun`, `Square`, `angle` are unchanged; this gloss
 | Time since last Export all | **Last backed up** | Last export request |
 | Relationship counts | **relationships** | observations |
 | A practice rule the user sets (its strokes are counted) | **Rule**, with its **strokes** count | — |
-| The drawer view for rules | **Rules & notes** | — |
+| The drawer view for rules | **Rules** | — |
 | Rules that were replaced or stopped | **Past rules** | — |
 | A short note the user writes about something noticed | **Insight** | — |
+| What is written in the notes box (hold the right button still). Stored internally as an insight (key `insights`); not shown anywhere yet | **Note** | — |
 | The soft ring that travels out when a prompt is completed | **Ripple** (setting: **Ripple when a prompt is completed**) | — |
 | The Settings group for the drawing canvas | **Canvas** (group note: Visual only) | — |
 | The card that offers things to draw, its title when no prompt is running, and its HUD button | **Prompts** (reset row: **Prompt statistics**) | Prompt Randomizer, Randomizer, What should I draw? |
 | Confirming a reset or a delete | the first click shows **Cancel** and the action's name again in red (**Reset**, **Delete**); it waits, with no timer | Confirm delete |
 | The three new prompt chips | **Spiral**, **Figure-8**, **Parallel lines** (one chip each). Internal keys `spiral`, `figure8`, `parallel`, `Spiral`, `Figure8`, `ParallelLines` are unchanged. `scurve` and `SCurve` are kept only so old saves and backups load (the S-curve chip was removed). "Pattern" is not shown anywhere; the key `pattern` is only the internal name for "any of the three" (used by Mixed) | — |
-| **Built-in rules** | The three preset rule wordings in the Rules & notes view. Clicking one fills the wording box; it does not start the rule | — |
+| **Built-in rules** | The three preset rule wordings in the Rules view. Clicking one fills the wording box; it does not start the rule | — |

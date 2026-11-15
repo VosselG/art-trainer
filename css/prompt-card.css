@@ -11,7 +11,8 @@
   --prompt-preview-width: 220px;
   --prompt-card-padding: 12px;
   --prompt-header-height: 31px;
-  width: min(calc(var(--prompt-preview-width) + 2 * var(--prompt-card-padding)), calc(100vw - 32px));
+  --panel-open-width: min(calc(var(--prompt-preview-width) + 2 * var(--prompt-card-padding)), calc(100vw - 32px));
+  width: var(--panel-open-width);
   max-height: min(560px, calc(100vh - 32px));
   overflow: auto;
   overflow-x: hidden;
@@ -19,8 +20,8 @@
   padding: var(--prompt-card-padding);
   border: 1px solid var(--panel-border);
   border-radius: 10px;
-  background: var(--panel-bg-solid);
-  box-shadow: var(--shadow-raised);
+  background: var(--panel-bg);
+  box-shadow: var(--shadow-panel);
   pointer-events: auto;
   display: grid;
   gap: 8px;
@@ -28,7 +29,7 @@
 .prompt-card[hidden] { display: none; }
 .prompt-card-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; min-height:var(--prompt-header-height); }
 .prompt-card-header > div:first-child { min-width:0; flex:1; }
-.prompt-title { margin-top:2px; font-size:var(--font-md); font-weight:600; line-height:1.2; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.prompt-title { margin-top:2px; font-family:var(--font-title); text-transform:uppercase; font-size:var(--font-md); font-weight:400; line-height:1.2; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .prompt-idle { display:grid; align-content:start; gap:9px; }
 .prompt-active { display:grid; gap:6px; min-height:0; }
 .prompt-mode-selector { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; }
@@ -73,26 +74,28 @@
   .prompt-station { top:12px; right:12px; }
   .prompt-card { max-height:calc(100vh - 24px); }
   .prompt-active { gap:4px; }
-  .prompt-card { --prompt-preview-width:160px; width:min(244px, calc(100vw - 32px)); }
+  .prompt-card { --prompt-preview-width:160px; --panel-open-width:min(244px, calc(100vw - 32px)); }
 }
 @media (prefers-reduced-motion:reduce) { .prompt-card { scroll-behavior:auto; } }
 
 /* Receding (mouse and pen only). No prompt running: the card rests as a thin bar on its right edge, dimmed to --opacity-rest.
    Prompt running (has-active-prompt, set in renderPromptCard): the card chrome fades out and the preview glides up as the header,
    the 8px gap and the top and bottom padding collapse to 0. The preview is not dimmed. The frame, title and buttons come back when the mouse is near. The class is-expanded is set by updateRecedingPanels() in js/app/13-render-and-strokes.js.
-   Both inset() shapes are written in full so they can animate into each other; do not shorten them. */
+   The bar changes its real width like the brush panel (constant radius, overflow: hidden), so the border, shadow and corners travel with the edge. */
 @media (hover: hover) {
   .prompt-card {
-    clip-path: inset(-48px -48px -48px -48px round 0px);
-    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), clip-path 0.4s var(--ease-out-quart), border-radius 0.4s var(--ease-out-quart), background-color 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), box-shadow 0.4s var(--ease-out-quart), padding-top 0.4s var(--ease-out-quart), padding-bottom 0.4s var(--ease-out-quart), row-gap 0.4s var(--ease-out-quart) !important;
+    padding-left: 0;
+    padding-right: 0;
+    justify-content: end;
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), background-color 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), box-shadow 0.4s var(--ease-out-quart), padding-top 0.4s var(--ease-out-quart), padding-bottom 0.4s var(--ease-out-quart), row-gap 0.4s var(--ease-out-quart) !important;
   }
   .prompt-card > *, .prompt-actions { transition: opacity 0.4s var(--ease-out-quart), visibility 0.4s var(--ease-out-quart); }
+  .prompt-card > * { flex: none; width: calc(var(--panel-open-width) - 2 * var(--prompt-card-padding) - 2px); margin-right: var(--prompt-card-padding); }
   .prompt-reference { transition: background-color 0.4s var(--ease-out-quart); }
   .prompt-card.has-active-prompt .prompt-card-header { height: var(--prompt-header-height); min-height: 0; overflow: hidden; transition: opacity 0.4s var(--ease-out-quart), visibility 0.4s var(--ease-out-quart), height 0.4s var(--ease-out-quart); }
 
   .prompt-card:not(.has-active-prompt):not(.is-expanded) {
-    clip-path: inset(0px 0px 0px calc(100% - 12px) round 6px);
-    border-radius: 6px;
+    width: 12px;
     border-color: transparent;
     overflow-y: hidden;
   }

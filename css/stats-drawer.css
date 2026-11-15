@@ -38,7 +38,7 @@
   border: 1px solid var(--panel-border);
   border-radius: 12px;
   padding: 16px;
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--shadow-panel);
   animation: stats-drawer-enter 130ms var(--ease-out-quart) both;
 }
 
@@ -187,6 +187,7 @@
   text-transform: uppercase;
 }
 
+.stats-drawer .variation-section-head > :first-child { font-family: var(--font-title); font-weight: 400; }
 .stats-drawer .variation-section-head > :first-child { opacity: var(--opacity-muted); }
 
 .stats-drawer .variation-range {

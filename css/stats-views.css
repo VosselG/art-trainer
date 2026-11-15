@@ -23,6 +23,8 @@
 }
 
 .variation-eyebrow {
+  font-family: var(--font-title);
+  font-weight: 400;
   font-size: var(--font-xs);
   text-transform: uppercase;
   letter-spacing: 0.1em;
@@ -31,9 +33,11 @@
 
 .variation-title {
   margin-top: 3px;
+  font-family: var(--font-title);
+  text-transform: uppercase;
   font-size: var(--font-lg);
-  font-weight: 600;
-  letter-spacing: -0.01em;
+  font-weight: 400;
+  letter-spacing: 0;
 }
 
 .variation-close {

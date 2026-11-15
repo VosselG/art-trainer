@@ -4,7 +4,8 @@
   position: absolute;
   bottom: 24px;
   right: 24px;
-  width: 188px;
+  --panel-open-width: 188px;
+  width: var(--panel-open-width);
   box-sizing: border-box;
   background-color: var(--panel-bg);
   border: 1px solid var(--panel-border);
@@ -60,6 +61,8 @@
 
 .hud-group-label {
   padding: 0 2px;
+  font-family: var(--font-title);
+  font-weight: 400;
   font-size: var(--font-xs);
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -186,7 +189,6 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--text-color);
-  opacity: var(--opacity-secondary);
   box-shadow: var(--shadow-panel);
   pointer-events: none;
   z-index: 100;
@@ -219,23 +221,25 @@
   z-index: 100;
 }
 .rotation-reset-btn[hidden] { display: none; }
-.rotation-reset-btn:hover { background: var(--surface-2); }
+.rotation-reset-btn:hover { background-image: linear-gradient(var(--surface-2), var(--surface-2)); }
 .rotation-reset-btn:active { transform: translateY(1px); }
 
 /* Receding (mouse and pen only): the HUD rests as a thin bar on its right edge, dimmed to --opacity-rest, and opens when the mouse is near.
    It stays open while the stats drawer is open (the drawer comes before the HUD inside #stats-cluster).
    The zoom readout and the rotation reset are too small to become a bar, so they only dim: the zoom readout rests at --opacity-muted, the same as the rule line, and the rotation reset at --opacity-rest.
-   The class is-expanded is set by updateRecedingPanels() in js/app/13-render-and-strokes.js.
-   Both inset() shapes are written in full so they can animate into each other; do not shorten them. */
+   The bar changes its real width like the brush panel (constant radius, overflow: hidden), so the border, shadow and corners travel with the edge.
+   The class is-expanded is set by updateRecedingPanels() in js/app/13-render-and-strokes.js. */
 @media (hover: hover) {
   .shape-hud {
-    clip-path: inset(-48px -48px -48px -48px round 0px);
-    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), clip-path 0.4s var(--ease-out-quart), border-radius 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart) !important;
+    padding-left: 0;
+    padding-right: 0;
+    align-items: flex-end;
+    overflow: hidden;
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart) !important;
   }
-  .shape-hud > * { transition: opacity 0.4s var(--ease-out-quart), visibility 0.4s var(--ease-out-quart); }
+  .shape-hud > * { flex: none; width: calc(var(--panel-open-width) - 18px); margin-right: 8px; transition: opacity 0.4s var(--ease-out-quart), visibility 0.4s var(--ease-out-quart); }
   .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) {
-    clip-path: inset(0px 0px 0px calc(100% - 12px) round 6px);
-    border-radius: 6px;
+    width: 12px;
     border-color: transparent;
   }
   body:not(.ui-hidden) .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) { opacity: var(--opacity-rest); }

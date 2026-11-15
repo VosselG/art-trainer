@@ -1,3 +1,7 @@
+/* Fonts: local files so the app works from file://. Latin subset only. */
+@font-face { font-family: "Manrope"; src: url("../fonts/manrope-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; font-style: normal; font-display: swap; }
+@font-face { font-family: "Passion One"; src: url("../fonts/passion-one-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-style: normal; font-display: swap; }
+
 :root {
   /* Colours */
   --bg-color: #000000;
@@ -21,15 +25,19 @@
   --opacity-mark: 0.5;
   --opacity-mark-faint: 0.12;
   --opacity-rest: 0.25;
+  --opacity-dim: 0.7;
+  --opacity-dim-deep: 0.75;
   /* Text sizes */
   --font-xs: 10px;
   --font-sm: 11px;
   --font-md: 13px;
   --font-lg: 19px;
   --font-xl: 30px;
+  /* Font families */
+  --font-body: Manrope, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-title: "Passion One", Manrope, ui-sans-serif, system-ui, sans-serif;
   /* Shadows */
   --shadow-panel: 0 4px 12px rgba(0, 0, 0, 0.2);
-  --shadow-raised: 0 10px 30px rgba(0, 0, 0, 0.35);
   /* Motion */
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
 }
@@ -41,7 +49,7 @@
 }
 
 body {
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--font-body);
   background-color: var(--bg-color);
   color: var(--text-color);
   overflow: hidden;
@@ -168,7 +176,8 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   color: var(--text-color);
-  width: 48px;
+  --panel-open-width: 48px;
+  width: var(--panel-open-width);
   height: 48px;
   border-radius: 12px;
   display: flex;
@@ -181,12 +190,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 }
 
 .top-left-save:hover {
-  background: var(--surface-2);
-  transform: translateY(-2px);
-}
-
-.top-left-save:active {
-  transform: translateY(1px);
+  background-image: linear-gradient(var(--surface-2), var(--surface-2));
 }
 
 .top-left-clear {
@@ -196,7 +200,8 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   background: var(--panel-bg);
   border: 1px solid var(--panel-border);
   color: var(--text-color);
-  width: 48px;
+  --panel-open-width: 48px;
+  width: var(--panel-open-width);
   height: 48px;
   border-radius: 12px;
   display: flex;
@@ -209,28 +214,24 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
 }
 
 .top-left-clear:hover {
-  background: var(--danger-surface-strong);
+  background-image: linear-gradient(var(--danger-surface-strong), var(--danger-surface-strong));
   color: var(--danger);
   border-color: var(--danger-border);
-  transform: translateY(-2px);
-}
-
-.top-left-clear:active {
-  transform: translateY(1px);
 }
 
 /* Receding (mouse and pen only): Save and Clear rest as thin bars on their left edge, dimmed to --opacity-rest, and open when the mouse is near.
-   The class is-expanded is set by updateRecedingPanels() in js/app/13-render-and-strokes.js.
-   Both inset() shapes are written in full so they can animate into each other; do not shorten them. */
+   The bar changes its real width like the brush panel (constant radius, overflow: hidden), so the border, shadow and corners travel with the edge.
+   The class is-expanded is set by updateRecedingPanels() in js/app/13-render-and-strokes.js. */
 @media (hover: hover) {
   .top-left-save, .top-left-clear {
-    clip-path: inset(-48px -48px -48px -48px round 0px);
-    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), clip-path 0.4s var(--ease-out-quart), border-radius 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), color 0.2s var(--ease-out-quart) !important;
+    padding: 0;
+    justify-content: flex-start;
+    overflow: hidden;
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), color 0.2s var(--ease-out-quart) !important;
   }
-  .top-left-save svg, .top-left-clear svg { transition: opacity 0.4s var(--ease-out-quart); }
+  .top-left-save svg, .top-left-clear svg { flex: none; margin-left: 11px; transition: opacity 0.4s var(--ease-out-quart); }
   .top-left-save:not(.is-expanded), .top-left-clear:not(.is-expanded) {
-    clip-path: inset(0px calc(100% - 12px) 0px 0px round 6px);
-    border-radius: 6px;
+    width: 12px;
     border-color: transparent;
     pointer-events: none;
   }

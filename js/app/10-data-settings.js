@@ -570,6 +570,21 @@ function renderSettingsView(container) {
   appendResetRow(section, 'Reset tracing preferences', 'trace-preferences',
       'Returns tracing to off, 15% opacity, 320 px, and behind the strokes.');
   container.appendChild(section);
+  section = createStatsSection('Interface', 'Visual only');
+  const panelsOption = createStatsElement('label', 'settings-option-row');
+  const panelsToggle = createStatsElement('input', 'settings-option-checkbox');
+  panelsToggle.type = 'checkbox';
+  panelsToggle.checked = practicePreferences ? practicePreferences.getPanelsRecede() : false;
+  panelsToggle.addEventListener('change', () => {
+    if (practicePreferences) practicePreferences.setPanelsRecede(!!panelsToggle.checked);
+    if (typeof updateRecedingPanels === 'function') updateRecedingPanels();
+    statsDrawerState.backupMessage = 'Interface preference updated. Storage status is shown above.';
+    renderStatsDrawer();
+  });
+  panelsOption.appendChild(panelsToggle);
+  panelsOption.appendChild(createStatsElement('span', '', 'Panels thin out when the mouse is away'));
+  section.appendChild(panelsOption);
+  container.appendChild(section);
   section = createStatsSection('Canvas', 'Visual only');
   const rippleOption = createStatsElement('label', 'settings-option-row');
   const rippleToggle = createStatsElement('input', 'settings-option-checkbox');

@@ -1,6 +1,4 @@
-// --- Rules & notes: the current-rule line on the canvas and the Rules & notes drawer view ---
-
-let insightDraft = '';
+// --- Rules: the current-rule line on the canvas and the Rules drawer view ---
 
 function currentRuleOf(prefs) {
   const items = prefs && prefs.rules ? prefs.rules.items : [];
@@ -29,7 +27,7 @@ function updateRuleLine() {
     count.textContent = '';
     count.hidden = true;
     line.classList.remove('has-rule');
-    line.title = 'Rules & notes';
+    line.title = 'Rules';
   }
 }
 
@@ -94,66 +92,6 @@ function renderRulesView(container) {
     actions.appendChild(makeButton('Start rule', 'start'));
   }
   container.appendChild(actions);
-
-  const insights = prefs ? prefs.insights.items : [];
-  const insightSection = createStatsSection('Insights', insights.length ? String(insights.length) : 'No data yet');
-  const insightBox = createStatsElement('textarea', 'rules-textarea');
-  insightBox.maxLength = 500;
-  insightBox.value = insightDraft;
-  insightBox.placeholder = 'What did you notice?';
-  insightBox.setAttribute?.('aria-label', 'Insight');
-  insightBox.addEventListener('input', () => { insightDraft = insightBox.value; });
-  insightSection.appendChild(insightBox);
-  const addButton = createStatsElement('button', 'settings-button', 'Add insight');
-  addButton.type = 'button';
-  addButton.addEventListener('click', () => {
-    if (!insightBox.value.trim()) {
-      insightBox.focus?.();
-      return;
-    }
-    if (!practicePreferences.addInsight(insightBox.value)) return;
-    insightDraft = '';
-    practicePreferences.flush();
-    renderStatsDrawer();
-  });
-  const addRow = createStatsElement('div', 'settings-backup-actions');
-  addRow.appendChild(addButton);
-  insightSection.appendChild(addRow);
-
-  // Same confirm pattern as the Settings reset rows: Delete, then Cancel or a red Delete. No timer.
-  // The first click swaps the buttons in place (no re-render), so the list does not jump and unsaved wording is kept.
-  const makeDeleteControls = id => {
-    const actions = createStatsElement('div', 'settings-reset-actions');
-    const makeControl = (label, className, onClick) => {
-      const button = createStatsElement('button', className, label);
-      button.type = 'button';
-      button.addEventListener('click', onClick);
-      return button;
-    };
-    const showDelete = () => { actions.replaceChildren(makeControl('Delete', 'settings-button', showConfirm)); };
-    const showConfirm = () => {
-      actions.replaceChildren(
-        makeControl('Cancel', 'settings-button', showDelete),
-        makeControl('Delete', 'settings-button is-danger', () => {
-          if (!practicePreferences.deleteInsight(id)) return;
-          practicePreferences.flush();
-          renderStatsDrawer();
-        }));
-    };
-    showDelete();
-    return actions;
-  };
-
-  for (const item of [...insights].reverse()) {
-    const row = createStatsElement('div', 'rules-past-row');
-    row.appendChild(createStatsElement('div', 'rules-past-text', item.text));
-    const rule = item.ruleId === null ? null : prefs.rules.items.find(r => r.id === item.ruleId);
-    const ruleLabel = item.ruleId === null ? 'no rule' : `${rule ? rule.text : 'Rule'} at ${item.ruleStrokes.toLocaleString()} strokes`;
-    row.appendChild(createStatsElement('div', 'rules-past-meta', `${formatRuleDate(item.atMs)} · ${ruleLabel}`));
-    row.appendChild(makeDeleteControls(item.id));
-    insightSection.appendChild(row);
-  }
-  container.appendChild(insightSection);
 
   const past = items.filter(item => item.endedAtMs !== null).reverse();
   const pastSection = createStatsSection('Past rules', past.length ? String(past.length) : 'No data yet');

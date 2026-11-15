@@ -78,7 +78,8 @@ function renderShortcutsView(container) {
     ]],
     ['Interface', [
       ['Hide or show interface', 'F12'],
-      ['Close a panel', 'Esc'],
+      ['Write a note', 'Hold right button still'],
+      ['Close a panel or note', 'Esc'],
       ['This list', '?']
     ]]
   ];
@@ -166,8 +167,8 @@ function renderStatsDrawer() {
     renderShortcutsView(content);
   } else if (statsDrawerState.mode === 'rules') {
     if (eyebrow) eyebrow.textContent = 'Practice';
-    title.textContent = 'Rules & notes';
-    panel.setAttribute?.('aria-label', 'Rules and notes');
+    title.textContent = 'Rules';
+    panel.setAttribute?.('aria-label', 'Rules');
     content.classList.add('rules-view');
     renderRulesView(content);
   }

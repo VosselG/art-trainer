@@ -1,0 +1,27 @@
+Make the whole interface responsive for three kinds of screen: phone, tablet and PC.
+
+Why:
+- The app is meant to run on a PC, a tablet and a phone (see pen_and_touch_support.txt), but the panels were built and checked on a PC window only.
+- Save, Clear, the HUD and the prompt card open to fixed widths (--panel-open-width), 24px from the screen edges. At about 400px wide an open HUD or prompt card could take most of the screen or overlap another panel. This has not been checked.
+- The notes box title cutout (ART_TRAINER_NOTES_TITLE_CUTOUT_PLAN.md) is built to shrink with the window, but has only been tried at one size.
+
+What to cover:
+- Three sizes to design for and test: phone (about 400px wide, portrait and landscape), tablet (about 800 to 1100px wide), PC (anything larger).
+- Every panel: brush panel, Save, Clear, rule line, prompt card, HUD, stats drawer and all its views (History, Relationships, Settings, Shortcuts, Rules, shape views), zoom readout, rotation reset, storage warning, notes box and its title.
+- No overlap between panels, no horizontal page scroll, nothing cut off, at full width, at a narrow window and at a short window (about 400px high).
+- Touch targets big enough for a finger on phone and tablet.
+- Panels that recede (Settings -> Interface) only work with a mouse or pen. On a touch screen decide what the panels do: stay open, or collapse behind a button so the canvas keeps room to draw.
+- On a phone the drawing area is small. Decide which panels are shown at once and which hide until asked for.
+
+Rules to keep (docs/DESIGN_LANGUAGE.md):
+- Same radii, borders, colours, font and ease-out quart motion on every size.
+- Things that change size really change size (no sliding masks).
+- No feedback, scores or gating added for small screens.
+- Still runs by double-clicking index.html: classic scripts, no build step, plain CSS media queries only.
+
+Open questions for the owner:
+- Which sizes matter most, and is phone portrait needed or only landscape?
+- On a phone, should the stats drawer cover the whole screen?
+- Should the layout follow the window size, or the device type (touch or mouse)?
+
+Not planned yet. First step would be a hand-check of today's panels at 400px wide and 400px high, listing what overlaps, then a plan in docs/implementation-plans/.

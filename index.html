@@ -54,7 +54,7 @@
   </div>
 
   <div id="zoom-indicator" class="zoom-indicator ui-element" title="Zoom level">100%</div>
-  <button id="rule-line" class="rule-line ui-element" type="button" title="Rules &amp; notes" aria-label="Rules and notes"><span id="rule-line-text" class="rule-line-text">Set a rule</span><span id="rule-line-count" class="rule-line-count" hidden></span></button>
+  <button id="rule-line" class="rule-line ui-element" type="button" title="Rules" aria-label="Rules"><span id="rule-line-text" class="rule-line-text">Set a rule</span><span id="rule-line-count" class="rule-line-count" hidden></span></button>
 
   <button id="rotation-reset-btn" class="rotation-reset-btn ui-element" aria-label="Reset rotation" title="Reset rotation" hidden>
     <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -145,6 +145,8 @@
     </div>
   </div>
 
+  <div id="notes-overlay" class="notes-overlay" hidden><textarea id="notes-box" class="notes-box" maxlength="8000" spellcheck="false" aria-label="Note"></textarea></div>
+
   <script src="config.js"></script>
   <script src="lib/pdollar.js"></script>
   <script src="js/core/storage-adapter.js"></script>
@@ -206,6 +208,7 @@
   <script src="js/app/18-autosave-export.js"></script>
   <script src="js/app/19-rules-notes.js"></script>
   <script src="js/app/20-stroke-ripple.js"></script>
+  <script src="js/app/21-notes-modal.js"></script>
 </body>
 
 </html>

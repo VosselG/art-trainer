@@ -1,0 +1,12 @@
+AI judge for complex prompt results (just an idea, not decided, may never be built)
+
+The idea
+- Use a decision-making AI model to judge the result of later, more complex prompts, such as a head or a full drawing, where the current shape matching cannot tell whether the prompt was done.
+- Models the owner named: Liquid's "D1 omni", or a "visual decision making 2B" model. (Names as the owner gave them; check the real model names and sizes before relying on them.)
+- This only becomes worth considering if the game gets more complex than it is now. For lines, corners, arches and basic shapes the current recognisers are enough.
+
+Open points to settle if this is ever picked up
+- Offline-first: the app must run from file:// with no server, no network and no analytics (see .agents/AGENTS.md and the project overview). A model would have to run fully on the device (for example in the browser), with no network call, or the idea does not fit the app.
+- Project philosophy: the app gives no correctness or quality feedback and has no progress gating. The judge would have to decide only "was this prompt completed" (the same plain yes or no that completes a prompt today), never a score, grade or "good/bad" mark, and nothing may unlock because of it.
+- Size and speed: a model of this kind is large next to a plain-JS app with no build step; check whether it can load from a local file and run fast enough without freezing drawing.
+- Where it would plug in: the same place prompt completion is decided today (prompt matcher and attempt evaluator), as an optional extra for the complex prompt categories only.

@@ -593,13 +593,37 @@ const recedingPanels = [brushPanel, document.getElementById('download-btn'), doc
 // A panel that was just shown stays open until the mouse has visited it or a stroke starts.
 const heldOpenPanels = new Set();
 let brushPanelDragging = false, recedingPointer = null;
+// A bar's full width is --panel-open-width, which can be a min() that JavaScript cannot read as pixels.
+// So a hidden probe (one per panel, made on first use) is measured instead.
+const panelOpenWidthProbes = new Map();
+function panelOpenWidth(panel) {
+  let probe = panelOpenWidthProbes.get(panel);
+  if (!probe) {
+    probe = document.createElement('span');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:absolute; visibility:hidden; pointer-events:none; height:0;';
+    probe.style.setProperty('width', 'var(--panel-open-width)', 'important');
+    panel.appendChild(probe);
+    panelOpenWidthProbes.set(panel, probe);
+  }
+  return probe.offsetWidth;
+}
 function panelOpenRect(panel) {
   const rect = panel.getBoundingClientRect();
-  // The brush panel changes its real width, so its open width comes from its CSS variable. The others keep their full box at rest.
-  const right = panel === brushPanel
-    ? rect.left + (parseFloat(getComputedStyle(panel).getPropertyValue('--brush-panel-width')) || 48)
-    : rect.right;
-  return { left: rect.left, top: rect.top, right, bottom: rect.bottom };
+  // At rest the bars are 12px wide, so the near zone uses each panel's full open width. The brush panel reads its own variable.
+  // Save and Clear grow to the right (left edge fixed); the HUD and the prompt card grow to the left (right edge fixed).
+  // The zoom readout and the rotation reset keep their own box.
+  if (panel === brushPanel) {
+    const right = rect.left + (parseFloat(getComputedStyle(panel).getPropertyValue('--brush-panel-width')) || 48);
+    return { left: rect.left, top: rect.top, right, bottom: rect.bottom };
+  }
+  if (panel.id === 'download-btn' || panel.id === 'clear-btn') {
+    return { left: rect.left, top: rect.top, right: rect.left + panelOpenWidth(panel), bottom: rect.bottom };
+  }
+  if (panel.id === 'shape-hud' || panel === promptCardPanel) {
+    return { left: rect.right - panelOpenWidth(panel), top: rect.top, right: rect.right, bottom: rect.bottom };
+  }
+  return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
 }
 function pointerWithin(rect, margin) {
   const p = recedingPointer;
@@ -607,6 +631,8 @@ function pointerWithin(rect, margin) {
 }
 function updateRecedingPanels() {
   const busy = isDrawing || isPanning;
+  // With the Settings → Interface setting off (the default), every panel counts as open.
+  const recede = typeof practicePreferences !== 'undefined' && !!practicePreferences && practicePreferences.getPanelsRecede();
   for (const panel of recedingPanels) {
     const dragging = panel === brushPanel && brushPanelDragging;
     let near = false, inside = false;
@@ -616,7 +642,7 @@ function updateRecedingPanels() {
       inside = near && pointerWithin(rect, 0);
     }
     if (busy || near || panel.hidden) heldOpenPanels.delete(panel);
-    panel.classList.toggle('is-expanded', dragging || near || heldOpenPanels.has(panel));
+    panel.classList.toggle('is-expanded', !recede || dragging || near || heldOpenPanels.has(panel));
     if (panel === brushPanel) customCursor?.classList.toggle('is-over-brush-panel', dragging || inside);
   }
 }

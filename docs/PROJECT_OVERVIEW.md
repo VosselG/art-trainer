@@ -55,13 +55,14 @@ Positions come from `index.html` and the stylesheets. The screen is a full-windo
 +--------------------------------------------------------------------+
 ```
 
-- **Top left:** **Save as PNG** and **Clear Canvas** (`#download-btn`, `#clear-btn` in `index.html`). Both are `.ui-element`. When the mouse is away each rests as a thin bar on its left edge, and opens when the mouse is near (see Receding panels in section 3).
-- **Left middle:** the toolbar (`.toolbar.ui-element`, `left: 24px`, vertically centred) is a 48 px wide, 280 px tall panel, as wide as the Save and Clear buttons. It is the brush-size slider (`#brush-size`, 1 to 100): a white fill rises from the bottom with the value, and pressing or dragging anywhere on the panel sets the size. The number with "px" under it is centred in the panel and inverts where the fill is behind it (`.size-display`, `.size-display-inverted`, `--size-fill`). The mouse wheel over the panel still changes the size by 1. When the mouse is away the panel is thin (12 px, a quarter of its width) with the number faded out. It grows to 48 px, and the number fades in, when the mouse is within about 48 px of it or while the slider is dragged. It never opens during a stroke or a pan, even when the stroke passes over it, and it stays full width on touch-only screens. The brush cursor ring is hidden while the pointer is over the panel. The ring is hidden over every panel (anything with `.ui-element`, and the storage warning). The thin panel is also dimmed to 25% opacity and returns to full opacity when the mouse is near.
-- **Top centre:** the **rule line** (`#rule-line`) with the text `Rule: <text>` (or `Set a rule`) and the stroke count (`#rule-line-count`). Clicking it opens the Rules & notes drawer view.
-- **Top right:** the **prompt station** (`.prompt-station`, `top: 24px; right: 24px`) containing the prompt card (`#prompt-card`). It holds the category chips, **Start practice**, the **Completed** details, and the active prompt with its buttons. When the mouse is away the card rests as a thin bar on its right edge; while a prompt is running, only its preview stays.
-- **Bottom right:** the **HUD** (`#shape-hud`) with the shape rows (Triangle, Square/Rectangle, Circle), the practice rows (Strokes, Distance, Corners) and the **utility button strip** (`.hud-utility-strip`). The utility buttons are Prompts, Relationships, History, Settings and **Shortcuts** (`?`). The stats drawer (`#stats-drawer`) opens to the left of the HUD inside `#stats-cluster`. When the mouse is away and the drawer is closed, the HUD rests as a thin bar on its right edge.
+- **Top left:** **Save as PNG** and **Clear Canvas** (`#download-btn`, `#clear-btn` in `index.html`). Both are `.ui-element`. When the mouse is away each rests as a thin bar on its left edge (when Settings → Interface → Panels thin out is on), and opens when the mouse is near (see Receding panels in section 3).
+- **Left middle:** the toolbar (`.toolbar.ui-element`, `left: 24px`, vertically centred) is a 48 px wide, 280 px tall panel, as wide as the Save and Clear buttons. It is the brush-size slider (`#brush-size`, 1 to 100): a white fill rises from the bottom with the value, and pressing or dragging anywhere on the panel sets the size. The number with "px" under it is centred in the panel and inverts where the fill is behind it (`.size-display`, `.size-display-inverted`, `--size-fill`). The mouse wheel over the panel still changes the size by 1. When the mouse is away the panel is thin (12 px, a quarter of its width, when Settings → Interface → Panels thin out is on) with the number faded out. It grows to 48 px, and the number fades in, when the mouse is within about 48 px of it or while the slider is dragged. It never opens during a stroke or a pan, even when the stroke passes over it, and it stays full width on touch-only screens. The brush cursor ring is hidden while the pointer is over the panel. The ring is hidden over every panel (anything with `.ui-element`, and the storage warning). The thin panel is also dimmed to 25% opacity and returns to full opacity when the mouse is near.
+- **Top centre:** the **rule line** (`#rule-line`) with the text `Rule: <text>` (or `Set a rule`) and the stroke count (`#rule-line-count`). Clicking it opens the Rules drawer view.
+- **Top right:** the **prompt station** (`.prompt-station`, `top: 24px; right: 24px`) containing the prompt card (`#prompt-card`). It holds the category chips, **Start practice**, the **Completed** details, and the active prompt with its buttons. When the mouse is away the card rests as a thin bar on its right edge (when Settings → Interface → Panels thin out is on); while a prompt is running, only its preview stays.
+- **Bottom right:** the **HUD** (`#shape-hud`) with the shape rows (Triangle, Square/Rectangle, Circle), the practice rows (Strokes, Distance, Corners) and the **utility button strip** (`.hud-utility-strip`). The utility buttons are Prompts, Relationships, History, Settings and **Shortcuts** (`?`). The stats drawer (`#stats-drawer`) opens to the left of the HUD inside `#stats-cluster`. When the mouse is away and the drawer is closed, the HUD rests as a thin bar on its right edge (when Settings → Interface → Panels thin out is on).
 - **Bottom left:** the zoom readout (`#zoom-indicator`). The **rotation reset** button (`#rotation-reset-btn`) sits above it and is shown only while the canvas is turned. While the mouse is away, the zoom readout is dimmed to the rule line's level (60%) and the rotation reset to 25%.
 - **Storage warning:** `#storage-warning` appears when browser storage cannot be used.
+- **Notes box:** holding the right mouse button still for half a second opens a clean text box in the middle of the screen (`#notes-overlay`). The box starts small (about three words wide, one line high), grows outwards from the centre as you type, up to about 772 px square (shrunk to fit a small window), and then scrolls. It has a dashed outline and large Manrope text, and a black dim fades in behind it to 75% (`--opacity-dim-deep`), with the word NOTES cut out of it at 70% (`--opacity-dim`) centred behind the box; a long note covers the title. It has no title and no buttons. It closes with a left click outside it or Escape (a left click only closes it). Pressing the middle or right button outside it also closes it, and the press then works as if the box was not there: hold and drag pans, a quick click enters glide as usual. The same right-button hold that opens it does not close it.
 
 **F12** hides the interface: it adds `body.ui-hidden`, which hides the `.ui-element` controls, the prompt station and the stats cluster. The trace guide is never hidden by F12. `config.js` can start the app with the interface hidden (`startUiHidden`).
 
@@ -90,7 +91,7 @@ Positions come from `index.html` and the stylesheets. The screen is a full-windo
 ### Interface
 
 - **F12** hides or shows the interface (`js/app/17-view-controls.js`).
-- **Receding panels:** on a screen with a mouse or pen, the panels get out of the way while the mouse is away and open when it comes within about 48 px (`updateRecedingPanels`, `js/app/13-render-and-strokes.js`). Save, Clear, the HUD and the prompt card (when no prompt is running) rest as thin bars, and each is dimmed as well as shrunk. The brush panel is thin and dimmed. The zoom readout is dimmed to the rule line's level (60%) and the rotation reset to 25%. Every panel opens and closes at the same speed, about 0.4 seconds. While a prompt is running, the card's frame, title and buttons fade out and the preview glides up to the top of the card area; the preview itself is not dimmed. Nothing opens during a stroke or a pan. The HUD stays open while the stats drawer is open. The prompt card stays open after it is opened, until the mouse has visited it or a stroke starts. The rule line, the stats drawer and the storage warning do not recede, and touch-only screens do not recede at all. The values are in `docs/DESIGN_LANGUAGE.md`, section 9.
+- **Receding panels:** Off by default; switch on in Settings → Interface. On a screen with a mouse or pen, the panels get out of the way while the mouse is away and open when it comes within about 48 px (`updateRecedingPanels`, `js/app/13-render-and-strokes.js`). Save, Clear, the HUD and the prompt card (when no prompt is running) rest as thin bars, and each is dimmed as well as shrunk. The brush panel is thin and dimmed. The zoom readout is dimmed to the rule line's level (60%) and the rotation reset to 25%. Every panel opens and closes at the same speed, about 0.4 seconds. While a prompt is running, the card's frame, title and buttons fade out and the preview glides up to the top of the card area; the preview itself is not dimmed. Nothing opens during a stroke or a pan. The HUD stays open while the stats drawer is open. The prompt card stays open after it is opened, until the mouse has visited it or a stroke starts. The rule line, the stats drawer and the storage warning do not recede, and touch-only screens do not recede at all. The values are in `docs/DESIGN_LANGUAGE.md`, section 9.
 - **`config.js`** sets two defaults: `showZoomIndicator` (the zoom readout, default on) and `startUiHidden` (default off). Invalid values fall back to the defaults. Edit the file and reload.
 - The zoom and camera are saved under `art-trainer-view`. A zoom saved by an older version (`art-trainer-view-zoom`) is migrated once (`js/core/view-zoom.js`).
 
@@ -148,26 +149,29 @@ The stats drawer (`#stats-drawer`) opens from the HUD. Each view is a *mode* in 
 | `relationships` | Relationships button | Relationships (subviews Overview, Pairs, Canvas) |
 | `settings` | Settings button | Settings |
 | `shortcuts` | `?` button or `?` key | Shortcuts |
-| `rules` | Rule line, top centre | Rules & notes |
+| `rules` | Rule line, top centre | Rules |
 
 - **Line directions** shows 72 bins of 5° each (`js/recognition/stroke-direction-analysis.js`, `directionBin`), with a rose and a spoke view.
 - **Corner angles** shows the distribution of corner angles recorded from strokes.
 - **History** has ranges **7D**, **30D** and **All** (`js/app/09-history-views.js`).
 - **Relationships** classifies pairs of shapes as **contains**, **overlaps**, **touches** or **nearby** (`RELATIONS` in `js/stats/shape-relationship-stats.js`).
 - **Settings → Canvas** (heading "Visual only") has the checkbox **Ripple when a prompt is completed** (off by default). It is stored in the practice-preferences record.
+- **Settings → Interface** (heading "Visual only") has the checkbox **Panels thin out when the mouse is away** (off by default). It is stored in the practice-preferences record.
 - Clicking the same row or button again closes the drawer. Close (`#stats-close`) and Escape also close it.
 
 ### Rules and notes
 
-- **Current rule.** The rule line at the top centre shows the open rule and how many strokes have been drawn under it. Clicking it opens **Rules & notes**.
+- **Current rule.** The rule line at the top centre shows the open rule and how many strokes have been drawn under it. Clicking it opens **Rules**.
 - **Stroke counting.** A stroke counts toward the current rule only when it is also counted in the **Strokes** total (a successful practice stroke with a distance above zero, see section 6). Resetting the stroke count does not change a rule's count.
-- **Rules & notes view** (`renderRulesView`, `js/app/19-rules-notes.js`):
+- **Rules view** (`renderRulesView`, `js/app/19-rules-notes.js`):
   - **Current rule** section: "since <date>" and the **Strokes** count. A text box (400 characters at most) holds the wording.
   - **Built-in rules** section: three preset wordings; clicking one fills the wording box (it does not start the rule). They are a constant in `js/app/19-rules-notes.js` (`BUILT_IN_RULES`), not stored.
   - Buttons when a rule is open: **Save wording**, **Start new rule**, **Stop rule**. When none is open: **Start rule**. A rule must have wording before it can be started or saved.
-  - **Insights** section: a text box (500 characters at most) and **Add insight**. Each insight is listed with its date and the rule it was written under (`<rule text> at <n> strokes`, or `no rule`). **Delete** shows **Cancel** and a red **Delete**, the same confirm pattern as the Settings reset rows. It waits; there is no timer.
   - **Past rules** section: each closed rule with its stroke count and start and end dates.
 - The headings show a count when there is something to count, and **No data yet** otherwise.
+- **Notes (the notes box).** Holding the right mouse button still for half a second (`NOTES_HOLD_MS` = 500; moving 5 px or more from where the button went down cancels the hold for that press, so a pan that pauses while the button is still held does not open the box) opens a clean text box in the middle of the screen (`#notes-overlay`, `js/app/21-notes-modal.js`). It has no title and no buttons. Its outline is dashed and its text is Manrope (the app font). Each opening starts a new, empty note. What is typed is saved as you type: the preferences record writes after a 250 ms debounce and is flushed when the box closes. Emptying a note removes it. The box starts small (about three words wide, one line high), grows outwards from the centre as you type, up to about 772 px square (shrunk to fit a small window), and then scrolls. It has large text, and a black dim fades in behind it to 75% (`--opacity-dim-deep`), with the word NOTES cut out of it at 70% (`--opacity-dim`) centred behind the box; a long note covers the title. A left click outside the box or Escape closes it (a left click only closes it). Pressing the middle or right button outside the box also closes it, and the press then works as if the box was not there: hold and drag pans, a quick click enters glide as usual. The same right-button hold that opens it does not close it. The box and the dim fade in and out over 300 ms.
+- A note is stored in the `insights` list of the practice-preferences record, with the rule that is running and its stroke count (or `no rule`), so **Export all** and **Import all** carry it. A note is 8000 characters at most.
+- Notes are not shown anywhere in the app yet, and there is no way to delete a note in the app.
 
 ---
 
@@ -191,7 +195,7 @@ The stats drawer (`#stats-drawer`) opens from the HUD. Each view is a *mode* in 
 8. **Prompts:** `js/practice/prompt-session.js`, `js/recognition/form-reference.js`, `js/practice/prompt-diversity.js`, `js/practice/prompt-generator.js`, `js/practice/prompt-matcher.js`, `js/recognition/form-detector.js`, `js/recognition/form-attempt-matcher.js`, `js/practice/prompt-similarity.js`.
 9. **Backup:** `js/core/telemetry-codecs.js`, `js/core/data-backup.js`, `js/core/data-transaction.js`.
 10. **Trace guide:** `js/practice/trace-reference.js`.
-11. **App scripts 01 to 20**, in numeric order (section 2 of this file lists them).
+11. **App scripts 01 to 21**, in numeric order (section 2 of this file lists them).
 
 Why the order matters: the app scripts call functions and constants defined in the module folders (for example `AdaptiveSelector`, `PromptStats`, `DataBackup`), and `01-state.js` runs first to set up the state that the later app scripts read.
 
@@ -266,6 +270,7 @@ Key: `art-trainer-practice-preferences`. Version 1.
   trace: { enabled: false, opacity: 0.15, widthCssPx: 320, inFront: false },   // inFront is optional on load: saves and backups without it load as false
   includeDrawingInBackup: false,      // stored and validated, but not read by Export all (see section 9)
   strokeRipple: true,                 // optional on load: saves and backups without it load as false (off)
+  panelsRecede: false,   // optional on load: saves and backups without it load as false (off)
   lastExportRequestedAtMs: null,
   rules: { nextId: 1, items: [ { id, text, startedAtMs, endedAtMs, strokes } ] },
   insights: { nextId: 1, items: [ { id, text, atMs, ruleId, ruleStrokes } ] }
@@ -274,7 +279,7 @@ Key: `art-trainer-practice-preferences`. Version 1.
 
 Limits and checks (`validateRules`, `validateInsights`, `js/practice/practice-preferences.js`):
 
-- **Rule text:** 1 to 400 characters. **Insight text:** 1 to 500 characters.
+- **Rule text:** 1 to 400 characters. **Insight text:** 1 to 8000 characters.
 - At most **1000 rules** and **5000 insights**.
 - Rule ids are unique and below `nextId`.
 - `endedAtMs` is `null` while a rule is open. **At most one rule is open, and it must be the last one.**
@@ -282,9 +287,9 @@ Limits and checks (`validateRules`, `validateInsights`, `js/practice/practice-pr
 - An insight's `ruleId` is either `null` (no rule) or the id of an existing rule. `ruleStrokes` is the rule's count at the time.
 - **Old saves** that have no `rules` or `insights` load as empty lists. Nothing is lost and nothing is written until the next change.
 
-Methods used by the app: `startRule`, `setCurrentRuleText`, `endRule`, `addRuleStroke`, `addInsight`, `deleteInsight`, `setTrace`, `setStrokeRipple`, `getStrokeRipple`, `setLastExportRequestedAt`, `resetTracePreferences`, `replaceValidated`, `flush`, `cancelPendingWrites`, `state`, `snapshot`.
+Methods used by the app: `startRule`, `setCurrentRuleText`, `endRule`, `addRuleStroke`, `addInsight`, `deleteInsight`, `updateInsight`, `setTrace`, `setStrokeRipple`, `getStrokeRipple`, `setPanelsRecede`, `getPanelsRecede`, `setLastExportRequestedAt`, `resetTracePreferences`, `replaceValidated`, `flush`, `cancelPendingWrites`, `state`, `snapshot`.
 
-`resetTracePreferences` changes only the `trace` field. Rules and insights are not touched by any reset row. The **Ripple when a prompt is completed** setting (`strokeRipple`) is not changed by any reset row either.
+`resetTracePreferences` changes only the `trace` field. Rules and insights are not touched by any reset row. The **Ripple when a prompt is completed** setting (`strokeRipple`) is not changed by any reset row either. `panelsRecede` is not changed by any reset row either.
 
 ### Backups: Export all and Import all
 
@@ -395,13 +400,12 @@ Notes:
 6. **Skip:** records the prompt as skipped and starts the next one. **Stop:** ends the prompt. If the prompt was already recognised as completed, Stop only cancels the automatic next prompt.
 7. The card counts come from the prompt tally (`PromptStats.completedTally`, `js/stats/prompt-stats.js`).
 
-### C. Rules and insights
+### C. Rules
 
 1. Click the **rule line** (`#rule-line`). It calls `openUtilityStatsDrawer('rules')`.
-2. `renderStatsDrawer` sets the title **Rules & notes** and calls `renderRulesView` (`js/app/19-rules-notes.js`).
-3. A button calls the matching `practicePreferences` method: `startRule(text)`, `setCurrentRuleText(text)` (Save wording), `endRule()` (Stop rule), `addInsight(text)`, or `deleteInsight(id)`. The method validates the change and returns `false` if it is refused.
+2. `renderStatsDrawer` sets the title **Rules** and calls `renderRulesView` (`js/app/19-rules-notes.js`).
+3. A button calls the matching `practicePreferences` method: `startRule(text)`, `setCurrentRuleText(text)` (Save wording) or `endRule()` (Stop rule). The method validates the change and returns `false` if it is refused.
 4. The view calls `practicePreferences.flush()` (an immediate save), then `updateRuleLine()` and `renderStatsDrawer()`.
-5. Insight deletion needs a second click: **Delete**, then **Delete** again (or **Cancel**). The first click does not redraw the view.
 
 ### D. Export all and Import all
 
@@ -419,6 +423,13 @@ Notes:
 4. The views re-render when their data changes. The prompt flow, Export and Import, and the rules view call `renderStatsDrawer()` after a change while the drawer is open.
 5. Escape or **Close** calls `closeStatsDrawer`, which clears the mode.
 
+### F. A note
+
+1. A right button held still for 500 ms (a capture-phase `pointerdown` timer in `js/app/21-notes-modal.js`, cancelled by a move of 5 px or more from the press point or by an early release) calls `openNotesBox` when the box is closed. The hold is ignored during a stroke, a data operation or glide mode. `dropPanPress` ends a pan in progress and stops the release from toggling glide. While the box is open, a capture-phase `pointerdown` closes it on any press outside the box: a left press is used up, a middle or right press carries on to the canvas.
+2. `openNotesBox` empties the box, shows `#notes-overlay` and focuses the box. Each opening is a new note.
+3. Typing calls `saveNote` on every `input` event. The first save adds an insight (`practicePreferences.addInsight`) and keeps its id; later saves update it (`updateInsight`). Emptying the box deletes the note (`deleteInsight`).
+4. `closeNotesBox` saves, flushes the preferences and hides the box 300 ms later. It closes on any press outside the box (a left press is used up; a middle or right press carries on to the canvas) or Escape.
+
 ---
 
 ## 7. Conventions and rules for changing the code
@@ -427,7 +438,7 @@ These rules come from `.agents/AGENTS.md` and the owner's decisions.
 
 - **Offline-first.** The app must run by double-clicking `index.html`. Use classic scripts only (no `type="module"`), no `fetch` or XHR for saving, and no File System Access API. Saved data uses `localStorage`; `.agents/AGENTS.md` also allows IndexedDB, but the current code does not use it. Downloads use an `<a download>` link.
 - **No `backdrop-filter`** in the CSS. Panels use flat backgrounds.
-- **Wording** follows `docs/WORDING_GLOSSARY.md`: **Line**, **Corner**, **Rectangle** (internally `Square`), **Circle**, **Form (3D)**, **Shape (2D)**, **Rules & notes**, **Rule**, **Past rules**, **Insight**. Internal keys such as `StraightRun`, `Square` and `angle` are never renamed, even though the UI shows Line, Rectangle and Corner.
+- **Wording** follows `docs/WORDING_GLOSSARY.md`: **Line**, **Corner**, **Rectangle** (internally `Square`), **Circle**, **Form (3D)**, **Shape (2D)**, **Rules**, **Note**, **Rule**, **Past rules**, **Insight**. Internal keys such as `StraightRun`, `Square` and `angle` are never renamed, even though the UI shows Line, Rectangle and Corner.
 - **No feedback or gating** (section 1). Do not add scores, thresholds, unlocks, streaks or correctness marks.
 - **No automated tests.** The project has no test suite. The owner tests by hand and commits.
 
@@ -446,12 +457,12 @@ These rules come from `.agents/AGENTS.md` and the owner's decisions.
 
 | File | Contents |
 | --- | --- |
-| `css/base-and-toolbar.css` | the design variables (`:root`, listed in `docs/DESIGN_LANGUAGE.md`), base page, canvas, the left toolbar, Save/Clear buttons, the trace layer and its in-front blend, the stroke ripple layer and the guide fade |
+| `css/base-and-toolbar.css` | the design variables (`:root`, listed in `docs/DESIGN_LANGUAGE.md`), the `@font-face` rules and the font variables, base page, canvas, the left toolbar, Save/Clear buttons, the trace layer and its in-front blend, the stroke ripple layer and the guide fade |
 | `css/hud.css` | the HUD: shape and practice rows, counts, the utility strip, the stats cluster and the F12 hide rules |
 | `css/cursor-and-glide.css` | cursors, glide indicator and pan states |
 | `css/stats-views.css` | the shared stats drawer parts: totals, coverage, direction rose, shape maps, variation bars, the storage warning |
 | `css/stats-drawer.css` | the drawer shell: panel, header, subnav, content area and scrollbar |
-| `css/utility-views.css` | History charts, Settings (backup, reset rows, tracing sliders, buttons), Shortcuts and Rules & notes |
+| `css/utility-views.css` | History charts, Settings (backup, reset rows, tracing sliders, buttons), Shortcuts, Rules and the notes box |
 | `css/prompt-card.css` | the prompt station and card: chips, completed list, reference frame and buttons |
 
 Rule of thumb: put a rule in the file that owns the element it styles. Do not add CSS to `stats-drawer.css` for a single view.
@@ -490,7 +501,7 @@ Use this after changing the area named on the left.
 | --- | --- |
 | Drawing, canvas rendering or stroke simplification | draw a few strokes of each kind, zoom in and out, pan, and confirm the lines look smooth and are not cut off at the edges. Turn the canvas and check the strokes after a reload. |
 | Stroke capture or `12-stroke-capture.js` | draw slowly and quickly, and draw near the screen edges. Check the saved drawing after a reload. |
-| Pan, zoom, glide (`14-glide-and-pan.js`, `viewport-math.js`, `glide-math.js`, `view-zoom.js`) | mouse wheel, `[ ] - + = _`, Space/E drag, middle and right drag, a quick middle or right click to enter glide, Escape to leave, and reload to see the saved zoom. |
+| Pan, zoom, glide (`14-glide-and-pan.js`, `viewport-math.js`, `glide-math.js`, `view-zoom.js`) | mouse wheel, `[ ] - + = _`, Space/E drag, middle and right drag, a quick middle or right click to enter glide, Escape to leave, and reload to see the saved zoom. A quick middle or right click still enters glide; holding the right button still for half a second opens the notes box and does not enter glide. |
 | Touch and pen (`15-input-touch.js`, `16-input-pointer.js`) | one finger draws after a short delay; two fingers pan, pinch and twist; once a pen is used, a finger does not draw. Lift the pointer outside the window and check the drag ends. |
 | F12 and `config.js` | press F12 with and without a prompt active; the trace guide stays visible; set `startUiHidden: true` and reload. |
 | Prompt card and categories | each chip; Start practice; a completed prompt (the preview slides out and the next one slides in); Skip; Stop after a completion (only the auto-next is cancelled). |
@@ -498,7 +509,8 @@ Use this after changing the area named on the left.
 | The three shape chips and their prompts (`prompt-generator.js` pattern builders, `attempt-evaluator.js` `OUTLINE_CURVE`, `05-prompt-card.js`, `06-prompt-lifecycle.js`, `index.html`, `css/prompt-card.css`) | nine chips in rows: Line, Corner / Arch, Spiral / Figure-8, Parallel lines / 2D Shape, 3D Form / Mixed (full width); no chip says Pattern, and the new counts start at 0. Press each of the three chips and Start practice: each gives only its own shape. Spiral and Figure-8 show a dot to start from; Parallel lines shows 2 to 7 lines and no dot; the title names the shape. With Trace on, spiral (from either end) and figure-8 complete; the spiral rings are far enough apart that following the wrong ring does not complete it. Parallel lines completes after the last line, in any order and either direction. Completing one raises its own chip count, the Completed rows and Total, and Mixed; Mixed still gives an occasional one of the three. Settings → Adaptive practice shows nothing new after these prompts. Arches, lines, corners, shapes and 3D forms behave as before. At about 400 px the chip grid does not overflow. |
 | Trace guide (`trace-reference.js`, Trace prompt, Settings → Tracing) | Trace on and off; the opacity and width sliders; Enable tracing by default; Guide in front of strokes off (guide behind, strokes cover it) and on (guide in front, inverted over strokes). |
 | Brush size panel (`13-render-and-strokes.js`, `css/hud.css`) | the panel is as wide as the Save and Clear buttons, with the same left edge; click near the bottom, middle and top: the fill jumps to the click, the number changes and the brush cursor size follows (bottom is 1 with an empty fill, top is 100 with a full panel); press and drag from any point, including outside the panel, and the page does not select or scroll; the wheel over the panel changes the size by 1; the number and "px" are centred and flip colour exactly at the fill edge; move the mouse away and the panel thins to a quarter width with the number faded out, and move near and it widens with the number fading in; drag from the panel and leave it, and it stays wide until release; while drawing near it, it stays thin; no round knob or ring shows on the panel; the thin panel is dimmed to 25% opacity and returns to full when the mouse is near; F12 hides the panel and F12 again brings it back. |
-| Receding panels (`13-render-and-strokes.js`, the "Receding" blocks in `css/`) | with the mouse away, Save, Clear, the HUD and the idle prompt card are thin dim bars, dimmed to the same level as the brush panel, and each shrinks and dims together; they, the brush panel, the zoom readout and the rotation reset all open and close at the same speed (about 0.4 seconds); each opens when the mouse comes near and closes when it leaves; press to draw near a panel and every panel closes at once, and a stroke that passes over a panel does not open it; open a drawer view and the HUD stays open with the mouse away, close it with Escape and the HUD closes; open the prompt card from the HUD and it stays open until the mouse has visited it or a stroke starts; start a prompt and move away: the title, buttons and card frame fade out while the preview glides up to the top of the card area and is not dimmed; move near and it glides back down as the frame and buttons fade in; a completed prompt still slides out and the next slides in; the zoom readout is dimmed to 60% and the rotation reset to 25% until the mouse is near; the brush ring disappears over every panel and returns on the canvas; a control that is not shown cannot be clicked; F12 hides everything and F12 again brings it back. |
+| Receding panels (`13-render-and-strokes.js`, the "Receding" blocks in `css/`) | turn on Settings → Interface → Panels thin out when the mouse is away first; with it off (the default) every panel stays fully open and at full strength, including the prompt card while a prompt runs, and toggling it opens or closes the panels at once; after a reload the choice is kept; with the mouse away, Save, Clear, the HUD and the idle prompt card are thin dim bars, dimmed to the same level as the brush panel, and each shrinks and dims together; they, the brush panel, the zoom readout and the rotation reset all open and close at the same speed (about 0.4 seconds); each opens when the mouse comes near and closes when it leaves; press to draw near a panel and every panel closes at once, and a stroke that passes over a panel does not open it; open a drawer view and the HUD stays open with the mouse away, close it with Escape and the HUD closes; open the prompt card from the HUD and it stays open until the mouse has visited it or a stroke starts; start a prompt and move away: the title, buttons and card frame fade out while the preview glides up to the top of the card area and is not dimmed; move near and it glides back down as the frame and buttons fade in; a completed prompt still slides out and the next slides in; the zoom readout is dimmed to 60% and the rotation reset to 25% until the mouse is near; the brush ring disappears over every panel and returns on the canvas; a control that is not shown cannot be clicked; F12 hides everything and F12 again brings it back; Save, Clear, the HUD and the idle prompt card open with the same speed and ease as the brush panel (the edge follows the curve from the first frame, no early rush and no late start when closing); an open zoom readout is at full strength, like the other panels; the corners of the opening edge of Save, Clear, the HUD and the prompt card stay round the whole way (they never flash square), like the brush panel; the edge is a real box edge, not a cut: the border and shadow travel with it, like the brush panel; the HUD's and card's content stays still while the panel opens. |
+| Interface setting | off by default on a fresh start and after importing an old backup; on: panels recede as described; off: all panels full size and full opacity (brush panel 48px wide, zoom readout and rotation reset at full strength); Export all then Import all keeps the choice. |
 | Stroke ripple (`20-stroke-ripple.js`, Settings → Canvas) | with Settings → Canvas → Ripple when a prompt is completed on, complete a prompt by lifting the completing stroke: six soft rings travel out closely from where that stroke was released, each weaker and fading as it travels; ordinary strokes during a prompt make no ripple; Skip and Stop make no ripple; a new stroke stops a running ripple; the setting on and off (off on a fresh start, and it stays after a reload); it plays even when Windows animation effects are off. |
 | Hand-over on completion (`05-prompt-card.js`, `06-prompt-lifecycle.js`, `css/prompt-card.css`) | complete a prompt with tracing off: no "Completed" text; the preview slides right and fades out over about a second, a short pause, then the next preview slides in from the left and fades in over about a second; the title changes at the swap; the completed tally still counts every completion. With Trace prompt on, the guide fades out and in with the card and does not move. Skip and Stop are instant (Stop clears the card at once). It works even when Windows animation effects are off. |
 | Shape recognition (`shape-classifier.js`, `03-recognition-engine.js`) | draw a triangle, a rectangle and a circle; check the HUD counts go up by one each. Draw a few loose strokes and check how the counts respond. |
@@ -509,8 +521,11 @@ Use this after changing the area named on the left.
 | Settings: Import all (`data-backup.js`, `data-transaction.js`) | import a file exported earlier; check the safety copy downloads first, the confirmation appears, the page reloads, and the stats, rules and insights are as in the file. Check the drawing is unchanged. |
 | Settings: resets (`10-data-settings.js`) | each reset row with Cancel and with the confirming second click; check only the named data changed. Check Reset all counters keeps rules, insights and the drawing. |
 | Settings: storage states (`storage-adapter.js`, `practice-preferences.js`) | the Saved locally, Unsaved changes, Session-only and Storage error labels; Retry storage and Export recovery data when they appear. |
-| Rules and insights (`19-rules-notes.js`, `practice-preferences.js`) | the rule line text and count; Start rule, Save wording, Start new rule, Stop rule; add an insight; press Delete then Cancel (nothing is deleted); press Delete then the red Delete (it is deleted); the first click does not move the list or clear wording typed into the rule box; it does not time out; the Past rules list; click each built-in rule: its wording fills the box and the rule does not start until Start rule; reload and check the rules are still there. |
-| Stylesheets (any `css/` file) | every panel (HUD, drawer views, Settings, Shortcuts, Rules & notes, the prompt card) at full width and at a narrow window (for example 400 px wide) and a short window (for example 400 px high); check no horizontal page scroll and no overlap. |
+| Rules (`19-rules-notes.js`, `practice-preferences.js`) | the rule line text and count; Start rule, Save wording, Start new rule, Stop rule; the view has no Insights section and its title is Rules; the Past rules list; click each built-in rule: its wording fills the box and the rule does not start until Start rule; reload and check the rules are still there. |
+| Notes box (`21-notes-modal.js`, `practice-preferences.js`, `css/utility-views.css`) | hold the right button still for half a second without moving: the box fades in at the centre with the cursor in it, the brush ring is hidden, and glide does NOT start; type a few lines, left click outside the box (no stroke starts, no panel button fires): the box closes; reload and Settings → Export all: the file's preferences contain an insight with the text; open the box again: it is empty; type, empty it with Backspace, close: nothing is stored; press middle or right outside the box and drag: the box fades out and the canvas pans; Escape closes it; the dim fades in and out with the box; the outline is dashed; the text is Manrope; a note accepts up to 8000 characters (paste a longer text and check it is cut at 8000); the text is large; a right-click outside the box shows no browser menu, and releasing the right button after the hold shows no browser menu; while the box is open the wheel outside it does nothing, and typing Space, E, `[`, `-`, `?` or Ctrl+Z does not change the canvas; holding right while moving the mouse pans and does not open the box, and pausing for a second or more while still holding right still does not open it; the box fades in (no pop); it is small when empty (about three words wide) and grows as you type, from the centre, to the maximum square and then scrolls; a very long note scrolls inside the box; a quick right click still enters glide; the hold does nothing mid-stroke; with F12 hidden the hold still works; Shortcuts (`?`) lists Write a note. The screen behind it dims to 75% with the word NOTES, in Fascinate capitals, cut out at 70% dead centre behind the box, the same centre as the box (over a white area it shows clearly); the title is centred and a little narrower than the box's maximum width; as you type the box grows over the title and hides it; the title fades in and out with the box; at about 400 px wide the title shrinks and stays inside the screen; with a very short window the title stays centred. |
+| Hover on Save, Clear and rotation reset | put something white behind each button (for example a big white brush mark) and hover it: the button keeps its dark fill with a faint lighter tint, it does not turn see-through; Save and Clear do not move on hover or when pressed; the icon stays readable; Clear keeps its red tint, icon and border; the rotation reset keeps its dark fill (turn the canvas first). |
+| Fonts (`@font-face` and the font variables in `css/base-and-toolbar.css`, files in `fonts/`) | with the woff2 files in `fonts/` under the exact names: body text (rows, buttons, rule line, chips, settings) is Manrope, not Inter; the prompt card title, the drawer title and eyebrow, the drawer section heads and the HUD labels "Shapes" and "Practice" are Passion One in capitals and do not look faked-bold; with a long prompt name the card title ends with an ellipsis and does not overlap; each drawer view (History, Relationships, Settings, Shortcuts, Rules, a shape view) at full width and about 400 px wide: no title overlaps the close button or runs off the panel; the HUD labels fit; report any truncation rather than fixing it; the notes title is Fascinate (a different, more decorative face than the other titles). |
+| Stylesheets (any `css/` file) | every panel (HUD, drawer views, Settings, Shortcuts, Rules, the notes box, the prompt card) at full width and at a narrow window (for example 400 px wide) and a short window (for example 400 px high); check no horizontal page scroll and no overlap. |
 | 3D form detection (form-detector.js) | for Box, Triangular prism, Pyramid, Cylinder and Cone: draw every edge as its own stroke, a bit wobbly, ends not exactly touching: it completes. Draw it in one continuous stroke: it still completes. Draw a different form (for example a pyramid for a box): it does not complete. Leave out one or two edges: it can still complete (this is as before). Trace on and off. |
 | Shortcuts list (`renderShortcutsView`) | the Drawing, Move around and Interface groups match the keys in `17-view-controls.js`, `14-glide-and-pan.js` and `16-input-pointer.js`. |
 | Autosave and Save as PNG (`18-autosave-export.js`) | draw, wait 10 seconds, reload: the drawing is back. Save as PNG downloads a file named `art-trainer-<timestamp>.png`. |
@@ -529,13 +544,15 @@ Use this after changing the area named on the left.
 - **The Reset row wording** *Keeps the visible drawing, but clears the tracked relationship baseline* describes the relationship reset loosely. The code clears the lifetime relationship totals and the current-canvas relationship registry, and it does not change the drawing (see section 5).
 - **Rule counts and resets.** Resetting the Strokes total does not change a rule's stroke count. This is how the code works now; the owner should confirm it is the intended behaviour.
 - **Receding panels need a mouse or pen.** On a screen that has both a mouse and touch, a finger does not open a panel that is at rest. Touch-only screens never recede.
+- When the stats drawer is opened with the `?` key while the HUD is at rest, the HUD grows to full width while the drawer enters beside it, so the drawer shifts left for 0.4 seconds.
+- **Notes are stored but not shown anywhere yet, and cannot be deleted in the app.**
 
 ---
 
 ## 10. Other documents
 
 - `.agents/AGENTS.md` — the architecture rules (offline-first, classic scripts, no `backdrop-filter`, storage and download rules). Read it before changing code.
-- `docs/WORDING_GLOSSARY.md` — the words the UI uses (Line, Corner, Rectangle, Circle, Form (3D), Shape (2D), Rules & notes, Past rules, Insight, and more). Internal keys are never renamed.
+- `docs/WORDING_GLOSSARY.md` — the words the UI uses (Line, Corner, Rectangle, Circle, Form (3D), Shape (2D), Rules, Note, Past rules, Insight, and more). Internal keys are never renamed.
 - `docs/fundamentals.txt` — a drawing course outline, "ART FUNDAMENTALS: THE ULTIMATE GRIND LIST": golden rules (relax the hand, draw from the shoulder, confident strokes), then Part 1 straight-line exercises (ghosting, horizontal, vertical, diagonal and parallel lines). Later parts cover hatching and pressure. It is the owner's source for what to practise, not app documentation.
 - `docs/ideas/` — ideas not yet built. For example `pen_and_touch_support.txt` lists pen support on Windows, pen or touch on a phone or tablet, and touch gestures (two-finger pan and pinch zoom). Nothing in it is implemented unless the code says so.
 - `docs/telemetry/` — notes on the telemetry and backups.
@@ -553,9 +570,11 @@ art-trainer/
 │                             stats-drawer, utility-views, prompt-card)
 ├── docs/                    this overview, WORDING_GLOSSARY.md, fundamentals.txt,
 │                            implementation-plans/, ideas/, telemetry/
+├── fonts/                   Manrope and Passion One as woff2 files, plus Fascinate (only the source for the notes title path), loaded by
+│                            `@font-face` in css/base-and-toolbar.css; both are under the SIL Open Font License
 ├── index.html
 ├── js/
-│   ├── app/                 app scripts 01–20, loaded in order (below)
+│   ├── app/                 app scripts 01–21, loaded in order (below)
 │   ├── core/                storage, stroke store and persistence, viewport/zoom/glide
 │   │                        math, backup and transaction, telemetry codecs, spatial index
 │   ├── recognition/         shape classifier, recognizer and form-detector workers,
@@ -569,7 +588,7 @@ art-trainer/
 
 ### `js/app/`
 
-The app script is split into 20 plain scripts. They share one global scope, so their order in `index.html` matters.
+The app script is split into 21 plain scripts. They share one global scope, so their order in `index.html` matters.
 
 - `01-state.js` — top-level state; runs the start-up journal recovery.
 - `02-stores.js` — persistence keys and telemetry stores.
@@ -589,5 +608,6 @@ The app script is split into 20 plain scripts. They share one global scope, so t
 - `16-input-pointer.js` — pointer buttons; ends a drag when its pointer is lost.
 - `17-view-controls.js` — zoom readout, F12 interface toggle, zoom and pan keys, `?` shortcuts key, Ctrl/Cmd+Z.
 - `18-autosave-export.js` — autosave, Save as PNG and Clear Canvas.
-- `19-rules-notes.js` — the current-rule line on the canvas and the Rules & notes drawer view.
+- `19-rules-notes.js` — the current-rule line on the canvas and the Rules drawer view.
 - `20-stroke-ripple.js` — the stroke ripple when a prompt is completed: visual rings, identical every time (`playStrokeRipple`, `cancelStrokeRipple`).
+- `21-notes-modal.js` — the notes box: holding the right button still opens it, a press outside it closes it, notes are saved as you type (`openNotesBox`, `closeNotesBox`, `saveNote`).
