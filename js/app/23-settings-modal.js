@@ -4,7 +4,6 @@
 const settingsOverlay = document.getElementById('settings-overlay');
 const settingsModal = document.getElementById('settings-modal');
 const settingsContent = document.getElementById('settings-content');
-const settingsCloseButton = document.getElementById('settings-close');
 const settingsHudButton = document.getElementById('utility-settings');
 let settingsOpen = false, settingsHideTimer = null, settingsSwallowClick = false, settingsSwallowRight = false, settingsClosedByPanPress = false;
 
@@ -59,7 +58,6 @@ function closeSettingsModal() {
 }
 
 settingsHudButton?.addEventListener('click', () => { if (settingsOpen) closeSettingsModal(); else openSettingsModal(); });
-settingsCloseButton?.addEventListener('click', closeSettingsModal);
 
 // A press outside the modal closes it. A left press (or pen, touch, extra buttons) is used up: it starts no stroke, no pan and no glide,
 // and presses no button under the dim. A right or middle press closes it and carries on to the canvas as a pan press (same rule as the notes box).

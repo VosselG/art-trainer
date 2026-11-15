@@ -631,4 +631,7 @@ function renderSettingsView(container) {
   resetGroup.appendChild(createStatsElement('div', 'stats-overview-note',
       'Coverage has no separate reset because it is calculated directly from the telemetry above.'));
   container.appendChild(resetGroup);
+  const appVersion = window.ArtTrainerConfig && window.ArtTrainerConfig.version;
+  if (typeof appVersion === 'string' && /^\d+\.\d+\.\d+$/.test(appVersion))
+    container.appendChild(createStatsElement('div', 'settings-version', `Art Trainer v${appVersion}`));
 }

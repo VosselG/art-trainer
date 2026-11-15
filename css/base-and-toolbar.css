@@ -160,7 +160,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   overflow: hidden;
   box-shadow: var(--shadow-panel);
   z-index: 10;
-  transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), --edge-line 0.09s var(--ease-out-quart), border-image-source 0s var(--ease-out-quart) 0.09s allow-discrete, border-color 0.4s var(--ease-out-quart) !important;
+  transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart) !important;
 }
 
 .toolbar.is-expanded { width: var(--brush-panel-width); }
@@ -229,7 +229,7 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
     padding: 0;
     justify-content: flex-start;
     overflow: hidden;
-    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), color 0.2s var(--ease-out-quart), --edge-line 0.09s var(--ease-out-quart), border-image-source 0s var(--ease-out-quart) 0.09s allow-discrete !important;
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), color 0.2s var(--ease-out-quart) !important;
     border-image-slice: 0 0 0 1;
     border-image-width: 0 0 0 1px;
   }
