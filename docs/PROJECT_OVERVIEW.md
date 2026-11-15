@@ -132,6 +132,7 @@ Prompts are generated and tracked by the prompt card (`js/app/05-prompt-card.js`
 ### 3D forms
 
 - 3D Form prompts are tracked separately in `art-trainer-form-practice-stats` (`js/stats/form-practice-stats.js`). Recognition for forms runs in `js/recognition/form-detector.js`, with its own worker (see section 4).
+- Detection of line forms (Box, Triangular prism, Pyramid) takes each nearly straight stroke as one edge, joins edge ends that are close but not touching, and matches the drawn edges to the form's edges best fit first, so edges drawn one at a time are recognised even when slightly wobbly (`extractSegments`, `graphStats`, `lineTemplateScore` in `js/recognition/form-detector.js`).
 - Settings → Reset data → **3D Form Practice statistics** clears all six prompted form counts and the form-pair practice.
 
 ### Stats drawer
@@ -509,6 +510,7 @@ Use this after changing the area named on the left.
 | Settings: storage states (`storage-adapter.js`, `practice-preferences.js`) | the Saved locally, Unsaved changes, Session-only and Storage error labels; Retry storage and Export recovery data when they appear. |
 | Rules and insights (`19-rules-notes.js`, `practice-preferences.js`) | the rule line text and count; Start rule, Save wording, Start new rule, Stop rule; add an insight; press Delete then Cancel (nothing is deleted); press Delete then the red Delete (it is deleted); the first click does not move the list or clear wording typed into the rule box; it does not time out; the Past rules list; reload and check the rules are still there. |
 | Stylesheets (any `css/` file) | every panel (HUD, drawer views, Settings, Shortcuts, Rules & notes, the prompt card) at full width and at a narrow window (for example 400 px wide) and a short window (for example 400 px high); check no horizontal page scroll and no overlap. |
+| 3D form detection (form-detector.js) | for Box, Triangular prism, Pyramid, Cylinder and Cone: draw every edge as its own stroke, a bit wobbly, ends not exactly touching: it completes. Draw it in one continuous stroke: it still completes. Draw a different form (for example a pyramid for a box): it does not complete. Leave out one or two edges: it can still complete (this is as before). Trace on and off. |
 | Shortcuts list (`renderShortcutsView`) | the Drawing, Move around and Interface groups match the keys in `17-view-controls.js`, `14-glide-and-pan.js` and `16-input-pointer.js`. |
 | Autosave and Save as PNG (`18-autosave-export.js`) | draw, wait 10 seconds, reload: the drawing is back. Save as PNG downloads a file named `art-trainer-<timestamp>.png`. |
 | Clear Canvas and Ctrl/Cmd + Z | the canvas is empty; Clear Canvas keeps the lifetime counts; Ctrl/Cmd + Z is ignored while drawing. |
