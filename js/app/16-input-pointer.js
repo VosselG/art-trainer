@@ -23,6 +23,11 @@ function abandonActiveDrag() {
 let rightPanActiveAtMs = -1e9;
 const RIGHT_PAN_CONTEXT_MENU_GRACE_MS = 400;
 
+// A second middle or right click of the same button within PAN_DOUBLE_CLICK_MS of the click that entered glide is a double click:
+// it leaves glide and does what clicking the zoom readout does (onZoomReadoutClick in 17-view-controls.js).
+const PAN_DOUBLE_CLICK_MS = 400;
+let lastGlideEntry = null; // { button, time } of the click that last entered glide; null when there is none
+
 inputSurface.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'pen') penSeen = true;
   if (e.pointerType === 'touch') { handleTouchDown(e); return; }
@@ -43,7 +48,13 @@ inputSurface.addEventListener('pointerdown', (e) => {
     // A quick middle or right click toggles glide mode; holding and moving drags the
     // canvas directly. Which one it is gets decided as the press unfolds.
     e.preventDefault();
-    if (glide.active) exitGlide();
+    if (glide.active) {
+      const doubleClick = lastGlideEntry !== null && lastGlideEntry.button === e.button
+        && performance.now() - lastGlideEntry.time <= PAN_DOUBLE_CLICK_MS;
+      lastGlideEntry = null;
+      exitGlide(); // first: glide holds isPanning, which would make the zoom click do nothing
+      if (doubleClick) onZoomReadoutClick();
+    }
     else panPress = { button: e.button, x: e.clientX, y: e.clientY, time: performance.now(), dragging: false, pointerId: e.pointerId };
   } else if (e.button === 0 && isPanKeyHeld() && !isDrawing && !glide.active) {
     // Space or E + primary press pans instead of drawing.
@@ -106,7 +117,10 @@ window.addEventListener('pointerup', (e) => {
     // A pen presses its barrel button to pan; a quick pen click must not latch glide
     // mode, which would silently disable drawing until Esc or a middle click exits it.
     const mayToggleGlide = (e.pointerType || 'mouse') !== 'pen' && !press.spaceDrag && !press.noGlide;
-    if (!wasDragging && quick && mayToggleGlide && !isDrawing && !glide.active) enterGlide(press.x, press.y);
+    if (!wasDragging && quick && mayToggleGlide && !isDrawing && !glide.active) {
+      enterGlide(press.x, press.y);
+      lastGlideEntry = glide.active ? { button: press.button, time: performance.now() } : null;
+    }
   } else if (e.button === 0 && isDrawing && touchStrokeId === null) {
     finishStroke(e.clientX, e.clientY);
   }

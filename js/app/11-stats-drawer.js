@@ -71,7 +71,7 @@ function renderShortcutsView(container) {
       ['Pan', 'Space / E + drag'],
       ['Pan with mouse', 'Middle / right button + drag'],
       ['Zoom', 'Wheel / [ ] / - +'],
-      ['Zoom to 100% and back', 'Click the zoom readout'],
+      ['Zoom to 100% and back', 'Zoom readout, or double middle / right click'],
       ['Glide mode', 'Middle / right click (Esc leaves)'],
       ['Touch', 'Two fingers · pan, pinch, twist']
     ]],

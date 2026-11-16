@@ -35,8 +35,8 @@
   function placementScore(actual,expected){
     if(!actual||!expected)return{available:false,accepted:true,quality:1,error:0,tolerance:Infinity};
     const width=expected.width??(expected.maxX-expected.minX),height=expected.height??(expected.maxY-expected.minY),centerX=expected.centerX??(expected.minX+expected.maxX)/2,centerY=expected.centerY??(expected.minY+expected.maxY)/2;
-    const error=Math.hypot(actual.centerX-centerX,actual.centerY-centerY),diagonal=Math.max(1,Math.hypot(width,height)),tolerance=Math.max(4,.06*diagonal);
-    return{available:true,accepted:error<=tolerance,quality:Math.exp(-error/Math.max(1,tolerance)),error,tolerance};
+    const error=Math.hypot(actual.centerX-centerX,actual.centerY-centerY),diagonal=Math.max(1,Math.hypot(width,height)),tolerance=Math.max(4,.12*diagonal);
+    return{available:true,accepted:error<=tolerance,quality:1-.25*Math.min(1,error/Math.max(1,tolerance))**2,error,tolerance};
   }
   function boxGap(a,b){const dx=Math.max(0,a.minX-b.maxX,b.minX-a.maxX),dy=Math.max(0,a.minY-b.maxY,b.minY-a.maxY);return Math.hypot(dx,dy);}
   function connected(a,b){
