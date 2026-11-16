@@ -22,7 +22,7 @@
 
 .hud-utility-strip {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 3px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--panel-border);
@@ -58,16 +58,6 @@
 }
 
 .hud-group { display: grid; gap: 4px; }
-
-.hud-group-label {
-  padding: 0 2px;
-  font-family: var(--font-title);
-  font-weight: 400;
-  font-size: var(--font-xs);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  opacity: var(--opacity-faint);
-}
 
 .hud-shapes {
   display: grid;
@@ -181,6 +171,11 @@
 /* Zoom readout: bottom-left, same panel treatment as the toolbar and HUD. */
 .zoom-indicator {
   position: absolute;
+  appearance: none;
+  margin: 0;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
   bottom: 24px;
   left: 24px;
   background: var(--panel-bg);
@@ -192,10 +187,12 @@
   font-variant-numeric: tabular-nums;
   color: var(--text-color);
   box-shadow: var(--shadow-panel);
-  pointer-events: none;
+  pointer-events: auto;
   z-index: 100;
 }
 .zoom-indicator[hidden] { display: none; }
+.zoom-indicator:hover { background-image: linear-gradient(var(--surface-2), var(--surface-2)); }
+.zoom-indicator:focus-visible { outline: 1px solid var(--text-color); outline-offset: 1px; }
 .rule-line { position:absolute; top:24px; left:50%; transform:translateX(-50%); z-index:100; display:flex; align-items:baseline; gap:8px; min-width:0; max-width:min(520px, max(160px, calc(100vw - 800px))); padding:6px 12px; background:var(--panel-bg); border:1px solid var(--panel-border); border-radius:8px; color:var(--text-color); font:inherit; font-size:var(--font-sm); cursor:pointer; opacity:var(--opacity-muted); }
 .rule-line.has-rule { opacity:var(--opacity-secondary); }
 .rule-line:hover, .rule-line:focus-visible { opacity:1; }
@@ -227,7 +224,6 @@
 .rotation-reset-btn:active { transform: translateY(1px); }
 
 /* Receding (mouse and pen only): the HUD rests as a thin bar on its right edge, dimmed to --opacity-rest, and opens when the mouse is near.
-   It stays open while the stats drawer is open (the drawer comes before the HUD inside #stats-cluster).
    The zoom readout and the rotation reset are too small to become a bar, so they only dim: the zoom readout rests at --opacity-muted, the same as the rule line, and the rotation reset at --opacity-rest.
    The bar changes its real width like the brush panel (constant radius, overflow: hidden), so the border, shadow and corners travel with the edge.
    The class is-expanded is set by updateRecedingPanels() in js/app/13-render-and-strokes.js. */
@@ -242,15 +238,15 @@
     border-image-width: 0 1px 0 0;
   }
   .shape-hud > * { flex: none; width: calc(var(--panel-open-width) - 18px); margin-right: 8px; transition: opacity 0.4s var(--ease-out-quart), visibility 0.4s var(--ease-out-quart); }
-  .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) {
+  .shape-hud:not(.is-expanded) {
     width: 12px;
     border-color: transparent;
     --edge-line: var(--text-color);
     border-image-source: linear-gradient(to bottom, transparent 0, transparent 6px, var(--edge-line) 6px, var(--edge-line) calc(100% - 6px), transparent calc(100% - 6px));
     transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), width 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), --edge-line 0.2s var(--ease-out-quart) 0.2s, border-image-source 0s var(--ease-out-quart) 0.2s allow-discrete !important;
   }
-  body:not(.ui-hidden) .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) { opacity: var(--opacity-rest); }
-  .stats-drawer[hidden] ~ .shape-hud:not(.is-expanded) > * { opacity: 0; visibility: hidden; }
+  body:not(.ui-hidden) .shape-hud:not(.is-expanded) { opacity: var(--opacity-rest); }
+  .shape-hud:not(.is-expanded) > * { opacity: 0; visibility: hidden; }
   body:not(.ui-hidden) .zoom-indicator:not(.is-expanded) { opacity: var(--opacity-muted); }
   body:not(.ui-hidden) .rotation-reset-btn:not(.is-expanded) { opacity: var(--opacity-rest); }
   /* The zoom readout and the rotation reset have no transition of their own, so they take the 0.4s fade here. */

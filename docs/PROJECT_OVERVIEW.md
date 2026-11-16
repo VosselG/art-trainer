@@ -1,6 +1,6 @@
 # Art Trainer — Project Overview
 
-Updated 2026-11-14
+Updated 2026-11-15
 
 Design values (radii, font, borders, easing) live in `docs/DESIGN_LANGUAGE.md`.
 
@@ -46,24 +46,28 @@ Positions come from `index.html` and the stylesheets. The screen is a full-windo
 |                                                 |  Completed     | |
 |                                                 +----------------+ |
 | +---------+                                                        |
-| | brush   |                 +----------------+  +----------------+ |
-| | size    |   canvas        |  statistics    |  |  counts        | |
-| +---------+                 |  (opens left)  |  |  utility strip | |
-| [reset rotation]            |                |  |  ? Shortcuts   | |
-| (only when turned)          +----------------+  +----------------+ |
+| | brush   |                                     +----------------+ |
+| | size    |                                     |  counts        | |
+| +---------+                                     |  utility strip | |
+| [reset rotation]                                |  ? Shortcuts   | |
+| (only when turned)                              +----------------+ |
 | [zoom 100%]                                                        |
 +--------------------------------------------------------------------+
 ```
 
+The statistics modal opens in the middle of the screen, over the canvas (it is not drawn above).
+
 - **Top left:** **Save as PNG** and **Clear Canvas** (`#download-btn`, `#clear-btn` in `index.html`). Both are `.ui-element`. When the mouse is away each rests as a thin bar on its left edge (when Settings → Interface → Panels thin out is on), and opens when the mouse is near (see Receding panels in section 3).
-- **Left middle:** the toolbar (`.toolbar.ui-element`, `left: 24px`, vertically centred) is a 48 px wide, 280 px tall panel, as wide as the Save and Clear buttons. It is the brush-size slider (`#brush-size`, 1 to 100): a white fill rises from the bottom with the value, and pressing or dragging anywhere on the panel sets the size. The number with "px" under it is centred in the panel and inverts where the fill is behind it (`.size-display`, `.size-display-inverted`, `--size-fill`). The mouse wheel over the panel still changes the size by 1. When the mouse is away the panel is thin (12 px, a quarter of its width, when Settings → Interface → Panels thin out is on) with the number faded out. It grows to 48 px, and the number fades in, when the mouse is within about 48 px of it or while the slider is dragged. It never opens during a stroke or a pan, even when the stroke passes over it, and it stays full width on touch-only screens. The brush cursor ring is hidden while the pointer is over the panel. The ring is hidden over every panel (anything with `.ui-element`, and the storage warning). The thin panel is also dimmed to 25% opacity and returns to full opacity when the mouse is near.
-- **Top centre:** the **rule line** (`#rule-line`) with the text `Rule: <text>` (or `Set a rule`) and the stroke count (`#rule-line-count`). Clicking it opens the Rules drawer view.
+- **Left middle:** the toolbar (`.toolbar.ui-element`, `left: 24px`, vertically centred) is a 48 px wide, 280 px tall panel, as wide as the Save and Clear buttons. It is the brush-size slider (`#brush-size`, 1 to 100): a white fill rises from the bottom with the value, and pressing or dragging anywhere on the panel sets the size. The number with "px" under it is centred in the panel and inverts where the fill is behind it (`.size-display`, `.size-display-inverted`, `--size-fill`). The mouse wheel over the panel still changes the size by 1. When the mouse is away the panel is thin (12 px, a quarter of its width, when Settings → Interface → Panels thin out is on) with the number faded out. It grows to 48 px, and the number fades in, when the mouse is within about 48 px of it or while the slider is dragged. It never opens during a stroke or a pan, even when the stroke passes over it, and it stays full width on touch-only screens. The brush cursor ring is hidden while the pointer is over the panel. The ring is hidden over every panel (anything with `.ui-element`, and the storage warning). The thin panel is also dimmed to 25% opacity and returns to full opacity when the mouse is near. The chosen size is saved as you change it and comes back after a reload.
+- **Top centre:** the **rule line** (`#rule-line`) with the text `Rule: <text>` (or `Set a rule`) and the stroke count (`#rule-line-count`). Clicking it opens the Rules view in the stats modal.
 - **Top right:** the **prompt station** (`.prompt-station`, `top: 24px; right: 24px`) containing the prompt card (`#prompt-card`). It holds the category chips, **Start practice**, the **Completed** details, and the active prompt with its buttons. When the mouse is away the card rests as a thin bar on its right edge (when Settings → Interface → Panels thin out is on); while a prompt is running, only its preview stays.
-- **Bottom right:** the **HUD** (`#shape-hud`) with the shape rows (Triangle, Square/Rectangle, Circle), the practice rows (Strokes, Distance, Corners) and the **utility button strip** (`.hud-utility-strip`). The utility buttons are Prompts, Relationships, History, Settings and **Shortcuts** (`?`). Settings opens a modal in the middle of the screen, not the stats drawer. The stats drawer (`#stats-drawer`) opens to the left of the HUD inside `#stats-cluster`. When the mouse is away and the drawer is closed, the HUD rests as a thin bar on its right edge (when Settings → Interface → Panels thin out is on).
-- **Bottom left:** the zoom readout (`#zoom-indicator`). The **rotation reset** button (`#rotation-reset-btn`) sits above it and is shown only while the canvas is turned. While the mouse is away, the zoom readout is dimmed to the rule line's level (60%) and the rotation reset to 25%.
+- **Bottom right:** the **HUD** (`#shape-hud`) with the shape rows (Triangle, Square/Rectangle, Circle), the practice rows (Strokes, Distance, Corners) and the **utility button strip** (`.hud-utility-strip`). The utility buttons are Prompts, **Stats** (a bar-chart icon; it opens the stats modal on History, and the modal's rail reaches every other view) and Settings. Shortcuts opens with the `?` key or from the rail. Settings opens a modal in the middle of the screen. The statistics modal (`#stats-overlay`) opens in the middle of the screen too. When the mouse is away, the HUD rests as a thin bar on its right edge (when Settings → Interface → Panels thin out is on).
+- **Bottom left:** the zoom readout (`#zoom-indicator`). It is a button: a click zooms to 100% and a second click zooms back to the zoom it was at before (400 ms, ease-out quart, around the centre of the window; the pan position is not restored). The **rotation reset** button (`#rotation-reset-btn`) sits above it and is shown only while the canvas is turned. While the mouse is away, the zoom readout is dimmed to the rule line's level (60%) and the rotation reset to 25%.
 - **Storage warning:** `#storage-warning` appears when browser storage cannot be used.
 - **Notes box:** holding the right mouse button still for half a second opens a clean text box in the middle of the screen (`#notes-overlay`). The box starts small (about three words wide, one line high), grows outwards from the centre as you type, up to about 772 px square (shrunk to fit a small window), and then scrolls. It has a dashed outline and large Manrope text, and a black dim fades in behind it to 75% (`--opacity-dim-deep`), with the word NOTES cut out of it, centred behind the box, showing the inverse of the dimmed picture behind it, faded toward black to the strength `--opacity-dim` sets; a long note covers the title. It has no title and no buttons. It closes with Escape or with a press outside it: a left press outside only closes it (the press is used up: it starts no stroke and presses no button); a middle or right press outside closes it and carries on to the canvas as a pan press: dragging pans at once, and a quick click only closes it (no glide, no browser menu). The same right-button hold that opens it does not close it.
 - **Settings modal:** the Settings button opens a modal in the middle of the screen, like the notes box, with a black dim at 75% and the word SETTINGS cut out very big and centred on the screen behind it (the modal hides its middle), very faint (25% strength, `--opacity-dim-faint`). No title and no buttons. Cards for Backups & restore, Tracing, Interface, Canvas and Reset data (expandable). A faint `Art Trainer v<version>` line sits at the very bottom. A press outside closes it: a left press is used up, and a middle or right press carries on to the canvas as a pan press (dragging pans at once; a quick click only closes it).
+
+- **Stats modal:** opens in the middle of the screen, like Settings, from the HUD rows, the HUD Stats button, the rule line and `?`. It has a black dim at 75%, with the word STATS cut out very big and very faint behind it. A left rail lists the groups SHAPES (Triangle, Rectangle, Circle), PRACTICE (Line directions, Corner angles, History, Relationships, Rules) and HELP (Shortcuts). It has no title and no buttons. Escape or a press outside closes it, with the same outside-press rules as Settings.
 
 **F12** hides the interface: it adds `body.ui-hidden`, which hides the `.ui-element` controls, the prompt station and the stats cluster. The trace guide is never hidden by F12. `config.js` can start the app with the interface hidden (`startUiHidden`).
 
@@ -84,22 +88,22 @@ Positions come from `index.html` and the stylesheets. The screen is a full-windo
 
 - **Pan:** hold **Space** or **E** and drag with the primary button or pen. A drag with the **middle or right button** also pans. Neither the Space/E drag nor the middle/right drag draws.
 - **Glide mode:** a quick middle or right click (up to 250 ms, `PAN_CLICK_MAX_MS`) toggles glide mode, which moves the view with a stick-style velocity (`js/app/14-glide-and-pan.js`). Glide asks the browser for pointer lock on the input surface and releases it when glide ends. **Escape** leaves glide mode.
-- **Zoom:** the mouse wheel, `[` and `]`, `-` and `+` (also `=` and `_`, and the numpad add and subtract keys). Each key step is a factor of 1.1. Wheel zoom is saved immediately. The zoom is limited to 25% to 3000%; an older saved zoom outside that range is brought into it on load (`js/core/view-zoom.js`).
+- **Zoom:** the mouse wheel, `[` and `]`, `-` and `+` (also `=` and `_`, and the numpad add and subtract keys). Each key step is a factor of 1.1. Wheel zoom is saved immediately. The zoom is limited to 25% to 3000%; an older saved zoom outside that range is brought into it on load (`js/core/view-zoom.js`). Clicking the zoom readout zooms to 100% and back (`animateZoomTo`, `js/app/17-view-controls.js`); anything else that zooms in between (wheel, keys, a stroke) stops it and forgets the zoom to go back to.
 - **Rotation:** the canvas can be turned. The rotation reset button (bottom left) appears while it is turned.
 - **Right-click menu:** a right button press that pans does not open the browser context menu (a short grace period, `RIGHT_PAN_CONTEXT_MENU_GRACE_MS = 400`, is used for this).
-- **`?`** opens the Shortcuts list in the stats drawer. **Escape** leaves glide mode, or closes the stats drawer (`js/app/17-view-controls.js`).
+- **`?`** opens the Shortcuts view in the stats modal. **Escape** leaves glide mode, or closes the Settings or statistics modal (`js/app/17-view-controls.js`).
 
 ### Interface
 
 - **F12** hides or shows the interface (`js/app/17-view-controls.js`).
-- **Receding panels:** Off by default; switch on in Settings → Interface. On a screen with a mouse or pen, the panels get out of the way while the mouse is away and open when it comes within about 48 px (`updateRecedingPanels`, `js/app/13-render-and-strokes.js`). Save, Clear, the HUD and the prompt card (when no prompt is running) rest as thin bars, and each is dimmed as well as shrunk. Each resting bar keeps a bright line on the edge nearest the window (left for Save, Clear and the brush panel, right for the HUD and the prompt card); the line is straight (it does not follow the rounded corners; it is drawn by the panel's own border as a border image, not by a separate layer, and the brush panel's faint border also fades away at rest), disappears on the first frame as the panel opens and fades in as it closes, and never brightens while the panel opens. The brush panel is thin and dimmed. The zoom readout is dimmed to the rule line's level (60%) and the rotation reset to 25%. Every panel opens and closes at the same speed, about 0.4 seconds. While a prompt is running, the card's frame, title and buttons fade out and the preview glides up to the top of the card area; the preview itself is not dimmed. Nothing opens during a stroke or a pan. The HUD stays open while the stats drawer is open. The prompt card stays open after it is opened, until the mouse has visited it or a stroke starts. The rule line, the stats drawer and the storage warning do not recede, and touch-only screens do not recede at all. The values are in `docs/DESIGN_LANGUAGE.md`, section 9.
+- **Receding panels:** Off by default; switch on in Settings → Interface. On a screen with a mouse or pen, the panels get out of the way while the mouse is away and open when it comes within about 48 px (`updateRecedingPanels`, `js/app/13-render-and-strokes.js`). Save, Clear, the HUD and the prompt card (when no prompt is running) rest as thin bars, and each is dimmed as well as shrunk. Each resting bar keeps a bright line on the edge nearest the window (left for Save, Clear and the brush panel, right for the HUD and the prompt card); the line is straight (it does not follow the rounded corners; it is drawn by the panel's own border as a border image, not by a separate layer, and the brush panel's faint border also fades away at rest), disappears on the first frame as the panel opens and fades in as it closes, and never brightens while the panel opens. The brush panel is thin and dimmed. The zoom readout is dimmed to the rule line's level (60%) and the rotation reset to 25%. Every panel opens and closes at the same speed, about 0.4 seconds. While a prompt is running, the card's frame, title and buttons fade out and the preview glides up to the top of the card area; the preview itself is not dimmed. Nothing opens during a stroke or a pan. The prompt card stays open after it is opened, until the mouse has visited it or a stroke starts. The rule line and the storage warning do not recede, and touch-only screens do not recede at all. The values are in `docs/DESIGN_LANGUAGE.md`, section 9.
 - **`config.js`** sets two defaults: `showZoomIndicator` (the zoom readout, default on) and `startUiHidden` (default off). It also holds `version`, the app version (three whole numbers; Settings shows it at the bottom as `Art Trainer v<version>`; it is not a setting, is not stored or exported, and changes only when the owner says so). Invalid values fall back to the defaults. Edit the file and reload.
 - The zoom and camera are saved under `art-trainer-view`. A zoom saved by an older version (`art-trainer-view-zoom`) is migrated once (`js/core/view-zoom.js`).
 
 ### Shapes and the HUD
 
 - The app recognises **triangles**, **rectangles** (stored internally as `Square`) and **circles** (`js/recognition/shape-classifier.js`). Recognition covers only these three.
-- The HUD counts them under **Triangle**, **Rectangle** and **Circle**. Clicking a shape row opens its statistics in the drawer: **Overview**, **Distribution** and **Map** (`renderShapeSubviewNavigation`, `js/app/11-stats-drawer.js`).
+- The HUD counts them under **Triangle**, **Rectangle** and **Circle**. Clicking a shape row opens its statistics in the stats modal: **Overview**, **Distribution** and **Map** (`renderShapeSubviewNavigation`, `js/app/11-stats-drawer.js`).
 - The HUD also shows **Strokes**, **Distance** and **Corners** (practice rows). Strokes opens the **Line directions** view and Corners opens the **Corner angles** view.
 
 ### Prompt card
@@ -134,21 +138,22 @@ Prompts are generated and tracked by the prompt card (`js/app/05-prompt-card.js`
 ### 3D forms
 
 - 3D Form prompts are tracked separately in `art-trainer-form-practice-stats` (`js/stats/form-practice-stats.js`). Recognition for forms runs in `js/recognition/form-detector.js`, with its own worker (see section 4).
-- Detection of line forms (Box, Triangular prism, Pyramid) takes each nearly straight stroke as one edge, joins edge ends that are close but not touching, and matches the drawn edges to the form's edges best fit first, so edges drawn one at a time are recognised even when slightly wobbly (`extractSegments`, `graphStats`, `lineTemplateScore` in `js/recognition/form-detector.js`).
+- Detection of line forms (Box, Triangular prism, Pyramid) takes each nearly straight stroke as one edge, joins edge ends that are close but not touching, and matches the drawn edges to the form's edges best fit first, so edges drawn one at a time are recognised even when slightly wobbly. A form is accepted only when nearly all its edges are matched (Box 11 of 12, Triangular prism 8 of 9, Pyramid 7 of 8), and one stroke can supply at most half of that number, so a drawing with two or more edges missing, or a single stroke on its own, is never accepted (`requiredEdges`, `extractSegments`, `graphStats`, `lineTemplateScore` in `js/recognition/form-detector.js`).
+- Detection of Cylinder, Cone and Sphere finds each ellipse in a single stroke. An ellipse counts if the stroke goes around its centre at least four fifths of a turn and its length is 0.7 to 2.6 times the ellipse's perimeter, so a loop that overshoots its start, or is drawn twice round, still counts; it does not have to close (`loopDescriptor` in `js/recognition/form-detector.js`). A Pyramid needs two triangles that share the apex corner, so one missing edge (7 of 8) is accepted whichever edge it is.
 - Settings → Reset data → **3D Form Practice statistics** clears all six prompted form counts and the form-pair practice.
 
-### Stats drawer
+### Stats modal
 
-The stats drawer (`#stats-drawer`) opens from the HUD. Each view is a *mode* in `statsDrawerState.mode`:
+The stats modal (`#stats-modal`) opens from the HUD. Each view is a *mode* in `statsDrawerState.mode`:
 
 | Mode | Opened from | Title |
 | --- | --- | --- |
 | `shape` | Triangle / Rectangle / Circle rows | the shape name (Overview, Distribution, Map) |
 | `stroke-direction` | Strokes row | Line directions |
 | `corner-angles` | Corners row | Corner angles |
-| `history` | History button | History (subviews Overview, Shapes, Coverage, Prompts) |
-| `relationships` | Relationships button | Relationships (subviews Overview, Pairs, Canvas) |
-| `shortcuts` | `?` button or `?` key | Shortcuts |
+| `history` | Stats button, or the rail | History (subviews Overview, Shapes, Coverage, Prompts) |
+| `relationships` | the rail | Relationships (subviews Overview, Pairs, Canvas) |
+| `shortcuts` | `?` key or the rail | Shortcuts |
 | `rules` | Rule line, top centre | Rules |
 
 - **Line directions** shows 72 bins of 5° each (`js/recognition/stroke-direction-analysis.js`, `directionBin`), with a rose and a spoke view.
@@ -157,7 +162,7 @@ The stats drawer (`#stats-drawer`) opens from the HUD. Each view is a *mode* in 
 - **Relationships** classifies pairs of shapes as **contains**, **overlaps**, **touches** or **nearby** (`RELATIONS` in `js/stats/shape-relationship-stats.js`).
 - **Settings → Canvas** (in the Settings modal; heading "Visual only") has the checkbox **Ripple when a prompt is completed** (off by default). It is stored in the practice-preferences record.
 - **Settings → Interface** (in the Settings modal; heading "Visual only") has the checkbox **Panels thin out when the mouse is away** (off by default). It is stored in the practice-preferences record.
-- Clicking the same row or button again closes the drawer. Close (`#stats-close`) and Escape also close it.
+- There is no close button. Escape or a press outside closes the modal. A HUD row or button opens the modal on its view, and the rail switches views while it is open; every view can also be reached from the rail.
 - **Settings modal** (`js/app/23-settings-modal.js`): opens from the HUD Settings button, closes with Escape, a press outside it or the HUD Settings button again; it draws `renderSettingsView` (`js/app/10-data-settings.js`) and redraws it after every settings action (`refreshSettingsView`). The Adaptive practice statistics block and the Backups description are gone (the Reset adaptive learning row remains under Reset data).
 
 ### Rules and notes
@@ -182,7 +187,7 @@ The stats drawer (`#stats-drawer`) opens from the HUD. Each view is a *mode* in 
 
 - Every script is a classic `<script>` tag in `index.html`. There are no ES modules (`type="module"` is not used), no bundler and no build step. The app works from `file://` and needs no server.
 - All app scripts share one global scope. A later script can call any global defined by an earlier one, so **the order of the tags in `index.html` matters**.
-- The stylesheets are linked in this order: `base-and-toolbar.css`, `hud.css`, `cursor-and-glide.css`, `stats-views.css`, `stats-drawer.css`, `utility-views.css`, `prompt-card.css`.
+- The stylesheets are linked in this order: `base-and-toolbar.css`, `hud.css`, `cursor-and-glide.css`, `stats-views.css`, `stats-modal.css`, `utility-views.css`, `prompt-card.css`.
 
 ### Script load order (`index.html`)
 
@@ -196,7 +201,7 @@ The stats drawer (`#stats-drawer`) opens from the HUD. Each view is a *mode* in 
 8. **Prompts:** `js/practice/prompt-session.js`, `js/recognition/form-reference.js`, `js/practice/prompt-diversity.js`, `js/practice/prompt-generator.js`, `js/practice/prompt-matcher.js`, `js/recognition/form-detector.js`, `js/recognition/form-attempt-matcher.js`, `js/practice/prompt-similarity.js`.
 9. **Backup:** `js/core/telemetry-codecs.js`, `js/core/data-backup.js`, `js/core/data-transaction.js`.
 10. **Trace guide:** `js/practice/trace-reference.js`.
-11. **App scripts 01 to 23**, in numeric order (section 2 of this file lists them).
+11. **App scripts 01 to 24**, in numeric order (section 2 of this file lists them).
 
 Why the order matters: the app scripts call functions and constants defined in the module folders (for example `AdaptiveSelector`, `PromptStats`, `DataBackup`), and `01-state.js` runs first to set up the state that the later app scripts read.
 
@@ -272,6 +277,7 @@ Key: `art-trainer-practice-preferences`. Version 1.
   includeDrawingInBackup: false,      // stored and validated, but not read by Export all (see section 9)
   strokeRipple: true,                 // optional on load: saves and backups without it load as false (off)
   panelsRecede: false,   // optional on load: saves and backups without it load as false (off)
+  brushSize: 1,          // the brush size (1 to 100); optional on load: saves and backups without it load as 1
   lastExportRequestedAtMs: null,
   rules: { nextId: 1, items: [ { id, text, startedAtMs, endedAtMs, strokes } ] },
   insights: { nextId: 1, items: [ { id, text, atMs, ruleId, ruleStrokes } ] }
@@ -288,9 +294,9 @@ Limits and checks (`validateRules`, `validateInsights`, `js/practice/practice-pr
 - An insight's `ruleId` is either `null` (no rule) or the id of an existing rule. `ruleStrokes` is the rule's count at the time.
 - **Old saves** that have no `rules` or `insights` load as empty lists. Nothing is lost and nothing is written until the next change.
 
-Methods used by the app: `startRule`, `setCurrentRuleText`, `endRule`, `addRuleStroke`, `addInsight`, `deleteInsight`, `updateInsight`, `setTrace`, `setStrokeRipple`, `getStrokeRipple`, `setPanelsRecede`, `getPanelsRecede`, `setLastExportRequestedAt`, `resetTracePreferences`, `replaceValidated`, `flush`, `cancelPendingWrites`, `state`, `snapshot`.
+Methods used by the app: `startRule`, `setCurrentRuleText`, `endRule`, `addRuleStroke`, `addInsight`, `deleteInsight`, `updateInsight`, `setTrace`, `setStrokeRipple`, `getStrokeRipple`, `setPanelsRecede`, `getPanelsRecede`, `setBrushSize`, `getBrushSize`, `setLastExportRequestedAt`, `resetTracePreferences`, `replaceValidated`, `flush`, `cancelPendingWrites`, `state`, `snapshot`.
 
-`resetTracePreferences` changes only the `trace` field. Rules and insights are not touched by any reset row. The **Ripple when a prompt is completed** setting (`strokeRipple`) is not changed by any reset row either. `panelsRecede` is not changed by any reset row either.
+`resetTracePreferences` changes only the `trace` field. Rules and insights are not touched by any reset row. The **Ripple when a prompt is completed** setting (`strokeRipple`) is not changed by any reset row either. `panelsRecede` is not changed by any reset row either. The brush size (`brushSize`) is not changed by any reset row either.
 
 ### Backups: Export all and Import all
 
@@ -416,13 +422,13 @@ Notes:
 4. `DataTransaction.restore` (`js/core/data-transaction.js`) validates the sections and the storage state, writes the journal, writes each changed key durably, and commits. On failure it rolls back.
 5. The alert, then a page reload. Start-up recovers any interrupted journal.
 
-### E. The stats drawer
+### E. The stats modal
 
-1. A HUD row, a utility button or the rule line sets `statsDrawerState.mode` (and `shape` for a shape row). The open functions are `openShapeStatsDrawer`, `openPracticeStatsDrawer` and `openUtilityStatsDrawer` (`js/app/11-stats-drawer.js`). `openUtilityStatsDrawer` accepts only `history`, `relationships`, `shortcuts` and `rules`.
-2. `renderStatsDrawer` rebuilds the panel every time: it updates the HUD selection (`updateStatsHudSelection`), clears the content, sets the eyebrow, title and aria label, and calls the view's render function.
+1. A HUD row, the Stats button, the rule line or `?` sets `statsDrawerState.mode` (and `shape` for a shape row) through an open function: `openShapeStatsDrawer`, `openPracticeStatsDrawer` or `openUtilityStatsDrawer` (`js/app/11-stats-drawer.js`). `openUtilityStatsDrawer` accepts only `history`, `relationships`, `shortcuts` and `rules`.
+2. `renderStatsDrawer` opens the modal if it is closed (`openStatsModal`, `js/app/24-stats-modal.js`), updates the HUD and rail selection (`updateStatsHudSelection`, `updateStatsRailSelection`), clears the content and calls the view's render function. When the view has not changed, it keeps the scroll position.
 3. A view that has subviews (Shape, History, Relationships) draws its subview buttons first.
-4. The views re-render when their data changes. The prompt flow, Export and Import, and the rules view call `renderStatsDrawer()` after a change while the drawer is open.
-5. Escape or **Close** calls `closeStatsDrawer`, which clears the mode.
+4. The views re-render when their data changes. The prompt flow, Export and Import, and the rules view call `renderStatsDrawer()` after a change while the modal is open.
+5. Escape or a press outside calls `closeStatsDrawer`, which clears the mode and fades the modal out (`closeStatsModal`).
 
 ### F. A note
 
@@ -433,7 +439,7 @@ Notes:
 
 ### G. Settings
 
-1. The HUD Settings button calls `openSettingsModal` (`js/app/23-settings-modal.js`), which closes an open drawer view first.
+1. The HUD Settings button calls `openSettingsModal` (`js/app/23-settings-modal.js`), which closes an open stats modal first.
 2. It draws `renderSettingsView` (`js/app/10-data-settings.js`) into `#settings-content`.
 3. An action (checkbox, reset, import, export) calls `refreshSettingsView()`, which calls `renderSettingsModal()` and keeps the scroll position.
 4. `closeSettingsModal` flushes the trace and preference changes and fades the modal out; a press outside it also closes it: a left press is used up, and a middle or right press carries on to the canvas as a pan press (the same as the notes box).
@@ -450,14 +456,16 @@ These rules come from `.agents/AGENTS.md` and the owner's decisions.
 - **No feedback or gating** (section 1). Do not add scores, thresholds, unlocks, streaks or correctness marks.
 - **No automated tests.** The project has no test suite. The owner tests by hand and commits.
 
-### Adding a drawer view
+### Adding a stats view
 
 1. In `index.html`, add a button in the HUD utility strip (only if the view needs a button).
 2. In `js/app/11-stats-drawer.js`:
    - add the name to the allowed list in `openUtilityStatsDrawer` (or add an open function, as `openPracticeStatsDrawer` does);
-   - add a branch in `renderStatsDrawer` that sets the eyebrow, title and aria label, adds any view class to `content`, and calls the render function;
+   - add a branch in `renderStatsDrawer` that adds any view class to `content` and calls the render function;
    - add the button to the `updateStatsHudSelection` list and the click listener at the bottom of the file.
-3. Write the render function in the matching `js/app/` file (for example `19-rules-notes.js` for the rules view). Use `createStatsSection`, `createStatsElement` and `appendStatsTotal` so the look matches the other views.
+   In `js/app/24-stats-modal.js`, add the rail button in `renderStatsRail` and its selection in `updateStatsRailSelection`.
+   The functions and state keep their old "drawer" names (`renderStatsDrawer`, `statsDrawerState`, `closeStatsDrawer`, and so on); only the UI is a modal.
+3. Write the render function in the matching `js/app/` file (for example `19-rules-notes.js` for the rules view). Use `createStatsSection`, `createStatsElement` and `appendStatsTotal` so the look matches the other views. Build the view from cards: use `createStatsSection(title, summary)` for a card with a head and `createStatsCard()` for a headless card (totals); put notes inside their card; use a strip (`stats-subnav-button` buttons) for any selector; use `appendStatsEmpty` for an empty message. Do not append loose rows or text straight to the view.
 4. Add CSS to the stylesheet that owns the view (see below).
 5. Update the Shortcuts list (`renderShortcutsView`) if the view has a key.
 
@@ -468,12 +476,12 @@ These rules come from `.agents/AGENTS.md` and the owner's decisions.
 | `css/base-and-toolbar.css` | the design variables (`:root`, listed in `docs/DESIGN_LANGUAGE.md`), the `@font-face` rules and the font variables, base page, canvas, the left toolbar, Save/Clear buttons, the trace layer and its in-front blend, the stroke ripple layer and the guide fade |
 | `css/hud.css` | the HUD: shape and practice rows, counts, the utility strip, the stats cluster and the F12 hide rules |
 | `css/cursor-and-glide.css` | cursors, glide indicator and pan states |
-| `css/stats-views.css` | the shared stats drawer parts: totals, coverage, direction rose, shape maps, variation bars, the storage warning |
-| `css/stats-drawer.css` | the drawer shell: panel, header, subnav, content area and scrollbar |
-| `css/utility-views.css` | History charts, Settings (backup, reset rows, tracing sliders, buttons), Shortcuts, Rules and the notes box |
+| `css/stats-views.css` | the shared stats view parts: totals, coverage, direction rose, shape maps, variation bars, the storage warning; charts and meters (64px plot, 6px meters) |
+| `css/stats-modal.css` | the stats modal: overlay, dim, cutout title, rail, scroll area, and the shared view parts (totals, selectors, maps) |
+| `css/utility-views.css` | History charts, Settings parts, Shortcuts, Rules and the notes box |
 | `css/prompt-card.css` | the prompt station and card: chips, completed list, reference frame and buttons |
 
-Rule of thumb: put a rule in the file that owns the element it styles. Do not add CSS to `stats-drawer.css` for a single view.
+Rule of thumb: put a rule in the file that owns the element it styles. Do not add CSS to `stats-modal.css` for a single view.
 
 ### Adding a persisted setting safely
 
@@ -518,14 +526,17 @@ Use this after changing the area named on the left.
 | The three shape chips and their prompts (`prompt-generator.js` pattern builders, `attempt-evaluator.js` `OUTLINE_CURVE`, `05-prompt-card.js`, `06-prompt-lifecycle.js`, `index.html`, `css/prompt-card.css`) | nine chips in rows: Line, Corner / Arch, Spiral / Figure-8, Parallel lines / 2D Shape, 3D Form / Mixed (full width); no chip says Pattern, and the new counts start at 0. Press each of the three chips and Start practice: each gives only its own shape. Spiral and Figure-8 show a dot to start from; Parallel lines shows 2 to 7 lines and no dot; the title names the shape. With Trace on, spiral (from either end) and figure-8 complete; the spiral rings are far enough apart that following the wrong ring does not complete it. Parallel lines completes after the last line, in any order and either direction. Completing one raises its own chip count, the Completed rows and Total, and Mixed; Mixed still gives an occasional one of the three. Settings → Adaptive practice shows nothing new after these prompts. Arches, lines, corners, shapes and 3D forms behave as before. At about 400 px the chip grid does not overflow. |
 | Trace guide (`trace-reference.js`, Trace prompt, Settings → Tracing) | Trace on and off; the opacity and width sliders; Enable tracing by default; Guide in front of strokes off (guide behind, strokes cover it) and on (guide in front, inverted over strokes). |
 | Mini slider (`22-mini-slider.js`, Settings → Tracing) | Settings → Tracing shows two small bars (Guide opacity, Preferred guide width) with the value inside, and no native sliders; press anywhere on one and the fill jumps there and the number updates and the guide follows; drag from inside and outside the bar (the pointer may leave the bar while dragging, and the value keeps following until release); the number turns black exactly at the fill edge; hover lightens the bar; Tab to it and use arrows (opacity 1% per arrow, width 1 px), PageUp/PageDown, Home and End; Space, E, `[`, `-`, `?` and Ctrl+Z do nothing to the canvas while a slider has keyboard focus; the wheel over a slider scrolls the Settings panel and does not change the value; while a stroke is being drawn the sliders are dimmed and do nothing; reloading keeps the values. |
-| Settings modal (`23-settings-modal.js`, `utility-views.css`, `10-data-settings.js`) | HUD → Settings: the screen dims to 75% and a modal fades in at the centre with no buttons; the word SETTINGS shows cut out of the dim very big and centred on the screen behind the modal, very faint (25%, much fainter than the NOTES title) and at a window about 400 px wide it stays inside the screen. Cards for Backups & restore, Tracing, Interface, Canvas and Reset data; no Adaptive practice statistics block and no description under Backups. Reset data is collapsed with a chevron, opens on click, and its reset rows still need a second click. Close with Escape, the HUD button, or a press outside (a left press outside is used up: no stroke, no pan, no glide, no browser menu; a right or middle press outside and drag closes the modal and the canvas pans at once; a quick right or middle click outside only closes it: no glide, no browser menu). While open: Space, E, `[`, `-`, `?`, Ctrl+Z do nothing to the canvas, the wheel outside does nothing, and holding right still does not open the Notes box. Opening Settings closes an open drawer view; opening Notes while Settings is open is not possible. The first card sits 24px below the modal's top edge, the same space as at the sides and bottom, and scrolling runs up to the top edge. Export all, Import all and the reset rows work from the modal. The last thing in the modal, below Reset data, is a faint centred `Art Trainer v0.9.0`; with `version` removed or set to something like `abc` in `config.js`, no line shows. |
+| Settings modal (`23-settings-modal.js`, `utility-views.css`, `10-data-settings.js`) | HUD → Settings: the screen dims to 75% and a modal fades in at the centre with no buttons; the word SETTINGS shows cut out of the dim very big and centred on the screen behind the modal, very faint (25%, much fainter than the NOTES title) and at a window about 400 px wide it stays inside the screen. Cards for Backups & restore, Tracing, Interface, Canvas and Reset data; no Adaptive practice statistics block and no description under Backups. Reset data is collapsed with a chevron, opens on click, and its reset rows still need a second click. Close with Escape, the HUD button, or a press outside (a left press outside is used up: no stroke, no pan, no glide, no browser menu; a right or middle press outside and drag closes the modal and the canvas pans at once; a quick right or middle click outside only closes it: no glide, no browser menu). While open: Space, E, `[`, `-`, `?`, Ctrl+Z do nothing to the canvas, the wheel outside does nothing, and holding right still does not open the Notes box. Opening Settings closes an open stats modal; opening Notes while Settings is open is not possible. The first card sits 24px below the modal's top edge, the same space as at the sides and bottom, and scrolling runs up to the top edge. Export all, Import all and the reset rows work from the modal. The last thing in the modal, below Reset data, is a faint centred `Art Trainer v0.9.0`; with `version` removed or set to something like `abc` in `config.js`, no line shows; the Backups & restore rows look like the stats rows. |
 | Brush size panel (`13-render-and-strokes.js`, `css/hud.css`) | the panel is as wide as the Save and Clear buttons, with the same left edge; click near the bottom, middle and top: the fill jumps to the click, the number changes and the brush cursor size follows (bottom is 1 with an empty fill, top is 100 with a full panel); press and drag from any point, including outside the panel, and the page does not select or scroll; the wheel over the panel changes the size by 1; the number and "px" are centred and flip colour exactly at the fill edge; move the mouse away and the panel thins to a quarter width with the number faded out, and move near and it widens with the number fading in; drag from the panel and leave it, and it stays wide until release; while drawing near it, it stays thin; no round knob or ring shows on the panel; the thin panel is dimmed to 25% opacity and returns to full when the mouse is near; F12 hides the panel and F12 again brings it back. |
-| Receding panels (`13-render-and-strokes.js`, the "Receding" blocks in `css/`) | turn on Settings → Interface → Panels thin out when the mouse is away first; with it off (the default) every panel stays fully open and at full strength, including the prompt card while a prompt runs, and toggling it opens or closes the panels at once; after a reload the choice is kept; with the mouse away, Save, Clear, the HUD and the idle prompt card are thin dim bars, dimmed to the same level as the brush panel, and each shrinks and dims together; they, the brush panel, the zoom readout and the rotation reset all open and close at the same speed (about 0.4 seconds); each opens when the mouse comes near and closes when it leaves; press to draw near a panel and every panel closes at once, and a stroke that passes over a panel does not open it; open a drawer view and the HUD stays open with the mouse away, close it with Escape and the HUD closes; open the prompt card from the HUD and it stays open until the mouse has visited it or a stroke starts; start a prompt and move away: the title, buttons and card frame fade out while the preview glides up to the top of the card area and is not dimmed; move near and it glides back down as the frame and buttons fade in; a completed prompt still slides out and the next slides in; the zoom readout is dimmed to 60% and the rotation reset to 25% until the mouse is near; the brush ring disappears over every panel and returns on the canvas; a control that is not shown cannot be clicked; F12 hides everything and F12 again brings it back; Save, Clear, the HUD and the idle prompt card open with the same speed and ease as the brush panel (the edge follows the curve from the first frame, no early rush and no late start when closing); an open zoom readout is at full strength, like the other panels; the corners of the opening edge of Save, Clear, the HUD and the prompt card stay round the whole way (they never flash square), like the brush panel; the edge is a real box edge, not a cut: the border and shadow travel with it, like the brush panel; the HUD's and card's content stays still while the panel opens; each resting bar shows a soft white line on its outer edge (left for Save, Clear and the brush panel, right for the HUD and the idle prompt card) that is straight (it stops before the rounded corners; it is the panel's own border, drawn as a border image, and the brush panel's faint border also fades away at rest), disappears on the first frame as the panel opens and fades in after a short wait once the panel has nearly finished shrinking, and never brightens while the panel opens; when a resting panel opens, the faint border grows in smoothly from nothing, with no flash of the outline. |
+| Brush size saved (`practice-preferences.js`, `13-render-and-strokes.js`) | set the brush to something like 37 (drag, or the wheel over the panel), then press Ctrl+F5 straight away: the panel and the brush cursor come back at 37; do it again with a different size; set it to 1 and to 100 and reload; Export all, change the size, Import all: the size is the one in the file; an old backup or a fresh start without the field gives 1; no reset row changes the size. |
+| Receding panels (`13-render-and-strokes.js`, the "Receding" blocks in `css/`) | turn on Settings → Interface → Panels thin out when the mouse is away first; with it off (the default) every panel stays fully open and at full strength, including the prompt card while a prompt runs, and toggling it opens or closes the panels at once; after a reload the choice is kept; with the mouse away, Save, Clear, the HUD and the idle prompt card are thin dim bars, dimmed to the same level as the brush panel, and each shrinks and dims together; they, the brush panel, the zoom readout and the rotation reset all open and close at the same speed (about 0.4 seconds); each opens when the mouse comes near and closes when it leaves; press to draw near a panel and every panel closes at once, and a stroke that passes over a panel does not open it; open the prompt card from the HUD and it stays open until the mouse has visited it or a stroke starts; start a prompt and move away: the title, buttons and card frame fade out while the preview glides up to the top of the card area and is not dimmed; move near and it glides back down as the frame and buttons fade in; a completed prompt still slides out and the next slides in; the zoom readout is dimmed to 60% and the rotation reset to 25% until the mouse is near; the brush ring disappears over every panel and returns on the canvas; a control that is not shown cannot be clicked; F12 hides everything and F12 again brings it back; Save, Clear, the HUD and the idle prompt card open with the same speed and ease as the brush panel (the edge follows the curve from the first frame, no early rush and no late start when closing); an open zoom readout is at full strength, like the other panels; the corners of the opening edge of Save, Clear, the HUD and the prompt card stay round the whole way (they never flash square), like the brush panel; the edge is a real box edge, not a cut: the border and shadow travel with it, like the brush panel; the HUD's and card's content stays still while the panel opens; each resting bar shows a soft white line on its outer edge (left for Save, Clear and the brush panel, right for the HUD and the idle prompt card) that is straight (it stops before the rounded corners; it is the panel's own border, drawn as a border image, and the brush panel's faint border also fades away at rest), disappears on the first frame as the panel opens and fades in after a short wait once the panel has nearly finished shrinking, and never brightens while the panel opens; when a resting panel opens, the faint border grows in smoothly from nothing, with no flash of the outline. |
 | Interface setting | off by default on a fresh start and after importing an old backup; on: panels recede as described; off: all panels full size and full opacity (brush panel 48px wide, zoom readout and rotation reset at full strength); Export all then Import all keeps the choice. |
 | Stroke ripple (`20-stroke-ripple.js`, Settings → Canvas) | with Settings → Canvas → Ripple when a prompt is completed on, complete a prompt by lifting the completing stroke: six soft rings travel out closely from where that stroke was released, each weaker and fading as it travels; ordinary strokes during a prompt make no ripple; Skip and Stop make no ripple; a new stroke stops a running ripple; the setting on and off (off on a fresh start, and it stays after a reload); it plays even when Windows animation effects are off. |
 | Hand-over on completion (`05-prompt-card.js`, `06-prompt-lifecycle.js`, `css/prompt-card.css`) | complete a prompt with tracing off: no "Completed" text; the preview slides right and fades out over about a second, a short pause, then the next preview slides in from the left and fades in over about a second; the title changes at the swap; the completed tally still counts every completion. With Trace prompt on, the guide fades out and in with the card and does not move. Skip and Stop are instant (Stop clears the card at once). It works even when Windows animation effects are off. |
 | Shape recognition (`shape-classifier.js`, `03-recognition-engine.js`) | draw a triangle, a rectangle and a circle; check the HUD counts go up by one each. Draw a few loose strokes and check how the counts respond. |
-| Stats drawer views | each shape (Overview, Distribution, Map), Line directions, Corner angles, and closing with the same row again and with Close. |
+| Stats views (cards, strips, rows, charts) (`08-stats-views.js`, `09-history-views.js`, `07-stats-distributions.js`, `19-rules-notes.js`, `css/stats-views.css`, `css/utility-views.css`) | open each view (History, Relationships, Line directions, Corner angles, Rules, a shape view) at full width and at about 400 px: every view is cards on `--surface-1` with Passion One heads; each selector is one strip with the selected button on `--surface-3`; totals are hairline rows with the headline number at 30px; charts are 64px high with bars at most 62px, and meters are 6px; nothing overflows and no number, label or order has changed. |
+| Stats modal (`24-stats-modal.js`, `11-stats-drawer.js`, `css/stats-modal.css`) | HUD → each shape row (Overview, Distribution, Map), Line directions, Corner angles and Rules open the modal on that view; the rail switches views and the content scrolls back to the top; the word STATS shows cut out very faint behind the modal; there is no close button: Escape or a press outside closes it; the rail groups SHAPES, PRACTICE and HELP are all there; the modal fades in and out over 300ms. |
+| Zoom readout button and HUD Stats button (`17-view-controls.js`, `11-stats-drawer.js`, `css/hud.css`, `css/stats-modal.css`) | the HUD strip shows three buttons (Prompts, Stats, Settings); Stats opens the modal on History, shows as selected while any stats view is open, and Escape or an outside press closes it; the rail still lists History, Relationships and Shortcuts; `?` still opens Shortcuts; the rail labels SHAPES, PRACTICE and HELP are 20px and much dimmer than the buttons; zoom to about 250% with the wheel and click the zoom readout: the zoom eases to 100% over about 0.4 seconds around the centre of the window, the text tracks it, the tooltip says `Back to 250%`; click again: it eases back to 250%; click once more: it goes to 100% again; click during the move: it turns round; wheel while it moves: it stops and the next click starts afresh; at 100% with nothing remembered a click does nothing; the readout hovers with a faint tint, shows a pointer cursor and a focus ring on Tab; it cannot be clicked while a stroke is being drawn; F12 hides it; with panels-thin-out on it still dims to 60% when the mouse is away; a reload keeps the zoom it ended on. |
 | History (`09-history-views.js`, `history-stats.js`) | the 7D, 30D and All ranges; the Overview, Shapes, Coverage and Prompts subviews; a count after drawing a shape. |
 | Relationships (`shape-relationship-stats.js`, `shape-relationship-analysis.js`) | the Overview, Pairs and Canvas subviews after drawing two shapes that overlap, touch and sit apart. |
 | Settings: Export all | export; open the file and check it has the telemetry, adaptive, preferences and prompt sections and no drawing. |
@@ -535,9 +546,9 @@ Use this after changing the area named on the left.
 | Rules (`19-rules-notes.js`, `practice-preferences.js`) | the rule line text and count; Start rule, Save wording, Start new rule, Stop rule; the view has no Insights section and its title is Rules; the Past rules list; click each built-in rule: its wording fills the box and the rule does not start until Start rule; reload and check the rules are still there. |
 | Notes box (`21-notes-modal.js`, `practice-preferences.js`, `css/utility-views.css`) | hold the right button still for half a second without moving: the box fades in at the centre with the cursor in it, the brush ring is hidden, and glide does NOT start; type a few lines, left click outside the box (no stroke starts, no panel button fires): the box closes; reload and Settings → Export all: the file's preferences contain an insight with the text; open the box again: it is empty; type, empty it with Backspace, close: nothing is stored; press right or middle outside the box and drag: the box fades out and the canvas pans at once; a quick right or middle click outside only closes the box and does not enter glide, and the browser menu does not open on a right release; a second press then pans or enters glide as usual; Escape closes it; the dim fades in and out with the box; the outline is dashed; the text is Manrope; a note accepts up to 8000 characters (paste a longer text and check it is cut at 8000); the text is large; a right-click outside the box shows no browser menu, and releasing the right button after the hold shows no browser menu; while the box is open the wheel outside it does nothing, and typing Space, E, `[`, `-`, `?` or Ctrl+Z does not change the canvas; holding right while moving the mouse pans and does not open the box, and pausing for a second or more while still holding right still does not open it; the box fades in (no pop); it is small when empty (about three words wide) and grows as you type, from the centre, to the maximum square and then scrolls; a very long note scrolls inside the box; a quick right click still enters glide; the hold does nothing mid-stroke; with F12 hidden the hold still works; Shortcuts (`?`) lists Write a note. The screen behind it dims to 75% with the word NOTES, in Fascinate capitals, cut out dead centre behind the box, the same centre as the box, showing the inverse of the dimmed picture behind it, faded toward black to the strength `--opacity-dim` sets (light letters over black and over strokes, a little lighter over black); the letters line up exactly with the hole in the dim, with no light or dark fringe at their edges; the page outside the letters is only dimmed, not inverted; no second inverted or dark fringe at the letter edges; the title is centred and a little narrower than the box's maximum width; as you type the box grows over the title and hides it; the title fades in and out with the box; at about 400 px wide the title shrinks and stays inside the screen; with a very short window the title stays centred. |
 | Hover on Save, Clear and rotation reset | put something white behind each button (for example a big white brush mark) and hover it: the button keeps its dark fill with a faint lighter tint, it does not turn see-through; Save and Clear do not move on hover or when pressed; the icon stays readable; Clear keeps its red tint, icon and border; the rotation reset keeps its dark fill (turn the canvas first). |
-| Fonts (`@font-face` and the font variables in `css/base-and-toolbar.css`, files in `fonts/`) | with the woff2 files in `fonts/` under the exact names: body text (rows, buttons, rule line, chips, settings) is Manrope, not Inter; the prompt card title, the drawer title and eyebrow, the drawer section heads and the HUD labels "Shapes" and "Practice" are Passion One in capitals and do not look faked-bold; with a long prompt name the card title ends with an ellipsis and does not overlap; each drawer view (History, Relationships, Settings, Shortcuts, Rules, a shape view) at full width and about 400 px wide: no title overlaps the close button or runs off the panel; the HUD labels fit; report any truncation rather than fixing it; the notes title is Fascinate (a different, more decorative face than the other titles). |
-| Stylesheets (any `css/` file) | every panel (HUD, drawer views, Settings, Shortcuts, Rules, the notes box, the prompt card) at full width and at a narrow window (for example 400 px wide) and a short window (for example 400 px high); check no horizontal page scroll and no overlap. |
-| 3D form detection (form-detector.js) | for Box, Triangular prism, Pyramid, Cylinder and Cone: draw every edge as its own stroke, a bit wobbly, ends not exactly touching: it completes. Draw it in one continuous stroke: it still completes. Draw a different form (for example a pyramid for a box): it does not complete. Leave out one or two edges: it can still complete (this is as before). Trace on and off. |
+| Fonts (`@font-face` and the font variables in `css/base-and-toolbar.css`, files in `fonts/`) | with the woff2 files in `fonts/` under the exact names: body text (rows, buttons, rule line, chips, settings) is Manrope, not Inter; the prompt card title, the stats rail labels and the stats section heads are Passion One in capitals and do not look faked-bold; with a long prompt name the card title ends with an ellipsis and does not overlap; each stats view (History, Relationships, Settings, Shortcuts, Rules, a shape view) at full width and about 400 px wide: no title runs off the panel; report any truncation rather than fixing it; the notes title is Fascinate (a different, more decorative face than the other titles). |
+| Stylesheets (any `css/` file) | every panel (HUD, stats views, Settings, Shortcuts, Rules, the notes box, the prompt card) at full width and at a narrow window (for example 400 px wide) and a short window (for example 400 px high); check no horizontal page scroll and no overlap. |
+| 3D form detection (form-detector.js) | for Box, Triangular prism, Pyramid, Cylinder and Cone: draw every edge as its own stroke, a bit wobbly, ends not exactly touching: it completes. Draw it in two or three connected strokes (each tracing several edges): it still completes. Draw all of it in one single stroke: it does not complete. Leave out two or more edges: it does not complete. Draw a different form (for example a pyramid for a box): it does not complete. Leave out one edge: it can still complete. Trace on and off. Draw each ellipse of a Cylinder and the base of a Cone so that the line goes a little past where it started, and once or twice round: it still completes. Draw a Pyramid with any one edge missing: it completes; with two missing: it does not. |
 | Shortcuts list (`renderShortcutsView`) | the Drawing, Move around and Interface groups match the keys in `17-view-controls.js`, `14-glide-and-pan.js` and `16-input-pointer.js`. |
 | Autosave and Save as PNG (`18-autosave-export.js`) | draw, wait 10 seconds, reload: the drawing is back. Save as PNG downloads a file named `art-trainer-<timestamp>.png`. |
 | Clear Canvas and Ctrl/Cmd + Z | the canvas is empty; Clear Canvas keeps the lifetime counts; Ctrl/Cmd + Z is ignored while drawing. |
@@ -555,7 +566,6 @@ Use this after changing the area named on the left.
 - **The Reset row wording** *Keeps the visible drawing, but clears the tracked relationship baseline* describes the relationship reset loosely. The code clears the lifetime relationship totals and the current-canvas relationship registry, and it does not change the drawing (see section 5).
 - **Rule counts and resets.** Resetting the Strokes total does not change a rule's stroke count. This is how the code works now; the owner should confirm it is the intended behaviour.
 - **Receding panels need a mouse or pen.** On a screen that has both a mouse and touch, a finger does not open a panel that is at rest. Touch-only screens never recede.
-- When the stats drawer is opened with the `?` key while the HUD is at rest, the HUD grows to full width while the drawer enters beside it, so the drawer shifts left for 0.4 seconds.
 - **Notes are stored but not shown anywhere yet, and cannot be deleted in the app.**
 
 ---
@@ -578,14 +588,14 @@ art-trainer/
 ├── config.js                display defaults (zoom readout, start with interface hidden) and the app version
 ├── css/                     seven stylesheets, loaded in order from index.html
 │                            (base-and-toolbar, hud, cursor-and-glide, stats-views,
-│                             stats-drawer, utility-views, prompt-card)
+│                             stats-modal, utility-views, prompt-card)
 ├── docs/                    this overview, WORDING_GLOSSARY.md, fundamentals.txt,
 │                            implementation-plans/, ideas/, telemetry/
 ├── fonts/                   Manrope and Passion One as woff2 files, plus Fascinate (only the source for the notes title path), loaded by
 │                            `@font-face` in css/base-and-toolbar.css; both are under the SIL Open Font License
 ├── index.html
 ├── js/
-│   ├── app/                 app scripts 01–23, loaded in order (below)
+│   ├── app/                 app scripts 01–24, loaded in order (below)
 │   ├── core/                storage, stroke store and persistence, viewport/zoom/glide
 │   │                        math, backup and transaction, telemetry codecs, spatial index
 │   ├── recognition/         shape classifier, recognizer and form-detector workers,
@@ -599,7 +609,7 @@ art-trainer/
 
 ### `js/app/`
 
-The app script is split into 23 plain scripts. They share one global scope, so their order in `index.html` matters.
+The app script is split into 24 plain scripts. They share one global scope, so their order in `index.html` matters.
 
 - `01-state.js` — top-level state; runs the start-up journal recovery.
 - `02-stores.js` — persistence keys and telemetry stores.
@@ -607,20 +617,21 @@ The app script is split into 23 plain scripts. They share one global scope, so t
 - `04-shape-hud.js` — shape HUD counts.
 - `05-prompt-card.js` — prompt card: rendering and controls.
 - `06-prompt-lifecycle.js` — prompt attempts: evidence, approximation, completion, skip, stop.
-- `07-stats-distributions.js` — stats drawer: distribution views.
-- `08-stats-views.js` — stats drawer: shared helpers and Shapes views.
-- `09-history-views.js` — stats drawer: Practice, History and Relationships views.
+- `07-stats-distributions.js` — stats modal: distribution views.
+- `08-stats-views.js` — stats modal: shared helpers and Shapes views.
+- `09-history-views.js` — stats modal: Practice, History and Relationships views.
 - `10-data-settings.js` — Settings: resets, Export all / Import all.
-- `11-stats-drawer.js` — stats drawer shell, view switching and the Shortcuts list.
+- `11-stats-drawer.js` — stats modal view switching (`renderStatsDrawer`, `openShapeStatsDrawer` and the other open functions) and the Shortcuts list.
 - `12-stroke-capture.js` — coordinate conversion and stroke capture.
 - `13-render-and-strokes.js` — canvas rendering, spatial culling and stroke simplification; the receding panels routine (`updateRecedingPanels`).
 - `14-glide-and-pan.js` — glide mode and pan (including pointer lock for glide).
 - `15-input-touch.js` — touch input (pan, pinch-zoom, twist; draw delay).
 - `16-input-pointer.js` — pointer buttons; ends a drag when its pointer is lost.
-- `17-view-controls.js` — zoom readout, F12 interface toggle, zoom and pan keys, `?` shortcuts key, Ctrl/Cmd+Z.
+- `17-view-controls.js` — zoom readout (and its click to 100% and back), F12 interface toggle, zoom and pan keys, `?` shortcuts key, Ctrl/Cmd+Z.
 - `18-autosave-export.js` — autosave, Save as PNG and Clear Canvas.
-- `19-rules-notes.js` — the current-rule line on the canvas and the Rules drawer view.
+- `19-rules-notes.js` — the current-rule line on the canvas and the Rules view in the stats modal.
 - `20-stroke-ripple.js` — the stroke ripple when a prompt is completed: visual rings, identical every time (`playStrokeRipple`, `cancelStrokeRipple`).
 - `21-notes-modal.js` — the notes box: holding the right button still opens it, a press outside it closes it, notes are saved as you type (`openNotesBox`, `closeNotesBox`, `saveNote`).
 - `22-mini-slider.js` — the mini slider used for Settings sliders (`createMiniSlider`).
 - `23-settings-modal.js` — the Settings modal: open, close, outside press, keys, redraw (`openSettingsModal`, `closeSettingsModal`, `renderSettingsModal`).
+- `24-stats-modal.js` — the stats modal: open, close, outside press, keys, the rail (`openStatsModal`, `closeStatsModal`, `renderStatsRail`, `updateStatsRailSelection`).

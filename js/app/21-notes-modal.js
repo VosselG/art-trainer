@@ -62,7 +62,7 @@ function armNotesHold(x, y) {
   notesHoldTimer = setTimeout(() => {
     notesHoldTimer = null;
     notesHoldStart = null;
-    if (isDrawing || dataOperationInProgress || notesOpen || (typeof isSettingsModalOpen === 'function' && isSettingsModalOpen())) return;
+    if (isDrawing || dataOperationInProgress || notesOpen || (typeof isSettingsModalOpen === 'function' && isSettingsModalOpen()) || (typeof isStatsModalOpen === 'function' && isStatsModalOpen())) return;
     notesHoldFired = true;
     dropPanPress(); // ends a pan in progress; the release will not toggle glide
     rightPanActiveAtMs = performance.now(); // lets the existing contextmenu guard swallow the browser menu
@@ -92,6 +92,7 @@ window.addEventListener('pointerdown', (e) => {
   }
   if (e.pointerType !== 'mouse' || e.button !== 2) return;
   if (typeof isSettingsModalOpen === 'function' && isSettingsModalOpen()) return;
+  if (typeof isStatsModalOpen === 'function' && isStatsModalOpen()) return;
   cancelNotesHold();
   if (glide.active || isDrawing || dataOperationInProgress) return;
   armNotesHold(e.clientX, e.clientY);

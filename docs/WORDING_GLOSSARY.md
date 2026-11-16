@@ -17,12 +17,12 @@ Internal keys such as `StraightRun`, `Square`, `angle` are unchanged; this gloss
 | Direction of drawn lines | **Direction** (only for lines, the ring) | stroke direction |
 | Counted items in shape stats | **shapes** | samples, observations |
 | Empty state (no data yet) | **No data yet** | No snapshot, No shapes recorded yet, No combined coverage yet |
-| Combined size, proportion and rotation coverage in the shape drawer | **Overall** | Combined coverage |
+| Combined size, proportion and rotation coverage in the shape modal | **Overall** | Combined coverage |
 | Settings data resets | **Reset data** (collapsed section); section **History & relationships** (was "Phase 8 data") | Phase 8 data |
 | Time since last Export all | **Last backed up** | Last export request |
 | Relationship counts | **relationships** | observations |
 | A practice rule the user sets (its strokes are counted) | **Rule**, with its **strokes** count | — |
-| The drawer view for rules | **Rules** | — |
+| The modal view for rules | **Rules** | — |
 | Rules that were replaced or stopped | **Past rules** | — |
 | A short note the user writes about something noticed | **Insight** | — |
 | What is written in the notes box (hold the right button still). Stored internally as an insight (key `insights`); not shown anywhere yet | **Note** | — |

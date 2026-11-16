@@ -52,7 +52,7 @@ function renderRulesView(container) {
   textarea.value = current ? current.text : '';
   textarea.placeholder = 'e.g. Start only from the end of another line. Never cross lines.';
   textarea.setAttribute?.('aria-label', 'Rule');
-  container.appendChild(textarea);
+  section.appendChild(textarea);
 
   const presets = createStatsSection('Built-in rules', '');
   for (const wording of BUILT_IN_RULES) {
@@ -91,7 +91,7 @@ function renderRulesView(container) {
   } else {
     actions.appendChild(makeButton('Start rule', 'start'));
   }
-  container.appendChild(actions);
+  section.appendChild(actions);
 
   const past = items.filter(item => item.endedAtMs !== null).reverse();
   const pastSection = createStatsSection('Past rules', past.length ? String(past.length) : 'No data yet');

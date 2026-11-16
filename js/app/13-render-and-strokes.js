@@ -552,6 +552,7 @@ function finishStroke(clientX, clientY) {
 brushSizeInput.addEventListener('input', () => {
   updateBrushSizeReadout();
   updateCursorSize();
+  if (practicePreferences) practicePreferences.setBrushSize(parseInt(brushSizeInput.value, 10));
 });
 
 const toolGroup = document.querySelector('.tool-group');
@@ -561,6 +562,11 @@ function updateBrushSizeReadout() {
   const max = Number(brushSizeInput.max);
   toolGroup.querySelectorAll('.size-number').forEach((el) => { el.textContent = String(v); });
   toolGroup.style.setProperty('--size-fill', `${((v - min) / (max - min)) * 100}%`);
+}
+// Restore the brush size from the last session (saved in the practice preferences). Setting .value does not fire 'input', so nothing is written back.
+if (practicePreferences) {
+  const savedBrushSize = practicePreferences.getBrushSize();
+  if (savedBrushSize >= Number(brushSizeInput.min) && savedBrushSize <= Number(brushSizeInput.max)) brushSizeInput.value = String(savedBrushSize);
 }
 updateBrushSizeReadout();
 toolGroup.addEventListener('wheel', (e) => {

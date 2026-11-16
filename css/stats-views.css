@@ -22,24 +22,6 @@
   gap: 12px;
 }
 
-.variation-eyebrow {
-  font-family: var(--font-title);
-  font-weight: 400;
-  font-size: var(--font-xs);
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  opacity: var(--opacity-faint);
-}
-
-.variation-title {
-  margin-top: 3px;
-  font-family: var(--font-title);
-  text-transform: uppercase;
-  font-size: var(--font-lg);
-  font-weight: 400;
-  letter-spacing: 0;
-}
-
 .variation-close {
   appearance: none;
   border: 0;
@@ -79,7 +61,7 @@
 
 .variation-bars {
   margin-top: 8px;
-  min-height: 38px;
+  min-height: 64px;
   display: flex;
   align-items: flex-end;
   gap: 2px;
@@ -90,7 +72,7 @@
   flex: 1 1 0;
   min-width: 2px;
   max-width: 14px;
-  height: 38px;
+  height: 64px;
   display: flex;
   align-items: flex-end;
   cursor: default;
@@ -149,9 +131,8 @@
 /* Phase 7: factual motor-vocabulary coverage. These panels are event-driven;
    there are no idle animations or continuously running render loops. */
 .coverage-summary {
-  margin-top: 10px;
-  display: grid;
-  gap: 11px;
+  margin-top: 0;
+  display: block;
 }
 
 .coverage-row {
@@ -161,12 +142,14 @@
   column-gap: 10px;
   row-gap: 5px;
   font-size: var(--font-sm);
+  padding: 10px 0;
+  border-bottom: 1px solid var(--divider);
 }
 
 /* Thin fill under a coverage row: how much of the possible range has been explored. */
 .coverage-meter {
   grid-column: 1 / -1;
-  height: 4px;
+  height: 6px;
   border-radius: 999px;
   background: var(--surface-2);
   overflow: hidden;
@@ -188,7 +171,8 @@
 .coverage-row-value {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  opacity: var(--opacity-secondary);
+  font-size: var(--font-md);
+  opacity: 1;
   font-weight: 600;
 }
 
@@ -248,15 +232,15 @@
 
 .direction-rose {
   margin-top: 8px;
-  min-height: 174px;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .direction-rose svg {
-  width: 174px;
-  height: 174px;
+  width: 200px;
+  height: 200px;
   overflow: visible;
 }
 
@@ -311,7 +295,7 @@
 }
 
 .angle-coverage-track {
-  height: 8px;
+  height: 6px;
   border-radius: 999px;
   background: var(--surface-2);
   overflow: hidden;
@@ -333,7 +317,6 @@
 }
 
 @media (max-width: 640px) {
-  .direction-rose { min-height: 160px; }
-  .direction-rose svg { width: 158px; height: 158px; }
+  .direction-rose svg { width: 160px; height: 160px; }
 }
 

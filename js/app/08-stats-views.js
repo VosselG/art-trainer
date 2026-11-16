@@ -23,11 +23,24 @@ function appendStatsTotal(container, labelText, valueText) {
 
 function createStatsSection(titleText, summaryText = '') {
   const section = createStatsElement('div', 'variation-section');
+  if (!titleText && !summaryText) return section;
   const head = createStatsElement('div', 'variation-section-head');
   head.appendChild(createStatsElement('span', '', titleText));
   head.appendChild(createStatsElement('span', 'variation-range', summaryText));
   section.appendChild(head);
   return section;
+}
+
+// A card with no head: used for totals and for messages that are not under a title.
+function createStatsCard() {
+  return createStatsSection('');
+}
+
+function appendStatsEmpty(container, text) {
+  const card = createStatsCard();
+  card.appendChild(createStatsElement('div', 'variation-empty', text));
+  container.appendChild(card);
+  return card;
 }
 
 function shapeObservedSizeText(stats) {
@@ -57,7 +70,9 @@ function aggregateRotationCoverage(rotationCoverage) {
 }
 
 function renderShapeOverviewView(container, stats) {
-  appendStatsTotal(container, 'Shapes', Number(stats.recognizedSamples || 0).toLocaleString()).classList?.add('is-hero');
+  const totalCard = createStatsCard();
+  appendStatsTotal(totalCard, 'Shapes', Number(stats.recognizedSamples || 0).toLocaleString()).classList?.add('is-hero');
+  container.appendChild(totalCard);
 
   const section = createStatsSection('Variety', 'How much of the possible range you have drawn');
   const grid = createStatsElement('div', 'coverage-summary stats-overview-grid');
@@ -191,7 +206,7 @@ function renderSingleShapeHeatmap(container, map) {
 function renderShapeMapView(container, shapeName, stats) {
   const maps = CoverageAnalysis.buildSizeRotationMaps(stats);
   if (maps.length === 0) {
-    container.appendChild(createStatsElement('div', 'variation-empty', 'No data yet'));
+    appendStatsEmpty(container, 'No data yet');
     return;
   }
 
@@ -205,7 +220,7 @@ function renderShapeMapView(container, shapeName, stats) {
     selector.setAttribute?.('aria-label', 'Heatmap rotation mode');
     for (const map of maps) {
       const key = heatmapMapKey(map);
-      const button = createStatsElement('button', `stats-map-mode-button${key === selectedKey ? ' is-selected' : ''}`, heatmapMapButtonLabel(map));
+      const button = createStatsElement('button', `stats-subnav-button${key === selectedKey ? ' is-selected' : ''}`, heatmapMapButtonLabel(map));
       button.type = 'button';
       button.setAttribute?.('aria-pressed', key === selectedKey ? 'true' : 'false');
       button.addEventListener('click', () => {
@@ -220,34 +235,35 @@ function renderShapeMapView(container, shapeName, stats) {
   const selectedMap = maps.find(map => heatmapMapKey(map) === selectedKey) || maps[0];
   const section = createStatsSection('Size by rotation', '');
   renderSingleShapeHeatmap(section, selectedMap);
+  section.appendChild(createStatsElement('div', 'stats-overview-note', 'Each square is one size and rotation. Brighter means more shapes.'));
   container.appendChild(section);
-  container.appendChild(createStatsElement('div', 'stats-overview-note', 'Each square is one size and rotation. Brighter means more shapes.'));
 }
 
 function renderStrokeDirectionView(container) {
-  container.classList.add('stats-direction-view');
   const direction = strokeDirectionStats.snapshot();
   const coverage = CoverageAnalysis.directionCoverage(direction);
 
-  appendStatsTotal(container, 'Lines', Number(direction.runCount || 0).toLocaleString());
-  appendStatsTotal(container, 'Line distance', formatStrokeDistance(direction.straightDistanceCssPx || 0));
+  const totalCard = createStatsCard();
+  appendStatsTotal(totalCard, 'Lines', Number(direction.runCount || 0).toLocaleString());
+  appendStatsTotal(totalCard, 'Line distance', formatStrokeDistance(direction.straightDistanceCssPx || 0));
+  container.appendChild(totalCard);
 
   const section = createStatsSection('Direction coverage', coverageText(coverage, 'bins'));
-  section.classList.add('stats-direction-chart');
   const rose = createStatsElement('div', 'direction-rose');
   rose.setAttribute?.('aria-label', 'Line direction map');
   section.appendChild(rose);
   renderDirectionRose(rose, direction);
+  section.appendChild(createStatsElement('div', 'coverage-note', '0° = right · 90° = down · 180° = left · 270° = up'));
   container.appendChild(section);
-  container.appendChild(createStatsElement('div', 'coverage-note', '0° = right · 90° = down · 180° = left · 270° = up'));
 }
 
 function renderCornerAngleView(container) {
-  container.classList.add('stats-corner-view');
   const practice = practiceStats.snapshot();
   const coverage = CoverageAnalysis.angleCoverage(practice);
 
-  appendStatsTotal(container, 'Total corners', Number(practice.cornerCount || 0).toLocaleString());
+  const totalCard = createStatsCard();
+  appendStatsTotal(totalCard, 'Total corners', Number(practice.cornerCount || 0).toLocaleString());
+  container.appendChild(totalCard);
   const section = createStatsSection('Angle coverage', coverageText(coverage, 'ranges'));
   const bars = createStatsElement('div', 'angle-coverage-bars');
   bars.setAttribute?.('aria-label', 'Corner angle distribution');

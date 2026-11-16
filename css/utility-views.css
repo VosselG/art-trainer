@@ -1,20 +1,12 @@
-/* Phase 8: factual utility views share the existing HUD-attached drawer. */
-
-.history-range-selector,
-.history-metric-selector {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 9px;
-}
+/* Utility views: History charts, Settings parts, Shortcuts, Rules and the notes box. They are drawn inside the stats modal or the Settings modal. */
 
 .history-chart {
-  height: 82px;
+  height: 64px;
   display: flex;
   align-items: flex-end;
   gap: 1px;
   margin-top: 8px;
-  padding: 7px 2px 2px;
+  padding: 0;
   border-bottom: 1px solid var(--panel-border);
   overflow: hidden;
 }
@@ -27,7 +19,7 @@
 .history-bar-slot {
   flex: 1 1 0;
   min-width: 1px;
-  height: 70px;
+  height: 64px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -81,7 +73,7 @@
   cursor: pointer;
   font-family: var(--font-title);
   font-weight: 400;
-  font-size: var(--font-xs);
+  font-size: calc(var(--font-xs) * 2);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   opacity: var(--opacity-muted);
@@ -105,14 +97,11 @@
 .settings-reset-group > .variation-section { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider); }
 .settings-reset-group[open] > summary + .variation-section { margin-top: 0; padding-top: 12px; border-top: 0; }
 
-.shortcuts-view .variation-section-head { opacity: var(--opacity-faint); }
 .shortcuts-view .shortcut-dim { opacity: var(--opacity-faint); font-weight: 400; }
 .rules-textarea { display:block; margin-top:8px; width:100%; box-sizing:border-box; min-height:84px; resize:vertical; padding:8px; border:1px solid var(--panel-border); border-radius:6px; background:var(--surface-1); color:var(--text-color); font:inherit; font-size:var(--font-sm); line-height:1.4; }
 .rules-textarea:focus { outline:none; border-color:var(--border-strong); }
-.rules-preset { display:block; width:100%; text-align:left; padding:6px 8px; margin-top:4px; background:var(--surface-1); border:1px solid var(--panel-border); border-radius:6px; color:var(--text-color); font:inherit; font-size:var(--font-sm); line-height:1.35; opacity:var(--opacity-secondary); cursor:pointer; transition:background 0.2s var(--ease-out-quart), opacity 0.2s var(--ease-out-quart); }
-.rules-preset:hover, .rules-preset:focus-visible { background:var(--surface-2); opacity:1; }
-.stats-drawer-content.rules-view { padding-right:14px; }
-.rules-past-row { display:grid; gap:2px; padding:7px 0; border-top:1px solid var(--divider); }
+.rules-past-row { display:grid; gap:2px; padding:8px 0; border-bottom:1px solid var(--divider); }
+.rules-past-row:last-child { border-bottom:0; }
 .rules-past-text { font-size:var(--font-sm); line-height:1.35; overflow-wrap:anywhere; white-space:pre-wrap; }
 .rules-past-meta { font-size:var(--font-xs); opacity:var(--opacity-muted); font-variant-numeric:tabular-nums; }
 .settings-option-row { display:flex; align-items:center; gap:8px; min-height:30px; font-size:var(--font-xs); line-height:1.3; }
@@ -150,27 +139,7 @@
 .settings-button.is-danger:hover,
 .settings-button.is-danger:focus-visible { background: var(--danger-surface-strong); }
 
-.relationship-pair-list { display: grid; gap: 3px; }
-.relationship-pair-row {
-  width: 100%;
-  appearance: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-color);
-  padding: 6px 7px;
-  font: inherit;
-  font-size: var(--font-xs);
-  cursor: pointer;
-  opacity: var(--opacity-muted);
-}
-.relationship-pair-row:hover,
-.relationship-pair-row:focus-visible,
-.relationship-pair-row.is-selected { opacity: 1; background: var(--surface-2); border-color: var(--panel-border); }
+.relationship-pair-list { display: grid; gap: 4px; margin-top: 8px; }
 .relationship-composition { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 7px; font-size: var(--font-sm); font-weight: 600; }
 
 /* Notes box */
@@ -249,7 +218,7 @@
 .settings-scroll > .settings-reset-group { margin-top:12px; padding:14px 16px; background:var(--surface-1); border:1px solid var(--panel-border); border-radius:8px; }
 .settings-scroll > :first-child { margin-top:0; }
 .settings-scroll > .settings-version { margin-top:12px; text-align:center; font-size:var(--font-xs); opacity:var(--opacity-faint); user-select:none; }
-.settings-modal .variation-section-head { padding-bottom:8px; margin-bottom:4px; border-bottom:1px solid var(--divider); font-size:var(--font-xs); letter-spacing:0.1em; text-transform:uppercase; }
+.settings-modal .variation-section-head { padding-bottom:8px; margin-bottom:4px; border-bottom:1px solid var(--divider); font-size:calc(var(--font-xs) * 2); letter-spacing:0.1em; text-transform:uppercase; }
 .settings-modal .variation-section-head > :first-child { font-family:var(--font-title); font-weight:400; opacity:var(--opacity-muted); }
 .settings-modal .variation-range { font-size:var(--font-xs); letter-spacing:0; text-transform:none; opacity:var(--opacity-faint); }
 

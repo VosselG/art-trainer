@@ -140,7 +140,7 @@ function renderDistributionBars(container, bins, maxColumns = 72, rangeFormatter
     const bar = document.createElement('div');
     bar.className = 'variation-bar';
     const fraction = count / peak;
-    bar.style.height = count > 0 ? `${Math.max(3, Math.round(36 * fraction))}px` : '1px';
+    bar.style.height = count > 0 ? `${Math.max(3, Math.round(62 * fraction))}px` : '1px';
     bar.style.opacity = count > 0 ? String(0.25 + 0.55 * fraction) : '0.08';
     slot.appendChild(bar);
 

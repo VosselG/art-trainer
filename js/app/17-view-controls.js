@@ -11,9 +11,90 @@ const DISPLAY_CONFIG = (() => {
 const zoomIndicator = document.getElementById('zoom-indicator');
 if (zoomIndicator) zoomIndicator.hidden = !DISPLAY_CONFIG.showZoomIndicator;
 
+// Zoom readout button: a click zooms to 100%, the next click zooms back to the zoom that was set before.
+// The zoom moves over ZOOM_RESET_MS on the app's ease-out quart curve, cubic-bezier(0.25, 1, 0.5, 1) (docs/DESIGN_LANGUAGE.md, section 6),
+// around the centre of the window. Only the zoom is restored, not the pan position.
+const ZOOM_RESET_MS = 400;
+let zoomReturnScale = null;   // the zoom to go back to; null when there is nothing to go back to
+let zoomAnimFrame = null;     // requestAnimationFrame id while the zoom is moving
+let zoomAnimTarget = null;    // the zoom the animation is moving to; null when it is not moving
+let zoomAnimLastSet = null;   // the scale this animation set last; a different scale means something else zoomed
+
+function makeBezierEase(x1, y1, x2, y2) {
+  const cx = 3 * x1, bx = 3 * (x2 - x1) - cx, ax = 1 - cx - bx;
+  const cy = 3 * y1, by = 3 * (y2 - y1) - cy, ay = 1 - cy - by;
+  const sampleX = (t) => ((ax * t + bx) * t + cx) * t;
+  const sampleY = (t) => ((ay * t + by) * t + cy) * t;
+  return (x) => {
+    if (x <= 0) return 0;
+    if (x >= 1) return 1;
+    let lo = 0, hi = 1, t = x;
+    for (let i = 0; i < 30; i++) {
+      const v = sampleX(t);
+      if (Math.abs(v - x) < 1e-6) break;
+      if (v < x) lo = t; else hi = t;
+      t = (lo + hi) / 2;
+    }
+    return sampleY(t);
+  };
+}
+const zoomEase = makeBezierEase(0.25, 1, 0.5, 1);
+
+function zoomIsAtHundred() { return Math.round(scale * 100) === 100; }
+
+// The zoom the next click goes to; null means a click does nothing.
+function zoomClickTarget() {
+  if (zoomAnimTarget !== null) return zoomAnimTarget === 1 ? zoomReturnScale : 1;
+  if (!zoomIsAtHundred()) return 1;
+  return zoomReturnScale;
+}
+
 function updateZoomReadout() {
   if (!zoomIndicator) return;
   zoomIndicator.textContent = `${Math.round(scale * 100)}%`;
+  const target = zoomClickTarget();
+  const label = target === null || target === 1 ? 'Reset zoom to 100%' : `Back to ${Math.round(target * 100)}%`;
+  zoomIndicator.title = label;
+  zoomIndicator.setAttribute('aria-label', label);
+}
+
+function stopZoomAnimation(forgetReturn) {
+  if (zoomAnimFrame !== null) cancelAnimationFrame(zoomAnimFrame);
+  zoomAnimFrame = null;
+  zoomAnimTarget = null;
+  zoomAnimLastSet = null;
+  if (forgetReturn) zoomReturnScale = null;
+  updateZoomReadout();
+}
+
+function animateZoomTo(target) {
+  if (zoomAnimFrame !== null) cancelAnimationFrame(zoomAnimFrame);
+  const logFrom = Math.log(scale);
+  const logTo = Math.log(target);
+  const startTime = performance.now();
+  zoomAnimTarget = target;
+  zoomAnimLastSet = scale;
+  updateZoomReadout();
+  const step = (now) => {
+    zoomAnimFrame = null;
+    // Something else changed the zoom, a stroke started or a data operation began: stop where we are.
+    if (dataOperationInProgress || isDrawing || scale !== zoomAnimLastSet) { stopZoomAnimation(true); return; }
+    const t = Math.min(1, (now - startTime) / ZOOM_RESET_MS);
+    const next = t >= 1 ? target : Math.exp(logFrom + (logTo - logFrom) * zoomEase(t));
+    zoomByFactorAt(next / scale, window.innerWidth / 2, window.innerHeight / 2);
+    zoomAnimLastSet = scale;
+    if (t >= 1) { stopZoomAnimation(target !== 1); return; }
+    zoomAnimFrame = requestAnimationFrame(step);
+  };
+  zoomAnimFrame = requestAnimationFrame(step);
+}
+
+function onZoomReadoutClick() {
+  if (dataOperationInProgress || isDrawing || isPanning) return;
+  const target = zoomClickTarget();
+  if (target === null) return;
+  if (zoomAnimTarget === null && target === 1) zoomReturnScale = scale;
+  animateZoomTo(target);
 }
 
 // --- Rotation reset: shown only while the canvas is turned ---
@@ -46,6 +127,7 @@ function resetRotation() {
 }
 
 rotationResetButton?.addEventListener('click', resetRotation);
+zoomIndicator?.addEventListener('click', onZoomReadoutClick);
 
 window.addEventListener('pagehide', saveViewNow);
 
@@ -77,10 +159,6 @@ window.addEventListener('keydown', (e) => {
   }
   if ((e.key === 'Escape' || e.code === 'Escape') && glide.active) {
     exitGlide();
-    return;
-  }
-  if ((e.key === 'Escape' || e.code === 'Escape') && statsDrawerState.mode) {
-    closeStatsDrawer();
     return;
   }
   if (e.code === 'Space' && !panKeysDown.has('space')) {
