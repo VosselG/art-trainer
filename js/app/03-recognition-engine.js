@@ -295,9 +295,7 @@ function applyRecognitionResults(results) {
     }
 
     updateShapeHUD();
-    if (statsDrawerState.mode === 'shape' && statsDrawerState.shape === result.name) renderStatsDrawer();
-    else if (statsDrawerState.mode === 'relationships' && relationshipResult && relationshipResult.events.length > 0) renderStatsDrawer();
-    else if (statsDrawerState.mode === 'history') renderStatsDrawer();
+    if (statsDrawerState.mode === 'history') renderStatsDrawer();
     flashHUDItem(result.name);
   }
 }

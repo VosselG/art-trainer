@@ -61,6 +61,7 @@ inputSurface.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     panPress = { button: 0, x: e.clientX, y: e.clientY, time: performance.now(), dragging: false, spaceDrag: true, pointerId: e.pointerId };
   } else if (e.button === 0 && !isDrawing && !glide.active) {
+    currentPenPressure = e.pointerType === 'pen' ? e.pressure : null;
     beginStroke(e.clientX, e.clientY);
   }
 
@@ -90,6 +91,7 @@ window.addEventListener('pointermove', (e) => {
       schedulePanExactCommit();
     }
   } else if (isDrawing && currentStroke && ownsGesture && touchStrokeId === null) {
+    currentPenPressure = e.pointerType === 'pen' ? e.pressure : null;
     appendStrokePoint(toWorld(e.clientX, e.clientY), false, e.clientX, e.clientY);
   }
 

@@ -588,6 +588,32 @@ function renderSettingsView(container) {
   rippleOption.appendChild(createStatsElement('span', '', 'Ripple when a prompt is completed'));
   section.appendChild(rippleOption);
   container.appendChild(section);
+  section = createStatsSection('Brush', 'Visual only');
+  const speedOption = createStatsElement('label', 'settings-option-row');
+  const speedToggle = createStatsElement('input', 'settings-option-checkbox');
+  speedToggle.type = 'checkbox';
+  speedToggle.checked = practicePreferences ? practicePreferences.getSpeedBrush() : false;
+  speedToggle.addEventListener('change', () => {
+    if (practicePreferences) practicePreferences.setSpeedBrush(!!speedToggle.checked);
+    statsDrawerState.backupMessage = 'Brush preference updated. Storage status is shown above.';
+    refreshSettingsView();
+  });
+  speedOption.appendChild(speedToggle);
+  speedOption.appendChild(createStatsElement('span', '', 'Speed brush: thinner the faster you draw'));
+  section.appendChild(speedOption);
+  const pressureOption = createStatsElement('label', 'settings-option-row');
+  const pressureToggle = createStatsElement('input', 'settings-option-checkbox');
+  pressureToggle.type = 'checkbox';
+  pressureToggle.checked = practicePreferences ? practicePreferences.getPenPressure() : false;
+  pressureToggle.addEventListener('change', () => {
+    if (practicePreferences) practicePreferences.setPenPressure(!!pressureToggle.checked);
+    statsDrawerState.backupMessage = 'Brush preference updated. Storage status is shown above.';
+    refreshSettingsView();
+  });
+  pressureOption.appendChild(pressureToggle);
+  pressureOption.appendChild(createStatsElement('span', '', 'Pen pressure: press harder for a thicker line (pen only)'));
+  section.appendChild(pressureOption);
+  container.appendChild(section);
   const resetGroup = createStatsElement('details', 'settings-reset-group');
   resetGroup.open = !!statsDrawerState.resetGroupOpen || !!statsDrawerState.pendingResetDomain;
   resetGroup.addEventListener('toggle', () => { statsDrawerState.resetGroupOpen = resetGroup.open; });

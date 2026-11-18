@@ -12,7 +12,7 @@
   const MAX_INSIGHT_TEXT = 8000;
   const MAX_INSIGHTS = 5000;
   const MIN_BRUSH_SIZE = 1, MAX_BRUSH_SIZE = 100;
-  const DEFAULTS = Object.freeze({ version: VERSION, trace: Object.freeze({ enabled: false, opacity: 0.15, widthCssPx: 320, inFront: false }), includeDrawingInBackup: false, strokeRipple: false, panelsRecede: false, brushSize: 1, lastExportRequestedAtMs: null, rules: Object.freeze({ nextId: 1, items: Object.freeze([]) }), insights: Object.freeze({ nextId: 1, items: Object.freeze([]) }) });
+  const DEFAULTS = Object.freeze({ version: VERSION, trace: Object.freeze({ enabled: false, opacity: 0.15, widthCssPx: 320, inFront: false }), includeDrawingInBackup: false, strokeRipple: false, panelsRecede: false, speedBrush: false, penPressure: false, brushSize: 1, lastExportRequestedAtMs: null, rules: Object.freeze({ nextId: 1, items: Object.freeze([]) }), insights: Object.freeze({ nextId: 1, items: Object.freeze([]) }) });
   const clone = value => JSON.parse(JSON.stringify(value));
   function validateRules(value) {
     if (value === undefined) return { nextId: 1, items: [] };
@@ -71,6 +71,8 @@
     if (t.inFront !== undefined && typeof t.inFront !== 'boolean') return null;
     if (value.strokeRipple !== undefined && typeof value.strokeRipple !== 'boolean') return null;
     if (value.panelsRecede !== undefined && typeof value.panelsRecede !== 'boolean') return null;
+    if (value.speedBrush !== undefined && typeof value.speedBrush !== 'boolean') return null;
+    if (value.penPressure !== undefined && typeof value.penPressure !== 'boolean') return null;
     if (value.brushSize !== undefined && (!Number.isInteger(value.brushSize) || value.brushSize < MIN_BRUSH_SIZE || value.brushSize > MAX_BRUSH_SIZE)) return null;
     const last = value.lastExportRequestedAtMs == null ? null : value.lastExportRequestedAtMs;
     if (last !== null && (!Number.isFinite(last) || last < 0)) return null;
@@ -78,7 +80,7 @@
     if (!rules) return null;
     const insights = validateInsights(value.insights, rules);
     if (!insights) return null;
-    return { version: VERSION, trace: { enabled: t.enabled, opacity: t.opacity, widthCssPx: t.widthCssPx, inFront: t.inFront === true }, includeDrawingInBackup: value.includeDrawingInBackup, strokeRipple: value.strokeRipple === true, panelsRecede: value.panelsRecede === true, brushSize: value.brushSize === undefined ? DEFAULTS.brushSize : value.brushSize, lastExportRequestedAtMs: last, rules, insights };
+    return { version: VERSION, trace: { enabled: t.enabled, opacity: t.opacity, widthCssPx: t.widthCssPx, inFront: t.inFront === true }, includeDrawingInBackup: value.includeDrawingInBackup, strokeRipple: value.strokeRipple === true, panelsRecede: value.panelsRecede === true, speedBrush: value.speedBrush === true, penPressure: value.penPressure === true, brushSize: value.brushSize === undefined ? DEFAULTS.brushSize : value.brushSize, lastExportRequestedAtMs: last, rules, insights };
   }
   function create(storage, options = {}) {
     if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') throw new Error('PracticePreferences requires storage.');
@@ -124,6 +126,18 @@
       data = checked; dirty = true; queue(); return true;
     }
     function getPanelsRecede() { return data.panelsRecede === true; }
+    function setSpeedBrush(enabled) {
+      if (typeof enabled !== 'boolean') return false;
+      const checked = validate({ ...data, speedBrush: enabled }); if (!checked) return false;
+      data = checked; dirty = true; queue(); return true;
+    }
+    function getSpeedBrush() { return data.speedBrush === true; }
+    function setPenPressure(enabled) {
+      if (typeof enabled !== 'boolean') return false;
+      const checked = validate({ ...data, penPressure: enabled }); if (!checked) return false;
+      data = checked; dirty = true; queue(); return true;
+    }
+    function getPenPressure() { return data.penPressure === true; }
     function setBrushSize(size) {
       if (!Number.isInteger(size) || size < MIN_BRUSH_SIZE || size > MAX_BRUSH_SIZE) return false;
       if (data.brushSize === size) return true;
@@ -213,7 +227,7 @@
     }
     function resetTracePreferences() { cancelPendingWrites(); const oldBlocked=blocked; blocked=false; data.trace=clone(DEFAULTS.trace); dirty=true; const ok=persist(); if(!ok)blocked=oldBlocked; return ok; }
     function state() { return { blocked, dirty, error: error ? String(error.message || error) : null, rawCorrupt }; }
-    return { load, snapshot, setTrace, setStrokeRipple, getStrokeRipple, setPanelsRecede, getPanelsRecede, setBrushSize, getBrushSize, setLastExportRequestedAt, startRule, setCurrentRuleText, endRule, addRuleStroke, addInsight, deleteInsight, updateInsight, flush: persist, resetTracePreferences, replaceValidated, cancelPendingWrites, state, STORAGE_KEY };
+    return { load, snapshot, setTrace, setStrokeRipple, getStrokeRipple, setPanelsRecede, getPanelsRecede, setSpeedBrush, getSpeedBrush, setPenPressure, getPenPressure, setBrushSize, getBrushSize, setLastExportRequestedAt, startRule, setCurrentRuleText, endRule, addRuleStroke, addInsight, deleteInsight, updateInsight, flush: persist, resetTracePreferences, replaceValidated, cancelPendingWrites, state, STORAGE_KEY };
   }
   return { STORAGE_KEY, VERSION, MAX_TRACE_WIDTH_CSS_PX, DEFAULTS: clone(DEFAULTS), validate, create };
 });

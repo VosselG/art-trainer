@@ -88,14 +88,13 @@
 .stats-subnav-button.is-selected { opacity:1; background:var(--surface-3); }
 .stats-subnav-button:focus-visible { outline:1px solid var(--text-color); outline-offset:1px; }
 
-/* List buttons: the pair rows (Relationships) and the preset wordings (Rules). */
-.relationship-pair-row, .rules-preset { appearance:none; box-sizing:border-box; width:100%; margin:0; padding:6px 8px; border:1px solid var(--panel-border); border-radius:6px; background:var(--surface-1); color:var(--text-color); font:inherit; font-size:var(--font-sm); line-height:1.35; text-align:left; opacity:var(--opacity-muted); cursor:pointer; transition:opacity 90ms var(--ease-out-quart), background-color 90ms var(--ease-out-quart); }
+/* List buttons: the pair rows (Relationships). */
+.relationship-pair-row { appearance:none; box-sizing:border-box; width:100%; margin:0; padding:6px 8px; border:1px solid var(--panel-border); border-radius:6px; background:var(--surface-1); color:var(--text-color); font:inherit; font-size:var(--font-sm); line-height:1.35; text-align:left; opacity:var(--opacity-muted); cursor:pointer; transition:opacity 90ms var(--ease-out-quart), background-color 90ms var(--ease-out-quart); }
 .relationship-pair-row { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.rules-preset { display:block; }
-.relationship-pair-row + .relationship-pair-row, .rules-preset + .rules-preset { margin-top:4px; }
-.relationship-pair-row:hover, .relationship-pair-row:focus-visible, .rules-preset:hover, .rules-preset:focus-visible { opacity:1; background:var(--surface-2); }
+.relationship-pair-row + .relationship-pair-row { margin-top:4px; }
+.relationship-pair-row:hover, .relationship-pair-row:focus-visible { opacity:1; background:var(--surface-2); }
 .relationship-pair-row.is-selected { opacity:1; background:var(--surface-3); }
-.relationship-pair-row:focus-visible, .rules-preset:focus-visible { outline:1px solid var(--text-color); outline-offset:1px; }
+.relationship-pair-row:focus-visible { outline:1px solid var(--text-color); outline-offset:1px; }
 
 .stats-total-row {
   display: flex;

@@ -166,12 +166,64 @@
     return out;
   }
 
+  // Same as simplifyRDPFlat, but for a stroke with one width per point. A point is also kept when the width a straight
+  // run between its neighbours would give it (a straight ramp over the point index) is off by more than widthTolerance,
+  // so the thick and thin parts of a stroke survive simplification. Returns { coords, widths }.
+  function simplifyRDPFlatWithWidths(coords, widths, tolerance, widthTolerance) {
+    if (!Array.isArray(coords) || coords.length % 2 !== 0 || !Array.isArray(widths) || widths.length !== coords.length / 2) {
+      return { coords: Array.isArray(coords) ? coords.slice() : [], widths: Array.isArray(widths) ? widths.slice() : [] };
+    }
+    const pointCount = coords.length / 2;
+    const tol = Math.max(0, Number(tolerance) || 0);
+    const widthTol = Math.max(0, Number(widthTolerance) || 0);
+    if (pointCount <= 2 || tol === 0 || widthTol === 0) return { coords: coords.slice(), widths: widths.slice() };
+
+    const toleranceSquared = tol * tol;
+    const widthToleranceSquared = widthTol * widthTol;
+    const keep = new Uint8Array(pointCount);
+    keep[0] = 1;
+    keep[pointCount - 1] = 1;
+    const stack = [[0, pointCount - 1]];
+
+    while (stack.length > 0) {
+      const [startIndex, endIndex] = stack.pop();
+      const span = endIndex - startIndex;
+      let farthestIndex = -1;
+      let farthestScore = 1; // a score above 1 means the point is outside the position or the width tolerance
+      for (let i = startIndex + 1; i < endIndex; i++) {
+        const d2 = flatPointToSegmentDistanceSquared(coords, i, startIndex, endIndex);
+        const t = (i - startIndex) / span;
+        const dw = widths[i] - (widths[startIndex] + (widths[endIndex] - widths[startIndex]) * t);
+        const score = Math.max(d2 / toleranceSquared, (dw * dw) / widthToleranceSquared);
+        if (score > farthestScore) {
+          farthestScore = score;
+          farthestIndex = i;
+        }
+      }
+      if (farthestIndex !== -1) {
+        keep[farthestIndex] = 1;
+        stack.push([startIndex, farthestIndex], [farthestIndex, endIndex]);
+      }
+    }
+
+    const outCoords = [];
+    const outWidths = [];
+    for (let i = 0; i < pointCount; i++) {
+      if (keep[i]) {
+        outCoords.push(coords[i * 2], coords[i * 2 + 1]);
+        outWidths.push(widths[i]);
+      }
+    }
+    return { coords: outCoords, widths: outWidths };
+  }
+
   return {
     distanceSquared,
     flatDistanceSquared,
     shouldAcceptPoint,
     shouldAcceptFlatPoint,
     simplifyRDP,
-    simplifyRDPFlat
+    simplifyRDPFlat,
+    simplifyRDPFlatWithWidths
   };
 });

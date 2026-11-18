@@ -1,33 +1,4 @@
-function renderShapeSubviewNavigation(nav) {
-  clearStatsElement(nav);
-  nav.hidden = false;
-  const views = [
-    ['overview', 'Overview'],
-    ['distribution', 'Distribution'],
-    ['map', 'Map']
-  ];
-  for (const [view, label] of views) {
-    const button = createStatsElement('button', `stats-subnav-button${statsDrawerState.shapeView === view ? ' is-selected' : ''}`, label);
-    button.type = 'button';
-    button.setAttribute?.('aria-pressed', statsDrawerState.shapeView === view ? 'true' : 'false');
-    button.addEventListener('click', () => {
-      if (statsDrawerState.shapeView === view) return;
-      statsDrawerState.shapeView = view;
-      renderStatsDrawer();
-    });
-    nav.appendChild(button);
-  }
-}
-
 function updateStatsHudSelection() {
-  for (const shape of ShapeVariationStats.SHAPES) {
-    const row = document.getElementById(`shape-row-${shape.toLowerCase()}`);
-    const selected = statsDrawerState.mode === 'shape' && statsDrawerState.shape === shape;
-    if (row) {
-      row.classList.toggle('is-selected', selected);
-      row.setAttribute?.('aria-pressed', selected ? 'true' : 'false');
-    }
-  }
   const strokeRow = document.getElementById('practice-row-strokes');
   const cornerRow = document.getElementById('practice-row-corners');
   const strokeSelected = statsDrawerState.mode === 'stroke-direction';
@@ -98,26 +69,11 @@ function renderStatsDrawer() {
   if (typeof updateStatsRailSelection === 'function') updateStatsRailSelection();
   if (!statsDrawerState.mode) return;
   if (typeof openStatsModal === 'function') openStatsModal();
-  const viewKey = [statsDrawerState.mode, statsDrawerState.shape, statsDrawerState.shapeView, statsDrawerState.historyView, statsDrawerState.relationshipView].join('|');
+  const viewKey = [statsDrawerState.mode, statsDrawerState.historyView].join('|');
   const keepScroll = viewKey === renderStatsDrawer.lastViewKey ? content.scrollTop : 0;
   renderStatsDrawer.lastViewKey = viewKey;
   clearStatsElement(content);
   content.className = 'stats-scroll';
-
-  if (statsDrawerState.mode === 'shape') {
-    const shapeName = statsDrawerState.shape;
-    const stats = shapeName ? shapeVariationStats.getShape(shapeName) : null;
-    if (!shapeName || !stats) {
-      closeStatsDrawer();
-      return;
-    }
-    renderShapeSubviewNavigation(subnav);
-    if (statsDrawerState.shapeView === 'distribution') renderShapeDistributionView(content, stats);
-    else if (statsDrawerState.shapeView === 'map') renderShapeMapView(content, shapeName, stats);
-    else renderShapeOverviewView(content, stats);
-    content.scrollTop = keepScroll;
-    return;
-  }
 
   clearStatsElement(subnav);
   subnav.hidden = true;
@@ -129,9 +85,6 @@ function renderStatsDrawer() {
   } else if (statsDrawerState.mode === 'history') {
     renderHistorySubviewNavigation(subnav);
     renderHistoryView(content);
-  } else if (statsDrawerState.mode === 'relationships') {
-    renderRelationshipSubviewNavigation(subnav);
-    renderRelationshipsView(content);
   } else if (statsDrawerState.mode === 'shortcuts') {
     content.classList.add('shortcuts-view');
     renderShortcutsView(content);
@@ -154,13 +107,6 @@ function closeStatsDrawer() {
   if (typeof updateStatsRailSelection === 'function') updateStatsRailSelection();
 }
 
-function openShapeStatsDrawer(shapeName) {
-  if (!ShapeVariationStats.SHAPES.includes(shapeName)) return;
-  statsDrawerState.mode = 'shape';
-  statsDrawerState.shape = shapeName;
-  renderStatsDrawer();
-}
-
 function openPracticeStatsDrawer(mode) {
   if (mode !== 'stroke-direction' && mode !== 'corner-angles') return;
   statsDrawerState.mode = mode;
@@ -170,7 +116,7 @@ function openPracticeStatsDrawer(mode) {
 }
 
 function openUtilityStatsDrawer(mode) {
-  if (!['history','relationships','shortcuts','rules'].includes(mode)) return;
+  if (!['history','shortcuts','rules'].includes(mode)) return;
   statsDrawerState.mode = mode;
   statsDrawerState.shape = null;
   statsDrawerState.pendingResetDomain = null;
@@ -178,9 +124,6 @@ function openUtilityStatsDrawer(mode) {
   renderStatsDrawer();
 }
 
-for (const shape of ShapeVariationStats.SHAPES) {
-  document.getElementById(`shape-row-${shape.toLowerCase()}`)?.addEventListener('click', () => openShapeStatsDrawer(shape));
-}
 document.getElementById('practice-row-strokes')?.addEventListener('click', () => openPracticeStatsDrawer('stroke-direction'));
 document.getElementById('practice-row-corners')?.addEventListener('click', () => openPracticeStatsDrawer('corner-angles'));
 document.getElementById('utility-stats')?.addEventListener('click', () => openUtilityStatsDrawer('history'));

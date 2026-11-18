@@ -31,4 +31,6 @@ Internal keys such as `StraightRun`, `Square`, `angle` are unchanged; this gloss
 | The card that offers things to draw, its title when no prompt is running, and its HUD button | **Prompts** (reset row: **Prompt statistics**) | Prompt Randomizer, Randomizer, What should I draw? |
 | Confirming a reset or a delete | the first click shows **Cancel** and the action's name again in red (**Reset**, **Delete**); it waits, with no timer | Confirm delete |
 | The three new prompt chips | **Spiral**, **Figure-8**, **Parallel lines** (one chip each). Internal keys `spiral`, `figure8`, `parallel`, `Spiral`, `Figure8`, `ParallelLines` are unchanged. `scurve` and `SCurve` are kept only so old saves and backups load (the S-curve chip was removed). "Pattern" is not shown anywhere; the key `pattern` is only the internal name for "any of the three" (used by Mixed) | — |
-| **Built-in rules** | The three preset rule wordings in the Rules view. Clicking one fills the wording box; it does not start the rule | — |
+| **Rule suggestion** | The ghost text shown in an empty wording box of the Rules view. It changes each time the stats modal is shown. It is not stored and not clickable | Built-in rules, Presets |
+| **Speed brush** | The Settings → Brush option: the line gets thinner the faster it is drawn, from the selected brush size down to a quarter of it | Velocity brush |
+| **Pen pressure** | The Settings → Brush option: with a pen, the line gets thicker the harder you press, up to the selected brush size | Pressure brush |

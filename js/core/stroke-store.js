@@ -16,6 +16,19 @@
     return Number.isFinite(width) && width > 0 ? width : null;
   }
 
+  // Optional per-point widths (speed brush, pen pressure): one number per point of `coords`, each above 0 and not above the stroke's `width`.
+  // Anything else gives null, and the stroke is then drawn with one even width, as every older save is.
+  function normalizeWidths(value, coords, maxWidth) {
+    if (!Array.isArray(value) || !Array.isArray(coords) || value.length !== coords.length / 2) return null;
+    const out = new Array(value.length);
+    for (let i = 0; i < value.length; i++) {
+      const w = value[i];
+      if (!isFiniteNumber(w) || w <= 0 || w > maxWidth) return null;
+      out[i] = w;
+    }
+    return out;
+  }
+
   function normalizeColor(value) {
     return typeof value === 'string' && value.length > 0 ? value : null;
   }
@@ -56,10 +69,10 @@
       bounds[0] <= bounds[2] && bounds[1] <= bounds[3];
   }
 
-  function runtimeStroke(width, color, coords, bounds) {
+  function runtimeStroke(width, color, coords, bounds, widths) {
     const finalBounds = validBounds(bounds) ? bounds : computeVisualBounds(coords, width);
     if (!finalBounds) return null;
-    return {
+    const stroke = {
       width,
       color,
       coords,
@@ -68,6 +81,8 @@
       maxX: finalBounds[2],
       maxY: finalBounds[3]
     };
+    if (widths) stroke.widths = widths;
+    return stroke;
   }
 
   function normalizeV2Stroke(raw) {
@@ -80,7 +95,7 @@
     // cannot accidentally retain an unusual Array subclass from parsed input.
     const coords = raw.coords.slice();
     const bounds = validBounds(raw.bounds) ? raw.bounds.slice() : computeVisualBounds(coords, width);
-    return runtimeStroke(width, color, coords, bounds);
+    return runtimeStroke(width, color, coords, bounds, normalizeWidths(raw.widths, coords, width));
   }
 
   function normalizeLegacyStroke(raw) {
@@ -141,12 +156,15 @@
     let bounds = [stroke.minX, stroke.minY, stroke.maxX, stroke.maxY];
     if (!validBounds(bounds)) bounds = computeVisualBounds(stroke.coords, stroke.width);
     if (!bounds) return null;
-    return {
+    const serialized = {
       width: stroke.width,
       color: stroke.color,
       coords: stroke.coords,
       bounds
     };
+    const widths = normalizeWidths(stroke.widths, stroke.coords, stroke.width);
+    if (widths) serialized.widths = widths;
+    return serialized;
   }
 
   function serialize(strokes) {

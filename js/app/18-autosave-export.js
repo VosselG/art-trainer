@@ -225,7 +225,6 @@ function clearCanvasNow() {
     committedCameraAngle = cameraAngle;
     scheduleFullRedraw();
   }
-  if (statsDrawerState.mode === 'relationships') renderStatsDrawer();
   if (promptCardOpen) renderPromptCard();
 }
 

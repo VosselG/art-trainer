@@ -31,12 +31,36 @@ function updateRuleLine() {
   }
 }
 
-// Preset wordings. Clicking one fills the wording box; the rule only starts when the user presses Start rule.
-const BUILT_IN_RULES = [
+// Suggested wordings. One is shown at a time as the ghost text (placeholder) of an empty wording box.
+// The stats modal steps to the next one each time it is shown (openStatsModal, 24-stats-modal.js); the first one after a page load is chosen at random.
+const RULE_SUGGESTIONS = [
   'Start every line from the end of another line. No more than 3 lines may branch from one end. Lines may not cross.',
   'Start every line from the end of another line. No more than 3 lines may branch from one end. Lines may cross.',
-  'Start every line from the end of the line before it, so the lines form one chain. No branching. Lines may cross.'
+  'Start every line from the end of the line before it, so the lines form one chain. No branching. Lines may cross.',
+  'Start every line from the end of the line before it, so the lines form one chain. No branching. Lines may not cross.',
+  'Start every line from the end of another line. No more than 2 lines may branch from one end. Lines may not cross.',
+  'Draw only straight lines. Start every line from the end of another line. Lines may not cross.',
+  'Draw only curved lines. Start every line from the end of another line. Lines may not cross.',
+  'Draw only horizontal and vertical lines. Lines may cross.',
+  'Draw only horizontal and vertical lines. Start every line from the end of another line. Lines may not cross.',
+  'Draw every line from left to right, never the other way. Lines may cross.',
+  'Draw every line from the top down, never upward. Start every line from the end of another line.',
+  'Draw only short lines. Start every line from the end of another line. Lines may cross.',
+  'Draw only long lines, each one reaching across a good part of the screen. Lines may cross.',
+  'Draw only lines of about the same length. Start every line from the end of another line.',
+  'Every line must end on another line. Lines may not cross.',
+  'Every corner must have exactly three lines meeting at it. Lines may not cross.',
+  'Every corner must be sharper than a right angle. Start every line from the end of another line.',
+  'Every corner must be wider than a right angle. Start every line from the end of another line.',
+  'No line may continue straight on from another line. Every joined line must turn at the corner it starts from.',
+  'Draw every line next to another line that runs the same way. The pair may not touch. Lines may cross other pairs.',
+  'Draw every line so that it does not touch any other line. No line may cross or join another.',
+  'Draw only lines that lean the same way, all diagonal in one direction. Lines may cross.',
+  'Draw every line with a gentle curve that bends only once. Start every line from the end of another line.',
+  'Start every line from the end of another line. Each new line must be a different length from the line it starts from. Lines may not cross.'
 ];
+let ruleSuggestionIndex = Math.floor(Math.random() * RULE_SUGGESTIONS.length);
+function advanceRuleSuggestion() { ruleSuggestionIndex = (ruleSuggestionIndex + 1) % RULE_SUGGESTIONS.length; }
 
 function renderRulesView(container) {
   const prefs = practicePreferences?.snapshot();
@@ -50,18 +74,9 @@ function renderRulesView(container) {
   const textarea = createStatsElement('textarea', 'rules-textarea');
   textarea.maxLength = 400;
   textarea.value = current ? current.text : '';
-  textarea.placeholder = 'e.g. Start only from the end of another line. Never cross lines.';
+  textarea.placeholder = RULE_SUGGESTIONS[ruleSuggestionIndex];
   textarea.setAttribute?.('aria-label', 'Rule');
   section.appendChild(textarea);
-
-  const presets = createStatsSection('Built-in rules', '');
-  for (const wording of BUILT_IN_RULES) {
-    const preset = createStatsElement('button', 'rules-preset', wording);
-    preset.type = 'button';
-    preset.addEventListener('click', () => { textarea.value = wording; textarea.focus?.(); });
-    presets.appendChild(preset);
-  }
-  container.appendChild(presets);
 
   const runAction = action => {
     if (action !== 'stop' && !textarea.value.trim()) {

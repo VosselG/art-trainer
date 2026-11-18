@@ -12,16 +12,10 @@ function isStatsModalOpen() { return statsOpen; }
 function renderStatsRail() {
   if (!statsRail || statsRail.childElementCount > 0) return;
   const groups = [
-    ['SHAPES', ShapeVariationStats.SHAPES.map((shape) => ({
-      label: shapeDisplayName(shape),
-      view: 'shape:' + shape,
-      open: () => openShapeStatsDrawer(shape)
-    }))],
     ['PRACTICE', [
       { label: 'Line directions', view: 'stroke-direction', open: () => openPracticeStatsDrawer('stroke-direction') },
       { label: 'Corner angles', view: 'corner-angles', open: () => openPracticeStatsDrawer('corner-angles') },
       { label: 'History', view: 'history', open: () => openUtilityStatsDrawer('history') },
-      { label: 'Relationships', view: 'relationships', open: () => openUtilityStatsDrawer('relationships') },
       { label: 'Rules', view: 'rules', open: () => openUtilityStatsDrawer('rules') }
     ]],
     ['HELP', [
@@ -47,7 +41,7 @@ function renderStatsRail() {
 
 function updateStatsRailSelection() {
   if (!statsRail) return;
-  const current = statsDrawerState.mode === 'shape' ? 'shape:' + statsDrawerState.shape : statsDrawerState.mode;
+  const current = statsDrawerState.mode;
   for (const button of statsRail.querySelectorAll('.stats-rail-button')) {
     const selected = !!statsDrawerState.mode && button.dataset.view === current;
     button.classList.toggle('is-selected', selected);
@@ -58,6 +52,7 @@ function updateStatsRailSelection() {
 
 function openStatsModal() {
   if (statsOpen) return;
+  advanceRuleSuggestion(); // one new rule suggestion per show of the modal (see 19-rules-notes.js)
   if (typeof isSettingsModalOpen === 'function' && isSettingsModalOpen()) closeSettingsModal();
   if (statsHideTimer !== null) { clearTimeout(statsHideTimer); statsHideTimer = null; }
   statsOverlay.hidden = false;

@@ -17,9 +17,41 @@ function canvasBackgroundColor() {
   return getComputedStyle(document.body).getPropertyValue('--bg-color').trim() || '#000000';
 }
 
+// One piece of a variable-width line: a round dot at each end (radius half the width there) and the quad joining them.
+// The dots and the quad are filled separately so the winding of one can never cancel the other.
+function fillTaperedSegment(targetCtx, x0, y0, w0, x1, y1, w1) {
+  const r0 = w0 / 2;
+  const r1 = w1 / 2;
+  targetCtx.beginPath();
+  targetCtx.arc(x0, y0, r0, 0, Math.PI * 2);
+  targetCtx.moveTo(x1 + r1, y1);
+  targetCtx.arc(x1, y1, r1, 0, Math.PI * 2);
+  targetCtx.fill();
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const length = Math.sqrt(dx * dx + dy * dy);
+  if (length <= 1e-9) return;
+  const nx = -dy / length;
+  const ny = dx / length;
+  targetCtx.beginPath();
+  targetCtx.moveTo(x0 + nx * r0, y0 + ny * r0);
+  targetCtx.lineTo(x1 + nx * r1, y1 + ny * r1);
+  targetCtx.lineTo(x1 - nx * r1, y1 - ny * r1);
+  targetCtx.lineTo(x0 - nx * r0, y0 - ny * r0);
+  targetCtx.closePath();
+  targetCtx.fill();
+}
+
 function drawStrokePath(targetCtx, stroke) {
   if (!stroke || !Array.isArray(stroke.coords) || stroke.coords.length < 4) return;
   const coords = stroke.coords;
+  if (Array.isArray(stroke.widths) && stroke.widths.length === coords.length / 2) {
+    targetCtx.fillStyle = stroke.color;
+    for (let i = 0; i + 3 < coords.length; i += 2) {
+      fillTaperedSegment(targetCtx, coords[i], coords[i + 1], stroke.widths[i / 2], coords[i + 2], coords[i + 3], stroke.widths[i / 2 + 1]);
+    }
+    return;
+  }
   targetCtx.beginPath();
   targetCtx.lineWidth = stroke.width;
   targetCtx.strokeStyle = stroke.color;
@@ -313,7 +345,7 @@ function scheduleWheelExactCommit() {
   }
 }
 
-function drawIncrementalSegment(stroke, startX, startY, endX, endY) {
+function drawIncrementalSegment(stroke, startX, startY, endX, endY, startWidth, endWidth) {
   // Incremental painting is valid only against an exact frame at the live
   // camera. beginStroke() forces this condition after camera previews.
   if (!canvasViewIsValid || cameraPreviewActive || !cameraStatesMatch()) return;
@@ -322,6 +354,12 @@ function drawIncrementalSegment(stroke, startX, startY, endX, endY) {
   ctx.setTransform(...cameraCanvasTransform(cameraX, cameraY, scale, cameraAngle, devicePixelRatioValue));
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  if (Number.isFinite(startWidth) && Number.isFinite(endWidth)) {
+    ctx.fillStyle = stroke.color;
+    fillTaperedSegment(ctx, startX, startY, startWidth, endX, endY, endWidth);
+    ctx.restore();
+    return;
+  }
   ctx.beginPath();
   ctx.lineWidth = stroke.width;
   ctx.strokeStyle = stroke.color;
@@ -381,6 +419,52 @@ function updateCursorSize() {
   customCursor.classList.toggle('is-small', outerSize < 14);
 }
 
+// Variable-width brush state for the stroke being drawn.
+// currentPenPressure is the pen's pressure (0 to 1) at the latest pen event while a stroke is being drawn, or null when the stroke is not a pen stroke;
+// 16-input-pointer.js sets it, and finishStroke clears it.
+let currentPenPressure = null;
+let brushSpeedOn = false;
+let brushPressureOn = false;
+let brushSpeedDistance = 0;      // screen px, decayed total over the speed window
+let brushSpeedTime = 0;          // ms, decayed total over the speed window
+let brushSmoothedPressure = 1;   // 0 to 1
+let brushSmoothedThickness = 1;  // 0 to 1, what the width has reached so far
+let brushLastTimeMs = 0;
+
+// The thinnest width of a variable-width line of this brush size.
+function variableBrushMinWidth(brushSize) {
+  return Math.min(brushSize, Math.max(1, brushSize * VARIABLE_BRUSH_MIN_FRACTION));
+}
+
+// The width of the next point of a variable-width stroke. `segmentCssPx` is the screen distance from the previous accepted point.
+// The release point (force) keeps the width the line already had.
+// thickness runs from 0 (thinnest) to 1 (the selected size); speed and pressure each lower it, and they multiply.
+function nextBrushWidth(stroke, segmentCssPx, force) {
+  const now = performance.now();
+  const elapsedMs = Math.max(0, now - brushLastTimeMs);
+  brushLastTimeMs = now;
+  const previousWidth = stroke.widths[stroke.widths.length - 1];
+  if (force) return previousWidth;
+  let target = 1;
+  if (brushSpeedOn) {
+    // Speed over the last SPEED_BRUSH_WINDOW_MS: old distance and time fade out together, so one odd sample cannot swing it.
+    const keep = Math.exp(-elapsedMs / SPEED_BRUSH_WINDOW_MS);
+    brushSpeedDistance = brushSpeedDistance * keep + segmentCssPx;
+    brushSpeedTime = brushSpeedTime * keep + elapsedMs;
+    const speed = brushSpeedDistance / Math.max(1, brushSpeedTime);
+    const t = Math.min(1, Math.max(0, (speed - SPEED_BRUSH_SLOW_CSS_PX_PER_MS) / (SPEED_BRUSH_FAST_CSS_PX_PER_MS - SPEED_BRUSH_SLOW_CSS_PX_PER_MS)));
+    target *= 1 - t;
+  }
+  if (brushPressureOn && currentPenPressure !== null && currentPenPressure > 0) {
+    brushSmoothedPressure += (Math.min(1, currentPenPressure) - brushSmoothedPressure) * (1 - Math.exp(-elapsedMs / PEN_PRESSURE_WINDOW_MS));
+    target *= brushSmoothedPressure;
+  }
+  // The width follows its target over a distance on screen, not a step per sample.
+  brushSmoothedThickness += (target - brushSmoothedThickness) * (1 - Math.exp(-segmentCssPx / VARIABLE_BRUSH_WIDTH_LAG_CSS_PX));
+  const minWidth = variableBrushMinWidth(stroke.width);
+  return Math.round((minWidth + (stroke.width - minWidth) * brushSmoothedThickness) * 100) / 100;
+}
+
 function beginStroke(clientX, clientY) {
   if (isDrawing || isPanning) return;
 
@@ -406,6 +490,20 @@ function beginStroke(clientX, clientY) {
     maxX: firstPoint.x + radius,
     maxY: firstPoint.y + radius
   };
+  const wantSpeed = typeof practicePreferences !== 'undefined' && !!practicePreferences && practicePreferences.getSpeedBrush();
+  const wantPressure = typeof practicePreferences !== 'undefined' && !!practicePreferences && practicePreferences.getPenPressure() && currentPenPressure !== null;
+  brushSpeedOn = wantSpeed;
+  brushPressureOn = wantPressure;
+  if (wantSpeed || wantPressure) {
+    // The speed starts as if from rest (the window holds only time, no distance), so a stroke starts at the full size.
+    brushSpeedDistance = 0;
+    brushSpeedTime = SPEED_BRUSH_WINDOW_MS;
+    brushSmoothedPressure = (wantPressure && currentPenPressure > 0) ? Math.min(1, currentPenPressure) : 1;
+    brushSmoothedThickness = brushSmoothedPressure;
+    brushLastTimeMs = performance.now();
+    const minWidth = variableBrushMinWidth(brushSize);
+    currentStroke.widths = [Math.round((minWidth + (brushSize - minWidth) * brushSmoothedPressure) * 100) / 100];
+  }
   strokes.push(currentStroke);
   currentStrokeIndex = strokes.length - 1;
   activeRecognitionMeta = createRecognitionMeta(firstPoint.x, firstPoint.y);
@@ -432,6 +530,13 @@ function appendStrokePoint(point, force = false, clientX = null, clientY = null)
   )) return false;
 
   coords.push(point.x, point.y);
+  let segmentStartWidth;
+  let segmentEndWidth;
+  if (currentStroke.widths) {
+    segmentStartWidth = currentStroke.widths[currentStroke.widths.length - 1];
+    segmentEndWidth = nextBrushWidth(currentStroke, Math.sqrt(dx * dx + dy * dy) * scale, force);
+    currentStroke.widths.push(segmentEndWidth);
+  }
   recordAcceptedPracticePoint(point, clientX, clientY, force);
   const radius = currentStroke.width / 2;
   currentStroke.minX = Math.min(currentStroke.minX, point.x - radius);
@@ -439,7 +544,7 @@ function appendStrokePoint(point, force = false, clientX = null, clientY = null)
   currentStroke.maxX = Math.max(currentStroke.maxX, point.x + radius);
   currentStroke.maxY = Math.max(currentStroke.maxY, point.y + radius);
   updateRecognitionBBox(point.x, point.y);
-  drawIncrementalSegment(currentStroke, previousX, previousY, point.x, point.y);
+  drawIncrementalSegment(currentStroke, previousX, previousY, point.x, point.y, segmentStartWidth, segmentEndWidth);
   hasUnsavedChanges = true;
   return true;
 }
@@ -451,6 +556,7 @@ function finishStroke(clientX, clientY) {
   // Preserve the true release endpoint even when closer than the live sample threshold.
   if (Number.isFinite(clientX) && Number.isFinite(clientY)) appendStrokePoint(toWorld(clientX, clientY), true, clientX, clientY);
 
+  currentPenPressure = null;
   const captureScale = activeRecognitionMeta ? activeRecognitionMeta.scale : scale;
   if (activeRecognitionMeta) activeRecognitionMeta.endTime = performance.now();
 

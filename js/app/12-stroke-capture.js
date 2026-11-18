@@ -146,6 +146,14 @@ function simplifyCurrentStroke(captureScale) {
   if (!currentStroke || currentStroke.coords.length <= 4) return;
   const safeScale = Number.isFinite(captureScale) && captureScale > 1e-9 ? captureScale : 1;
   const toleranceWorld = Math.min(RDP_TOLERANCE_CSS_PX / safeScale, RDP_MAX_WORLD_TOLERANCE);
+  if (Array.isArray(currentStroke.widths) && currentStroke.widths.length === currentStroke.coords.length / 2) {
+    const simplified = StrokeOptimizer.simplifyRDPFlatWithWidths(
+      currentStroke.coords, currentStroke.widths, toleranceWorld, currentStroke.width * VARIABLE_BRUSH_WIDTH_TOLERANCE_FRACTION
+    );
+    currentStroke.coords = simplified.coords;
+    currentStroke.widths = simplified.widths;
+    return;
+  }
   currentStroke.coords = StrokeOptimizer.simplifyRDPFlat(currentStroke.coords, toleranceWorld);
 }
 
