@@ -613,6 +613,16 @@ function renderSettingsView(container) {
   pressureOption.appendChild(pressureToggle);
   pressureOption.appendChild(createStatsElement('span', '', 'Pen pressure: press harder for a thicker line (pen only)'));
   section.appendChild(pressureOption);
+  const thinnestRow = createStatsElement('div', 'settings-slider-row');
+  thinnestRow.appendChild(createStatsElement('span', 'settings-slider-label', 'Thinnest line'));
+  thinnestRow.appendChild(createMiniSlider({
+    label: 'Thinnest line',
+    min: PracticePreferences.MIN_THINNEST_LINE, max: PracticePreferences.MAX_THINNEST_LINE, step: 1,
+    value: practicePreferences ? practicePreferences.getThinnestLine() : PracticePreferences.DEFAULTS.thinnestLine,
+    format: (n) => `${n}%`, disabled: !!isDrawing,
+    onInput: (n) => { if (practicePreferences) practicePreferences.setThinnestLine(n); }
+  }));
+  section.appendChild(thinnestRow);
   container.appendChild(section);
   const resetGroup = createStatsElement('details', 'settings-reset-group');
   resetGroup.open = !!statsDrawerState.resetGroupOpen || !!statsDrawerState.pendingResetDomain;

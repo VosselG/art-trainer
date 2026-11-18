@@ -191,19 +191,25 @@ const RDP_TOLERANCE_CSS_PX = 0.35;
 const RDP_MAX_WORLD_TOLERANCE = 0.5;
 
 // Variable-width brush (Settings → Brush: Speed brush, Pen pressure). The widest line is the selected brush size; the thinnest is
-// VARIABLE_BRUSH_MIN_FRACTION of it (never below 1 px). WIDTH_TOLERANCE_FRACTION is how far a point's width may be from a straight
+// the Settings → Brush "Thinnest line" setting of it (PracticePreferences.getThinnestLine, default 25%, never below 1 px). WIDTH_TOLERANCE_FRACTION is how far a point's width may be from a straight
 // ramp, as a fraction of the brush size, before simplification keeps the point.
 // Speed brush: speeds are in screen pixels per millisecond; at or below SLOW the line is full size, at or above FAST it is thinnest.
 // Smoothing: the speed is measured over the last SPEED_BRUSH_WINDOW_MS of drawing, the pressure is averaged with a time constant of
 // PEN_PRESSURE_WINDOW_MS, and the width moves toward its target over VARIABLE_BRUSH_WIDTH_LAG_CSS_PX of screen distance, so the line
 // is equally smooth at any zoom and however many points the mouse reports. Higher numbers are smoother and slower to react.
-const VARIABLE_BRUSH_MIN_FRACTION = 0.25;
 const VARIABLE_BRUSH_WIDTH_TOLERANCE_FRACTION = 0.1;
 const SPEED_BRUSH_SLOW_CSS_PX_PER_MS = 0.15;
 const SPEED_BRUSH_FAST_CSS_PX_PER_MS = 2.0;
-const SPEED_BRUSH_WINDOW_MS = 80;
+const SPEED_BRUSH_WINDOW_MS = 150;
 const PEN_PRESSURE_WINDOW_MS = 40;
-const VARIABLE_BRUSH_WIDTH_LAG_CSS_PX = 30;
+const VARIABLE_BRUSH_WIDTH_LAG_CSS_PX = 60;
+// Settling after release: the finished stroke is smoothed (each point is averaged with the line within SETTLE_PATH_CSS_PX for the path and
+// SETTLE_WIDTH_CSS_PX for the width, each side, in screen pixels) and the screen eases from the line as drawn to the smooth one over
+// SETTLE_MS. With more than SETTLE_MAX_STROKES strokes on the canvas the line is simply replaced, because every frame is a full redraw.
+const VARIABLE_BRUSH_SETTLE_PATH_CSS_PX = 10;
+const VARIABLE_BRUSH_SETTLE_WIDTH_CSS_PX = 80;
+const VARIABLE_BRUSH_SETTLE_MS = 250;
+const VARIABLE_BRUSH_SETTLE_MAX_STROKES = 1500;
 
 // Camera-preview tuning. Intermediate exact commits are adaptive: cheap
 // scenes refresh more often, while expensive scenes lean longer on the existing

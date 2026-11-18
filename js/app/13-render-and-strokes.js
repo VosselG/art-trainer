@@ -42,7 +42,62 @@ function fillTaperedSegment(targetCtx, x0, y0, w0, x1, y1, w1) {
   targetCtx.fill();
 }
 
+// A finished speed or pressure stroke settles: for VARIABLE_BRUSH_SETTLE_MS the screen shows a blend from the line as it was drawn to the
+// smooth line that was saved, on the app's ease-out quart curve (`zoomEase`, js/app/17-view-controls.js, the same curve as the zoom reset).
+// Only the screen changes: the saved stroke is already final, so Save as PNG, autosave and the spatial grid never see the blend.
+let strokeSettle = null; // { stroke, index, from, to, view, startMs, frame } while a stroke is settling
+
+function startStrokeSettle(stroke, index, from, to) {
+  endStrokeSettle(false);
+  // Every frame is a full redraw, so a very full canvas just shows the saved line.
+  if (strokes.length > VARIABLE_BRUSH_SETTLE_MAX_STROKES) {
+    scheduleFullRedraw();
+    return;
+  }
+  strokeSettle = {
+    stroke,
+    index,
+    from,
+    to,
+    view: { ...stroke, coords: from.coords.slice(), widths: from.widths.slice() },
+    startMs: performance.now(),
+    frame: null
+  };
+  strokeSettle.frame = requestAnimationFrame(strokeSettleStep);
+}
+
+// Stops a settle; with redraw on, the saved line is drawn at once (on the next frame).
+function endStrokeSettle(redraw) {
+  if (!strokeSettle) return;
+  if (strokeSettle.frame !== null) cancelAnimationFrame(strokeSettle.frame);
+  strokeSettle = null;
+  if (redraw) scheduleFullRedraw();
+}
+
+function strokeSettleStep(now) {
+  const s = strokeSettle;
+  if (!s) return;
+  s.frame = null;
+  // Anything else going on (a new stroke, a pan or zoom, a data operation, Clear Canvas): stop, and let the saved line be drawn.
+  if (strokes[s.index] !== s.stroke || isDrawing || isPanning || dataOperationInProgress || cameraPreviewActive || !cameraStatesMatch() || !canvasViewIsValid) {
+    endStrokeSettle(true);
+    return;
+  }
+  const t = Math.min(1, Math.max(0, (now - s.startMs) / VARIABLE_BRUSH_SETTLE_MS));
+  if (t >= 1) {
+    strokeSettle = null;
+    renderFullScene();
+    return;
+  }
+  const e = zoomEase(t);
+  for (let i = 0; i < s.from.coords.length; i++) s.view.coords[i] = s.from.coords[i] + (s.to.coords[i] - s.from.coords[i]) * e;
+  for (let i = 0; i < s.from.widths.length; i++) s.view.widths[i] = s.from.widths[i] + (s.to.widths[i] - s.from.widths[i]) * e;
+  renderFullScene();
+  s.frame = requestAnimationFrame(strokeSettleStep);
+}
+
 function drawStrokePath(targetCtx, stroke) {
+  if (strokeSettle && stroke === strokeSettle.stroke && targetCtx === ctx) stroke = strokeSettle.view;
   if (!stroke || !Array.isArray(stroke.coords) || stroke.coords.length < 4) return;
   const coords = stroke.coords;
   if (Array.isArray(stroke.widths) && stroke.widths.length === coords.length / 2) {
@@ -433,15 +488,17 @@ let brushLastTimeMs = 0;
 
 // The thinnest width of a variable-width line of this brush size.
 function variableBrushMinWidth(brushSize) {
-  return Math.min(brushSize, Math.max(1, brushSize * VARIABLE_BRUSH_MIN_FRACTION));
+  const percent = typeof practicePreferences !== 'undefined' && practicePreferences ? practicePreferences.getThinnestLine() : 25;
+  return Math.min(brushSize, Math.max(1, brushSize * percent / 100));
 }
 
 // The width of the next point of a variable-width stroke. `segmentCssPx` is the screen distance from the previous accepted point.
 // The release point (force) keeps the width the line already had.
+// `timeMs` (optional) is the time the pointer was at this point, in performance.now() terms (the event's own timeStamp); without it the time now is used.
 // thickness runs from 0 (thinnest) to 1 (the selected size); speed and pressure each lower it, and they multiply.
-function nextBrushWidth(stroke, segmentCssPx, force) {
-  const now = performance.now();
-  const elapsedMs = Math.max(0, now - brushLastTimeMs);
+function nextBrushWidth(stroke, segmentCssPx, force, timeMs) {
+  const now = Math.max(brushLastTimeMs, Number.isFinite(timeMs) ? timeMs : performance.now());
+  const elapsedMs = now - brushLastTimeMs;
   brushLastTimeMs = now;
   const previousWidth = stroke.widths[stroke.widths.length - 1];
   if (force) return previousWidth;
@@ -467,6 +524,7 @@ function nextBrushWidth(stroke, segmentCssPx, force) {
 
 function beginStroke(clientX, clientY) {
   if (isDrawing || isPanning) return;
+  endStrokeSettle(true);
 
   // Never paint incrementally into a temporarily transformed bitmap.
   if (cameraPreviewActive || !cameraStatesMatch() || !canvasViewIsValid) commitCameraExactNow(true);
@@ -510,7 +568,7 @@ function beginStroke(clientX, clientY) {
   beginPracticeStroke(clientX, clientY);
 }
 
-function appendStrokePoint(point, force = false, clientX = null, clientY = null) {
+function appendStrokePoint(point, force = false, clientX = null, clientY = null, timeMs = null) {
   if (!isDrawing || !currentStroke) return false;
 
   const coords = currentStroke.coords;
@@ -534,7 +592,7 @@ function appendStrokePoint(point, force = false, clientX = null, clientY = null)
   let segmentEndWidth;
   if (currentStroke.widths) {
     segmentStartWidth = currentStroke.widths[currentStroke.widths.length - 1];
-    segmentEndWidth = nextBrushWidth(currentStroke, Math.sqrt(dx * dx + dy * dy) * scale, force);
+    segmentEndWidth = nextBrushWidth(currentStroke, Math.sqrt(dx * dx + dy * dy) * scale, force, timeMs);
     currentStroke.widths.push(segmentEndWidth);
   }
   recordAcceptedPracticePoint(point, clientX, clientY, force);
@@ -580,6 +638,22 @@ function finishStroke(clientX, clientY) {
   }
   if (recognitionMeta) recognitionEngine.addStroke(recognitionMeta, currentStroke.coords);
 
+  // A speed or pressure stroke settles after release: smooth the dense line you drew (recognition above has already read it as drawn), then
+  // simplify the smooth line. The line as drawn stays on screen and eases into the smooth one (startStrokeSettle, below).
+  const settleStroke = currentStroke;
+  const settleIndex = currentStrokeIndex;
+  let settleFrom = null;
+  let settleTo = null;
+  if (Array.isArray(currentStroke.widths) && currentStroke.widths.length === currentStroke.coords.length / 2 && currentStroke.coords.length >= 8) {
+    const settleScale = Number.isFinite(captureScale) && captureScale > 1e-9 ? captureScale : 1;
+    settleFrom = { coords: currentStroke.coords, widths: currentStroke.widths };
+    settleTo = StrokeOptimizer.smoothVariableStroke(
+      currentStroke.coords, currentStroke.widths,
+      VARIABLE_BRUSH_SETTLE_PATH_CSS_PX / settleScale, VARIABLE_BRUSH_SETTLE_WIDTH_CSS_PX / settleScale
+    );
+    currentStroke.coords = settleTo.coords;
+    currentStroke.widths = settleTo.widths;
+  }
   simplifyCurrentStroke(captureScale);
   // <=2-point strokes do not need simplification, but still need exact final bounds.
   StrokeStore.recomputeBounds(currentStroke);
@@ -652,6 +726,7 @@ function finishStroke(clientX, clientY) {
   activePracticeStroke = null;
   isDrawing = false;
   document.body.classList.remove('is-drawing');
+  if (settleFrom && settleTo) startStrokeSettle(settleStroke, settleIndex, settleFrom, settleTo);
   scheduleAutosaveAfterCompletedStroke();
 }
 

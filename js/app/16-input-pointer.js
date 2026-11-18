@@ -91,8 +91,14 @@ window.addEventListener('pointermove', (e) => {
       schedulePanExactCommit();
     }
   } else if (isDrawing && currentStroke && ownsGesture && touchStrokeId === null) {
-    currentPenPressure = e.pointerType === 'pen' ? e.pressure : null;
-    appendStrokePoint(toWorld(e.clientX, e.clientY), false, e.clientX, e.clientY);
+    // The browser sends one pointermove per frame, but the mouse or pen reported more positions in between. Draw through all of them,
+    // oldest first, each with its own pressure and time, so a fast curve is made of many short pieces and not a few long straight ones.
+    const samples = typeof e.getCoalescedEvents === 'function' ? e.getCoalescedEvents() : [];
+    for (const sample of (samples.length ? samples : [e])) {
+      if (!isDrawing || !currentStroke) break;
+      currentPenPressure = e.pointerType === 'pen' ? sample.pressure : null;
+      appendStrokePoint(toWorld(sample.clientX, sample.clientY), false, sample.clientX, sample.clientY, sample.timeStamp > 0 ? sample.timeStamp : null);
+    }
   }
 
   if (customCursor) {

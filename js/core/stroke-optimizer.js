@@ -217,6 +217,67 @@
     return { coords: outCoords, widths: outWidths };
   }
 
+  // Evens out a variable-width stroke (one width per point) after it is drawn. Each point becomes a weighted average of the points within
+  // a radius along the line (triangular weights, nearer points count more): the path over pathRadius, the widths over widthRadius (both
+  // in world units). The radius shrinks to 0 toward each end, so the first and last point do not move. Returns new arrays
+  // { coords, widths }; the inputs are not changed and the number of points stays the same.
+  function smoothVariableStroke(coords, widths, pathRadius, widthRadius) {
+    if (!Array.isArray(coords) || coords.length % 2 !== 0 || !Array.isArray(widths) || widths.length !== coords.length / 2) {
+      return { coords: Array.isArray(coords) ? coords.slice() : [], widths: Array.isArray(widths) ? widths.slice() : [] };
+    }
+    const n = coords.length / 2;
+    const outCoords = coords.slice();
+    const outWidths = widths.slice();
+    if (n < 3) return { coords: outCoords, widths: outWidths };
+    const pr = Math.max(0, Number(pathRadius) || 0);
+    const wr = Math.max(0, Number(widthRadius) || 0);
+    const along = new Float64Array(n);
+    for (let i = 1; i < n; i++) {
+      along[i] = along[i - 1] + Math.hypot(coords[i * 2] - coords[i * 2 - 2], coords[i * 2 + 1] - coords[i * 2 - 1]);
+    }
+    const total = along[n - 1];
+    for (let i = 1; i < n - 1; i++) {
+      const edge = Math.min(along[i], total - along[i]);
+      const rp = Math.min(pr, edge);
+      if (rp > 0) {
+        let sx = 0;
+        let sy = 0;
+        let sw = 0;
+        for (let j = i; j >= 0 && along[i] - along[j] < rp; j--) {
+          const w = 1 - (along[i] - along[j]) / rp;
+          sx += coords[j * 2] * w;
+          sy += coords[j * 2 + 1] * w;
+          sw += w;
+        }
+        for (let j = i + 1; j < n && along[j] - along[i] < rp; j++) {
+          const w = 1 - (along[j] - along[i]) / rp;
+          sx += coords[j * 2] * w;
+          sy += coords[j * 2 + 1] * w;
+          sw += w;
+        }
+        outCoords[i * 2] = sx / sw;
+        outCoords[i * 2 + 1] = sy / sw;
+      }
+      const rw = Math.min(wr, edge);
+      if (rw > 0) {
+        let sv = 0;
+        let sw = 0;
+        for (let j = i; j >= 0 && along[i] - along[j] < rw; j--) {
+          const w = 1 - (along[i] - along[j]) / rw;
+          sv += widths[j] * w;
+          sw += w;
+        }
+        for (let j = i + 1; j < n && along[j] - along[i] < rw; j++) {
+          const w = 1 - (along[j] - along[i]) / rw;
+          sv += widths[j] * w;
+          sw += w;
+        }
+        outWidths[i] = Math.round((sv / sw) * 100) / 100;
+      }
+    }
+    return { coords: outCoords, widths: outWidths };
+  }
+
   return {
     distanceSquared,
     flatDistanceSquared,
@@ -224,6 +285,7 @@
     shouldAcceptFlatPoint,
     simplifyRDP,
     simplifyRDPFlat,
-    simplifyRDPFlatWithWidths
+    simplifyRDPFlatWithWidths,
+    smoothVariableStroke
   };
 });
