@@ -205,11 +205,10 @@ const PEN_PRESSURE_WINDOW_MS = 40;
 const VARIABLE_BRUSH_WIDTH_LAG_CSS_PX = 60;
 // Settling after release: the finished stroke is smoothed (each point is averaged with the line within SETTLE_PATH_CSS_PX for the path and
 // SETTLE_WIDTH_CSS_PX for the width, each side, in screen pixels) and the screen eases from the line as drawn to the smooth one over
-// SETTLE_MS. With more than SETTLE_MAX_STROKES strokes on the canvas the line is simply replaced, because every frame is a full redraw.
+// SETTLE_MS. The rest of the canvas is painted once into a spare bitmap when the settle starts, so each frame of the easing draws only this stroke.
 const VARIABLE_BRUSH_SETTLE_PATH_CSS_PX = 10;
 const VARIABLE_BRUSH_SETTLE_WIDTH_CSS_PX = 80;
 const VARIABLE_BRUSH_SETTLE_MS = 250;
-const VARIABLE_BRUSH_SETTLE_MAX_STROKES = 1500;
 
 // Camera-preview tuning. Intermediate exact commits are adaptive: cheap
 // scenes refresh more often, while expensive scenes lean longer on the existing

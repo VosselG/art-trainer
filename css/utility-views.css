@@ -137,6 +137,15 @@
 .settings-button.is-danger { border-color: var(--danger-border); background: var(--danger-surface); }
 .settings-button.is-danger:hover,
 .settings-button.is-danger:focus-visible { background: var(--danger-surface-strong); }
+/* Hotkeys card (Settings): two key boxes per action. The boxes are .settings-button; the rows are .settings-slider-row. */
+.hotkey-hint { padding-bottom:6px; }
+.hotkey-row { flex-wrap:wrap; }
+.hotkey-slots { display:flex; flex:0 0 auto; gap:6px; }
+.hotkey-slot { min-width:78px; text-align:center; }
+.hotkey-slot.is-empty { opacity:var(--opacity-faint); }
+.hotkey-slot.is-empty:hover,
+.hotkey-slot.is-empty:focus-visible { opacity:1; }
+.hotkey-slot.is-recording { opacity:1; background:var(--surface-3); border-color:var(--border-strong); }
 
 .relationship-pair-list { display: grid; gap: 4px; margin-top: 8px; }
 .relationship-composition { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 7px; font-size: var(--font-sm); font-weight: 600; }

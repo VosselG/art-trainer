@@ -45,12 +45,15 @@ function fillTaperedSegment(targetCtx, x0, y0, w0, x1, y1, w1) {
 // A finished speed or pressure stroke settles: for VARIABLE_BRUSH_SETTLE_MS the screen shows a blend from the line as it was drawn to the
 // smooth line that was saved, on the app's ease-out quart curve (`zoomEase`, js/app/17-view-controls.js, the same curve as the zoom reset).
 // Only the screen changes: the saved stroke is already final, so Save as PNG, autosave and the spatial grid never see the blend.
-let strokeSettle = null; // { stroke, index, from, to, view, startMs, frame } while a stroke is settling
+let strokeSettle = null; // { stroke, index, from, to, view, startMs, frame, building } while a stroke is settling
+// Every stroke but the settling one, painted once when a settle starts and copied in under the easing stroke on every frame. The settling stroke
+// is the newest, so it is on top of everything else and this is exact. Kept between settles; resized only when the canvas size changes.
+let strokeSettleBackdrop = null;
 
 function startStrokeSettle(stroke, index, from, to) {
   endStrokeSettle(false);
-  // Every frame is a full redraw, so a very full canvas just shows the saved line.
-  if (strokes.length > VARIABLE_BRUSH_SETTLE_MAX_STROKES) {
+  // The backdrop is exact only against a valid exact frame at the live camera; otherwise just show the saved line.
+  if (!canvasViewIsValid || cameraPreviewActive || !cameraStatesMatch()) {
     scheduleFullRedraw();
     return;
   }
@@ -61,9 +64,37 @@ function startStrokeSettle(stroke, index, from, to) {
     to,
     view: { ...stroke, coords: from.coords.slice(), widths: from.widths.slice() },
     startMs: performance.now(),
-    frame: null
+    frame: null,
+    building: true
   };
+  // Paint everything but this stroke once (drawStrokePath skips it while building) and keep a copy, then show the stroke as drawn on top of it.
+  cancelFullRedraw();
+  renderFullScene();
+  strokeSettle.building = false;
+  if (!strokeSettleBackdrop) strokeSettleBackdrop = document.createElement('canvas');
+  if (strokeSettleBackdrop.width !== canvas.width || strokeSettleBackdrop.height !== canvas.height) {
+    strokeSettleBackdrop.width = canvas.width;
+    strokeSettleBackdrop.height = canvas.height;
+  }
+  const backdropCtx = strokeSettleBackdrop.getContext('2d');
+  backdropCtx.globalCompositeOperation = 'copy';
+  backdropCtx.drawImage(canvas, 0, 0);
+  paintStrokeSettleFrame(strokeSettle.view);
   strokeSettle.frame = requestAnimationFrame(strokeSettleStep);
+}
+
+// One frame of a settle: the backdrop copied in, then `stroke` drawn on top at the live camera.
+function paintStrokeSettleFrame(stroke) {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = 'copy';
+  ctx.drawImage(strokeSettleBackdrop, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.setTransform(...cameraCanvasTransform(committedCameraX, committedCameraY, committedScale, committedCameraAngle, devicePixelRatioValue));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  drawStrokePath(ctx, stroke);
+  ctx.restore();
 }
 
 // Stops a settle; with redraw on, the saved line is drawn at once (on the next frame).
@@ -85,19 +116,23 @@ function strokeSettleStep(now) {
   }
   const t = Math.min(1, Math.max(0, (now - s.startMs) / VARIABLE_BRUSH_SETTLE_MS));
   if (t >= 1) {
+    // The last frame is the saved line itself, over the same backdrop.
     strokeSettle = null;
-    renderFullScene();
+    paintStrokeSettleFrame(s.stroke);
     return;
   }
   const e = zoomEase(t);
   for (let i = 0; i < s.from.coords.length; i++) s.view.coords[i] = s.from.coords[i] + (s.to.coords[i] - s.from.coords[i]) * e;
   for (let i = 0; i < s.from.widths.length; i++) s.view.widths[i] = s.from.widths[i] + (s.to.widths[i] - s.from.widths[i]) * e;
-  renderFullScene();
+  paintStrokeSettleFrame(s.view);
   s.frame = requestAnimationFrame(strokeSettleStep);
 }
 
 function drawStrokePath(targetCtx, stroke) {
-  if (strokeSettle && stroke === strokeSettle.stroke && targetCtx === ctx) stroke = strokeSettle.view;
+  if (strokeSettle && stroke === strokeSettle.stroke && targetCtx === ctx) {
+    if (strokeSettle.building) return; // the backdrop is every stroke but this one
+    stroke = strokeSettle.view;
+  }
   if (!stroke || !Array.isArray(stroke.coords) || stroke.coords.length < 4) return;
   const coords = stroke.coords;
   if (Array.isArray(stroke.widths) && stroke.widths.length === coords.length / 2) {
@@ -823,7 +858,8 @@ function updateRecedingPanels() {
   for (const panel of recedingPanels) {
     const dragging = panel === brushPanel && brushPanelDragging;
     let near = false, inside = false;
-    if (!busy && !panel.hidden && recedingPointer) {
+    // With the setting off only the brush panel needs its rect (to hide the cursor ring over it); the others are always open.
+    if (!busy && !panel.hidden && recedingPointer && (recede || panel === brushPanel)) {
       const rect = panelOpenRect(panel);
       near = pointerWithin(rect, PANEL_NEAR_CSS_PX);
       inside = near && pointerWithin(rect, 0);

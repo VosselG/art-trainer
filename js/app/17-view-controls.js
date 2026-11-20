@@ -141,52 +141,79 @@ setUiHidden(DISPLAY_CONFIG.startUiHidden);
 updateZoomReadout();
 updateRotationUi();
 
-// Keys that act as a pan modifier while held (Space, E). Drawing is never started by them.
+// Keys that act as a pan modifier while held (by default Space and E). Drawing is never started by them.
+// panKeysDown holds the key codes of the pan keys that are down.
 const panKeysDown = new Set();
 function isPanKeyHeld() { return panKeysDown.size > 0; }
 
+// The keys in force: the defaults, with the owner's changes (Settings -> Hotkeys) on top. See js/core/hotkeys.js.
+function currentHotkeys() {
+  return Hotkeys.effective(practicePreferences ? practicePreferences.getHotkeys() : {});
+}
+
+// One handler for every key action that can be rebound. Each action keeps the guards it had before.
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'F12' || e.code === 'F12') {
+  if ((e.key === 'Escape' || e.code === 'Escape') && glide.active) {
+    exitGlide();
+    return;
+  }
+  const hit = Hotkeys.match(e, currentHotkeys());
+  if (!hit) return;
+  const action = hit.action;
+  if (action === 'hideInterface') {
     e.preventDefault();
     if (!e.repeat) setUiHidden(!document.body.classList.contains('ui-hidden'));
     return;
   }
-  if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+  if (action === 'shortcuts') {
     if (dataOperationInProgress || isInteractiveKeyboardTarget(e.target)) return;
     e.preventDefault();
     if (!e.repeat) openUtilityStatsDrawer('shortcuts');
     return;
   }
-  if ((e.key === 'Escape' || e.code === 'Escape') && glide.active) {
-    exitGlide();
+  if (action === 'pan') {
+    if (panKeysDown.has(hit.code)) return;
+    if (dataOperationInProgress) return;
+    if (isInteractiveKeyboardTarget(e.target)) return;
+    e.preventDefault();
+    panKeysDown.add(hit.code);
     return;
   }
-  if (e.code === 'Space' && !panKeysDown.has('space')) {
-    if(dataOperationInProgress)return;
+  if (action === 'zoomIn' || action === 'zoomOut') {
+    // A tablet's express keys send ] and [. Zooms around the pen or pointer.
+    if (e.defaultPrevented || dataOperationInProgress) return;
     if (isInteractiveKeyboardTarget(e.target)) return;
     e.preventDefault();
-    panKeysDown.add('space');
+    const pivotX = glide.active && glide.mode === 'locked' ? window.innerWidth / 2 : lastMouseX;
+    const pivotY = glide.active && glide.mode === 'locked' ? window.innerHeight / 2 : lastMouseY;
+    zoomByFactorAt(action === 'zoomIn' ? 1.1 : 1 / 1.1, pivotX, pivotY);
+    return;
   }
-  // E: same as Space, but only without Ctrl/Meta/Alt, so shortcuts keep working.
-  const isE = e.code === 'KeyE' || e.key === 'e' || e.key === 'E';
-  if (isE && !e.ctrlKey && !e.metaKey && !e.altKey && !panKeysDown.has('e')) {
-    if(dataOperationInProgress)return;
-    if (isInteractiveKeyboardTarget(e.target)) return;
+  if (action === 'clearCanvas') {
+    // Clears the canvas exactly like the Clear Canvas button. No undo.
+    if (e.repeat) return;                                                   // holding the key must not re-fire
+    if (dataOperationInProgress || isDrawing || isPanning) return;          // never wipe mid-stroke / mid-drag
+    if (isInteractiveKeyboardTarget(e.target)) return;                      // typing in an input keeps its own undo
     e.preventDefault();
-    panKeysDown.add('e');
+    clearCanvasNow();
+    return;
+  }
+  if (action === 'nextPrompt' || action === 'stopPrompt') {
+    // The same as the Skip and Stop buttons on the prompt card; both do nothing when no prompt is running.
+    if (e.repeat) return;
+    if (dataOperationInProgress || isDrawing || isPanning) return;
+    if (isInteractiveKeyboardTarget(e.target)) return;
+    const done = action === 'nextPrompt' ? skipActivePrompt() : stopActivePrompt();
+    if (done) e.preventDefault();
   }
 });
 
 window.addEventListener('keyup', (e) => {
-  if (e.code === 'Space') {
-    if (isInteractiveKeyboardTarget(e.target)) return;
-    e.preventDefault();
-    panKeysDown.delete('space');
-  } else if (e.code === 'KeyE' || e.key === 'e' || e.key === 'E') {
-    if (isInteractiveKeyboardTarget(e.target)) return;
-    e.preventDefault();
-    panKeysDown.delete('e');
-  }
+  if (!panKeysDown.size) return;
+  const held = Hotkeys.eventCodes(e).filter(code => panKeysDown.has(code));
+  if (!held.length) return;
+  for (const code of held) panKeysDown.delete(code);
+  if (!isInteractiveKeyboardTarget(e.target)) e.preventDefault();
 });
 
 // A key released while the window was unfocused never reaches keyup, so clear them here.
@@ -194,30 +221,6 @@ window.addEventListener('blur', () => {
   panKeysDown.clear();
 });
 
-// Zoom keys (a tablet's express keys send ] and [). Zooms around the pen or pointer.
-window.addEventListener('keydown', (e) => {
-  const zoomIn = e.key === ']' || e.key === '+' || e.key === '=' || e.code === 'BracketRight' || e.code === 'NumpadAdd';
-  const zoomOut = e.key === '[' || e.key === '-' || e.key === '_' || e.code === 'BracketLeft' || e.code === 'NumpadSubtract';
-  if (!zoomIn && !zoomOut) return;
-  if (e.altKey || e.defaultPrevented) return;
-  if (dataOperationInProgress) return;
-  if (isInteractiveKeyboardTarget(e.target)) return;
-  e.preventDefault();
-  const pivotX = glide.active && glide.mode === 'locked' ? window.innerWidth / 2 : lastMouseX;
-  const pivotY = glide.active && glide.mode === 'locked' ? window.innerHeight / 2 : lastMouseY;
-  zoomByFactorAt(zoomIn ? 1.1 : 1 / 1.1, pivotX, pivotY);
-});
-
-// Ctrl+Z (Cmd+Z on Mac) clears the canvas, exactly like the Clear Canvas button. No undo.
-window.addEventListener('keydown', (e) => {
-  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;        // Shift+Ctrl+Z (redo) is not ours
-  if (e.code !== 'KeyZ' && e.key !== 'z') return;
-  if (e.repeat) return;                                                   // holding the key must not re-fire
-  if (dataOperationInProgress || isDrawing || isPanning) return;          // never wipe mid-stroke / mid-drag
-  if (isInteractiveKeyboardTarget(e.target)) return;                      // typing in an input keeps its own undo
-  e.preventDefault();
-  clearCanvasNow();
-});
 
 // Mouse/pen clicks on a button leave it focused; drop that focus so later keys don't show a focus ring
 // on it or count as "typing". Keyboard-activated clicks (detail 0) keep focus for Tab users.

@@ -1,0 +1,29 @@
+Performance: find out where the CPU time goes before changing the renderer (not built yet)
+
+Why
+- With more strokes on the canvas, the owner's CPU fans spin up.
+- Switching to WebGL (OpenGL ES 2.0) was considered and set aside for now. It would mean rewriting line drawing, round caps and joins, tapered widths, PNG export, the trace-guide blend, the ripple and the stroke settle, and thin lines usually look worse than in Canvas 2D. It works from file:// (no modules needed), so it stays possible later, but it is a big step for an unproven cause.
+
+What the code does today (read 2026-11-17, js/app/13-render-and-strokes.js)
+- No continuous render loop: a frame is requested only when something changes.
+- A new stroke draws only its newest segment (drawIncrementalSegment).
+- Panning shifts the existing bitmap and repaints only the exposed strips (renderPannedScene).
+- Zoom steps, rotation and window resize repaint every visible stroke (renderFullScene). Cost grows with the number of strokes in view. The stroke settle no longer does: it paints the rest of the canvas once into a spare bitmap and then draws only the settling stroke each frame (strokeSettleBackdrop, js/app/13-render-and-strokes.js).
+- Speed brush and Pen pressure strokes are drawn as many small joined pieces, one fill each (fillTaperedSegment), which is many more drawing calls per stroke than one plain line.
+- Other work that grows with the drawing: the spatial grid, the recognition workers, autosave.
+
+Step 1: profile (no behaviour change)
+- Draw a few thousand strokes (first with Speed brush and Pen pressure off, then on).
+- DevTools -> Performance, record while: drawing, panning, wheel zooming, rotating, leaving the page idle for 10 seconds.
+- Note what is busy: scripting (our JS), rendering/painting, GPU, or workers. Check the idle recording too: it should be near zero, and if it is not, something is running when it should not.
+- Temporary timing readouts are fine for this (lastExactRenderMs and recentExactRenderMsEMA already exist), but they must be removed afterwards.
+
+Step 2: cheaper fixes, only for what the profile shows
+- Full redraws too slow: keep the exact view as a cached bitmap and reuse it more often (for example, a zoom step shows the scaled bitmap and repaints once the zoom has settled, as the camera preview already does).
+- Too many pieces per variable-width stroke: cap the pieces per stroke, or merge neighbouring pieces whose widths are nearly the same, or draw runs of near-equal width as one path.
+- Idle work: find what wakes the page when nothing is happening and stop it.
+- Only if none of these is enough, consider WebGL.
+
+Rules to keep
+- No change to what a stroke looks like beyond what the owner accepts, no change to recognition, prompts, statistics or saved data.
+- Still runs by double-clicking index.html (no server, no build step, classic scripts).

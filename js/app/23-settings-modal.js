@@ -42,6 +42,7 @@ function openSettingsModal() {
 
 function closeSettingsModal() {
   if (!settingsOpen) return;
+  if (typeof cancelHotkeyRecording === 'function') cancelHotkeyRecording();
   if (typeof drainPendingTracePreferenceChange === 'function') drainPendingTracePreferenceChange();
   practicePreferences.flush();
   settingsOpen = false;
@@ -107,6 +108,7 @@ window.addEventListener('wheel', (e) => {
 // is kept away from the canvas shortcuts (pan keys, zoom keys, ?, Ctrl+Z). Inside the modal, the modal itself keeps keys from the canvas below.
 window.addEventListener('keydown', (e) => {
   if (!settingsOpen) return;
+  if (typeof hotkeyRecording !== 'undefined' && hotkeyRecording) return;   // the Hotkeys card is waiting for a key (25-hotkeys-settings.js)
   if (e.key === 'Escape' || e.code === 'Escape') {
     e.preventDefault();
     e.stopImmediatePropagation();

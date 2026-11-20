@@ -203,11 +203,12 @@ On a screen with a mouse or pen, a panel gets out of the way while the pointer i
 - The title SETTINGS is a cutout in the dim, Passion One capitals, very big and centred on the screen behind the modal, at `--opacity-dim-faint` strength (section 10).
 - Sliders are mini sliders (section 11).
 - A press outside the modal closes it: a left press is used up (it starts no stroke, no pan and no glide, and presses no button); a middle or right press closes it and carries on to the canvas as a pan press: dragging pans at once, and a quick click only closes it (no glide, no browser menu).
+- The Hotkeys card has one row per action in the slider-row layout (label at `--opacity-muted` on the left) with two key boxes on the right. A key box is a `.settings-button` (`.hotkey-slot`, at least 78px wide): `--opacity-faint` when empty (it shows None), `--surface-3` with `--border-strong` and full strength while it waits for a key. No new values.
 - The version line at the bottom (`.settings-version`) is centred `--font-xs` text at `--opacity-faint`, not a card.
 
 ## 13. Stats modal
 
-- It opens in the middle of the screen like Settings, from the HUD rows and buttons, the rule line and the `?` key. No title and no close button; it closes with Escape or a press outside (same rules as section 12).
+- It opens in the middle of the screen like Settings, from the HUD rows and buttons, the rule line and the `M` key. No title and no close button; it closes with Escape or a press outside (same rules as section 12).
 - Size `min(800px, 100vw - 48px)` by `min(680px, 100vh - 200px)`; fill `--panel-bg-solid`, 1px `--panel-border`, 12px radius, `--shadow-panel`; fade 300ms, ease-out quart, opacity only.
 - Left rail 176px wide with a `--divider` hairline on its right: group labels (PRACTICE, HELP) in Passion One, twice `--font-xs` (20px), uppercase, 0.1em, half of `--opacity-faint` (0.2); one button per view, 6px radius, `--font-sm`, `--opacity-muted` at rest, `--surface-2` on hover and focus, `--surface-3` when selected. Below 640px wide the rail becomes a horizontal strip and the labels are hidden.
 - The cutout title STATS is Passion One, very big, centred behind the modal, at `--opacity-dim-faint` (section 10).

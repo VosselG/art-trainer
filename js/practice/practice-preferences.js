@@ -13,7 +13,7 @@
   const MAX_INSIGHTS = 5000;
   const MIN_BRUSH_SIZE = 1, MAX_BRUSH_SIZE = 100;
   const MIN_THINNEST_LINE = 5, MAX_THINNEST_LINE = 100, DEFAULT_THINNEST_LINE = 25;
-  const DEFAULTS = Object.freeze({ version: VERSION, trace: Object.freeze({ enabled: false, opacity: 0.15, widthCssPx: 320, inFront: false }), includeDrawingInBackup: false, strokeRipple: false, panelsRecede: false, speedBrush: false, penPressure: false, thinnestLine: DEFAULT_THINNEST_LINE, brushSize: 1, lastExportRequestedAtMs: null, rules: Object.freeze({ nextId: 1, items: Object.freeze([]) }), insights: Object.freeze({ nextId: 1, items: Object.freeze([]) }) });
+  const DEFAULTS = Object.freeze({ version: VERSION, trace: Object.freeze({ enabled: false, opacity: 0.15, widthCssPx: 320, inFront: false }), includeDrawingInBackup: false, strokeRipple: false, panelsRecede: false, speedBrush: false, penPressure: false, thinnestLine: DEFAULT_THINNEST_LINE, brushSize: 1, hotkeys: Object.freeze({}), lastExportRequestedAtMs: null, rules: Object.freeze({ nextId: 1, items: Object.freeze([]) }), insights: Object.freeze({ nextId: 1, items: Object.freeze([]) }) });
   const clone = value => JSON.parse(JSON.stringify(value));
   function validateRules(value) {
     if (value === undefined) return { nextId: 1, items: [] };
@@ -65,6 +65,28 @@
     }
     return { nextId, items: clean };
   }
+  const HOTKEY_BINDING_RE = /^(Ctrl\+)?(Alt\+)?(Shift\+)?[A-Za-z][A-Za-z0-9]{0,23}$/;
+  // hotkeys: { actionId: [slot1, slot2] }, each slot a binding such as "KeyN" or "Ctrl+KeyZ", or null. Only actions the owner changed are stored.
+  function validateHotkeys(value) {
+    if (value === undefined) return {};
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    const ids = Object.keys(value);
+    if (ids.length > 64) return null;
+    const clean = {};
+    for (const id of ids) {
+      if (!/^[a-z][A-Za-z0-9]{0,31}$/.test(id)) return null;
+      const slots = value[id];
+      if (!Array.isArray(slots) || slots.length !== 2) return null;
+      const pair = [];
+      for (const slot of slots) {
+        if (slot === null) pair.push(null);
+        else if (typeof slot === 'string' && HOTKEY_BINDING_RE.test(slot)) pair.push(slot);
+        else return null;
+      }
+      clean[id] = pair;
+    }
+    return clean;
+  }
   function validate(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value) || value.version !== VERSION) return null;
     const t = value.trace;
@@ -82,7 +104,9 @@
     if (!rules) return null;
     const insights = validateInsights(value.insights, rules);
     if (!insights) return null;
-    return { version: VERSION, trace: { enabled: t.enabled, opacity: t.opacity, widthCssPx: t.widthCssPx, inFront: t.inFront === true }, includeDrawingInBackup: value.includeDrawingInBackup, strokeRipple: value.strokeRipple === true, panelsRecede: value.panelsRecede === true, speedBrush: value.speedBrush === true, penPressure: value.penPressure === true, thinnestLine: value.thinnestLine === undefined ? DEFAULTS.thinnestLine : value.thinnestLine, brushSize: value.brushSize === undefined ? DEFAULTS.brushSize : value.brushSize, lastExportRequestedAtMs: last, rules, insights };
+    const hotkeys = validateHotkeys(value.hotkeys);
+    if (!hotkeys) return null;
+    return { version: VERSION, trace: { enabled: t.enabled, opacity: t.opacity, widthCssPx: t.widthCssPx, inFront: t.inFront === true }, includeDrawingInBackup: value.includeDrawingInBackup, strokeRipple: value.strokeRipple === true, panelsRecede: value.panelsRecede === true, speedBrush: value.speedBrush === true, penPressure: value.penPressure === true, thinnestLine: value.thinnestLine === undefined ? DEFAULTS.thinnestLine : value.thinnestLine, brushSize: value.brushSize === undefined ? DEFAULTS.brushSize : value.brushSize, lastExportRequestedAtMs: last, rules, insights, hotkeys };
   }
   function create(storage, options = {}) {
     if (!storage || typeof storage.getItem !== 'function' || typeof storage.setItem !== 'function') throw new Error('PracticePreferences requires storage.');
@@ -154,6 +178,12 @@
       data = checked; dirty = true; queue(); return true;
     }
     function getBrushSize() { return Number.isInteger(data.brushSize) ? data.brushSize : DEFAULTS.brushSize; }
+    function setHotkeys(overrides) {
+      const checked = validate({ ...data, hotkeys: overrides }); if (!checked) return false;
+      data = checked; dirty = true; queue(); return true;
+    }
+    function getHotkeys() { return clone(data.hotkeys || {}); }
+    function resetHotkeys() { return setHotkeys({}); }
     function setLastExportRequestedAt(ms) {
       if (!Number.isFinite(ms) || ms < 0) return false;
       data.lastExportRequestedAtMs = ms; dirty = true; queue(); return true;
@@ -236,7 +266,7 @@
     }
     function resetTracePreferences() { cancelPendingWrites(); const oldBlocked=blocked; blocked=false; data.trace=clone(DEFAULTS.trace); dirty=true; const ok=persist(); if(!ok)blocked=oldBlocked; return ok; }
     function state() { return { blocked, dirty, error: error ? String(error.message || error) : null, rawCorrupt }; }
-    return { load, snapshot, setTrace, setStrokeRipple, getStrokeRipple, setPanelsRecede, getPanelsRecede, setSpeedBrush, getSpeedBrush, setPenPressure, getPenPressure, setThinnestLine, getThinnestLine, setBrushSize, getBrushSize, setLastExportRequestedAt, startRule, setCurrentRuleText, endRule, addRuleStroke, addInsight, deleteInsight, updateInsight, flush: persist, resetTracePreferences, replaceValidated, cancelPendingWrites, state, STORAGE_KEY };
+    return { load, snapshot, setTrace, setStrokeRipple, getStrokeRipple, setPanelsRecede, getPanelsRecede, setSpeedBrush, getSpeedBrush, setPenPressure, getPenPressure, setThinnestLine, getThinnestLine, setBrushSize, getBrushSize, setHotkeys, getHotkeys, resetHotkeys, setLastExportRequestedAt, startRule, setCurrentRuleText, endRule, addRuleStroke, addInsight, deleteInsight, updateInsight, flush: persist, resetTracePreferences, replaceValidated, cancelPendingWrites, state, STORAGE_KEY };
   }
   return { STORAGE_KEY, VERSION, MAX_TRACE_WIDTH_CSS_PX, MIN_THINNEST_LINE, MAX_THINNEST_LINE, DEFAULTS: clone(DEFAULTS), validate, create };
 });

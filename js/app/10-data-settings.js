@@ -120,9 +120,13 @@ function performResetDomain(domain) {
       }
       renderPromptCard();
     }
+  } else if (domain === 'hotkeys') {
+    statsDrawerState.backupMessage = '';
+    result = practicePreferences ? {ok: practicePreferences.resetHotkeys() && practicePreferences.flush()} : {ok: false, error: new Error(
+        'Hotkeys are unavailable.')};
   }
   if (resetResultOk(result) && !['history', 'relationships', 'prompts', 'forms', 'all-telemetry', 'adaptive-learning',
-      'trace-preferences'].includes(domain)) {
+      'trace-preferences', 'hotkeys'].includes(domain)) {
     const historyResult = historyStats.resetDomain(domain, currentTelemetrySnapshot());
     if (!resetResultOk(historyResult)) result = historyResult;
   }
@@ -131,7 +135,8 @@ function performResetDomain(domain) {
     updatePracticeHUD();
     statsDrawerState.resetMessage = domain === 'all-telemetry' ? 'All counters and telemetry reset. Drawing preserved.' :
         domain === 'adaptive-learning' ? 'Adaptive learning reset. Practice history and your drawing were preserved.' :
-        domain === 'trace-preferences' ? 'Tracing reset to off, behind the strokes, with the default opacity and size.' : 'Reset complete.';
+        domain === 'trace-preferences' ? 'Tracing reset to off, behind the strokes, with the default opacity and size.' :
+        domain === 'hotkeys' ? 'Hotkeys reset to their defaults.' : 'Reset complete.';
   } else {
     statsDrawerState.resetMessage = 'Reset could not be fully saved. Check browser storage.';
     console.warn('Telemetry reset failed:', result && result.error);
@@ -624,6 +629,7 @@ function renderSettingsView(container) {
   }));
   section.appendChild(thinnestRow);
   container.appendChild(section);
+  if (typeof appendHotkeysCard === 'function') appendHotkeysCard(container);
   const resetGroup = createStatsElement('details', 'settings-reset-group');
   resetGroup.open = !!statsDrawerState.resetGroupOpen || !!statsDrawerState.pendingResetDomain;
   resetGroup.addEventListener('toggle', () => { statsDrawerState.resetGroupOpen = resetGroup.open; });

@@ -1,0 +1,31 @@
+Perspective tools (not built yet; a starting list of ideas for the owner to cut down)
+
+Context
+- docs/fundamentals.txt Part 5 (items 45 to 54) is about perspective: grids with a horizon and vanishing points (1, 2 and 3 point), cubes and boxes drawn freehand in perspective, stacked boxes.
+- The app today has no perspective support. The 3D Form prompts (Box, Triangular prism, Pyramid, Cylinder, Cone, Sphere) are flat guides, and the form detector checks only that the edges are there.
+- The app never judges a stroke. So every idea below is a guide or a description, never a score, a pass mark or a threshold, and nothing here gates progress.
+
+Guides (things shown on the canvas to draw against)
+- Horizon line: a draggable line across the canvas, with the eye level it stands for. Optional.
+- Vanishing points: 1, 2 or 3 points the user can place and drag. Faint construction lines radiate from them (a few lines, or a fan of many), behind the strokes like the trace guide.
+- Perspective grid: the floor grid that the lines make, for practising boxes that sit on it.
+- Guides live in the canvas (they pan and zoom with it), are hidden by F12 like the other guides, and are never part of the strokes or of Save as PNG unless the owner chooses.
+
+Prompts
+- Perspective prompts with a guide: "draw a line toward this vanishing point", "draw a cube sitting below the horizon in 1-point perspective" (fundamentals items 46, 47, 49, 50), traced or freehand like the other prompts.
+- A prompt could place its own vanishing points and horizon, so the same cube is practised from many eye levels.
+- Stacked boxes (item 54) and cylinders lying or standing in perspective (items 55 and 56).
+
+Descriptive stats (no scores)
+- For a drawn line near a vanishing point: which vanishing point it points toward and how many degrees it is off, shown as a plain number, like the approximation percentage. It is a description and not a mark.
+- A count of lines drawn toward each vanishing point, in the stats, beside Line directions.
+- A "converging lines" view that shows, for the current canvas, where the drawn lines would meet if extended (a quiet picture of the drawing's own vanishing points), so the owner sees what they drew and not what they should have drawn.
+
+Rule support
+- Perspective rules for the rule line, for example "every line must point at a vanishing point" or "no line may be exactly horizontal". These stay plain wording the owner writes, as today (see rule_creator.txt for the phrase-chain idea).
+
+Open points
+- Does a vanishing point snap strokes (a ruler), or only guide? Snapping changes what a stroke is, so the first version should only guide.
+- Should the guides be saved in the drawing's save or in the preferences record? A new storage key needs the backup code changed too (see the project overview, "Adding a persisted setting safely").
+- How do 3-point guides behave when the canvas is rotated?
+- Fisheye or curvilinear perspective: leave out until the straight kind works.

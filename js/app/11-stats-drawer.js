@@ -31,26 +31,38 @@ function appendShortcutRow(section, action, keys) {
   section.appendChild(row);
 }
 
+// The keys now set for an action (Settings -> Hotkeys), as text for the Shortcuts list.
+function shortcutKeys(actionId) {
+  const map = Hotkeys.effective(practicePreferences ? practicePreferences.getHotkeys() : {});
+  const labels = (map[actionId] || []).filter(Boolean).map(binding => Hotkeys.label(binding));
+  return labels.length ? labels.join(' / ') : 'Not set';
+}
+
 function renderShortcutsView(container) {
   const groups = [
     ['Drawing', [
       ['Draw', 'Mouse / pen drag'],
       ['Draw (touch)', 'One finger'],
-      ['Clear canvas', 'Ctrl/Cmd + Z (no undo)']
+      ['Clear canvas', `${shortcutKeys('clearCanvas')} (no undo)`],
+      ['Next prompt', shortcutKeys('nextPrompt')],
+      ['Stop prompt', shortcutKeys('stopPrompt')]
     ]],
     ['Move around', [
-      ['Pan', 'Space / E + drag'],
+      ['Pan', `${shortcutKeys('pan')} + drag`],
       ['Pan with mouse', 'Middle / right button + drag'],
-      ['Zoom', 'Wheel / [ ] / - +'],
+      ['Zoom', 'Mouse wheel'],
+      ['Zoom in', shortcutKeys('zoomIn')],
+      ['Zoom out', shortcutKeys('zoomOut')],
       ['Zoom to 100% and back', 'Zoom readout, or double middle / right click'],
       ['Glide mode', 'Middle / right click (Esc leaves)'],
       ['Touch', 'Two fingers · pan, pinch, twist']
     ]],
     ['Interface', [
-      ['Hide or show interface', 'F12'],
+      ['Hide or show interface', shortcutKeys('hideInterface')],
       ['Write a note', 'Hold right button still'],
       ['Close a panel or note', 'Esc'],
-      ['This list', '?']
+      ['This list', shortcutKeys('shortcuts')],
+      ['Change these keys', 'Settings · Hotkeys']
     ]]
   ];
   for (const [heading, rows] of groups) {
