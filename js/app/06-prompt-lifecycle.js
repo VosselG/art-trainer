@@ -107,9 +107,8 @@ function activateGeneratedPrompt(replaceExisting) {
   const prefs=practicePreferences?.snapshot(),visibleTrace=!!(prefs?.trace.enabled&&prefs.trace.opacity>0),traceFit=visibleTrace?TraceReference.fit(prefs.trace.widthCssPx,window.innerWidth,window.innerHeight,target):null;
   promptSession.setAssessmentContext({visibleTrace,effectiveTransform:traceFit?{displayScale:traceFit.displayScale,screenAnchor:traceFit.screenAnchor,actualWidthCssPx:traceFit.actualWidthCssPx,preferredWidthCssPx:traceFit.preferredWidthCssPx}:null});
   logPromptShown(target);
-  setPromptCardOpen(true);
   renderPromptCard();
-  if (statsDrawerState.mode === 'history' && statsDrawerState.historyView === 'prompts') renderStatsDrawer();
+  if (statsDrawerState.mode === 'history') renderStatsDrawer();
   return true;
 }
 
@@ -168,6 +167,8 @@ function skipActivePrompt() {
 }
 
 function stopActivePrompt() {
+  // Stop ends the prompt and goes back to the category chips; while a rule is locked the category is fixed, so Stop is locked too (the button and its key). Skip stays free.
+  if (practicePreferences?.getLock?.()) return false;
   if(dataOperationInProgress)return false;
   let snap = promptSession.snapshot();
   if (snap.state === 'idle') return false;
@@ -184,7 +185,6 @@ function stopActivePrompt() {
   }
   promptCompletionAck = null;
   clearPromptCandidateEvidence();
-  setPromptCardOpen(true);
   renderPromptCard();
   if (statsDrawerState.mode === 'history') renderStatsDrawer();
   return true;
@@ -230,26 +230,18 @@ function initializePromptRandomizerUI() {
   if (restored.state === 'active') {
     promptSession.rebase(recognitionStrokeId, false);
     clearPromptCandidateEvidence();
-    promptCardOpen = true;
   }
-  document.getElementById('utility-randomizer')?.addEventListener('click', () => {
-    const state = promptSession.snapshot().state;
-    if (state === 'active' || state === 'completing') setPromptCardOpen(true);
-    else setPromptCardOpen(!promptCardOpen);
-  });
-  document.getElementById('prompt-close')?.addEventListener('click', () => { if (promptSession.snapshot().state === 'idle') setPromptCardOpen(false); });
   document.getElementById('prompt-randomize')?.addEventListener('click', startRandomPrompt);
   document.getElementById('prompt-skip')?.addEventListener('click', skipActivePrompt);
   document.getElementById('prompt-stop')?.addEventListener('click', stopActivePrompt);
   const promptChipChoices={line:['line',null],angle:['angle',null],arch:['arch',null],spiral:['spiral',null],figure8:['figure8',null],parallel:['parallel',null],shape:['shape','2d'],form:['shape','3d'],mixed:['mixed','mixed']};
-  for(const chip of ['line','angle','arch','spiral','figure8','parallel','shape','form','mixed'])document.getElementById(`prompt-category-${chip}`)?.addEventListener('click',()=>{if(promptSession.snapshot().state!=='idle')return;const [category,mode]=promptChipChoices[chip];promptSession.setCategory(category);if(mode)promptSession.setMode(mode);renderPromptCard();});
-  document.getElementById('prompt-trace-toggle')?.addEventListener('click',()=>{if(isDrawing)return;const current=practicePreferences?.snapshot().trace;if(current)changeTracePreferences({enabled:!current.enabled});});
+  for(const chip of ['line','angle','arch','spiral','figure8','parallel','shape','form','mixed'])document.getElementById(`prompt-category-${chip}`)?.addEventListener('click',()=>{if(promptSession.snapshot().state!=='idle'||practicePreferences?.getLock?.())return;if(typeof clearRuleCategoryDraft==='function')clearRuleCategoryDraft();const [category,mode]=promptChipChoices[chip];promptSession.setCategory(category);if(mode)promptSession.setMode(mode);renderPromptCard();});
+  document.getElementById('prompt-trace-toggle')?.addEventListener('click',()=>{if(isDrawing||practicePreferences?.getLock?.())return;const current=practicePreferences?.snapshot().trace;if(current)changeTracePreferences({enabled:!current.enabled});});
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') promptSession.commitVisible();
     else promptSession.resumeVisible();
   });
   normalizePromptChoice();
-  setPromptCardOpen(promptCardOpen);
   renderPromptCard();
 }
 

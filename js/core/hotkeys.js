@@ -13,8 +13,10 @@
     Object.freeze({ id: 'clearCanvas', label: 'Clear canvas', defaults: Object.freeze(['Ctrl+KeyZ', null]) }),
     Object.freeze({ id: 'nextPrompt', label: 'Next prompt', defaults: Object.freeze(['KeyN', null]) }),
     Object.freeze({ id: 'stopPrompt', label: 'Stop prompt', defaults: Object.freeze(['KeyB', null]) }),
+    Object.freeze({ id: 'traceToggle', label: 'Toggle trace', defaults: Object.freeze(['KeyT', null]) }),
     Object.freeze({ id: 'hideInterface', label: 'Hide or show interface', defaults: Object.freeze(['F12', null]) }),
-    Object.freeze({ id: 'shortcuts', label: 'Shortcuts list', defaults: Object.freeze(['KeyM', null]) })
+    Object.freeze({ id: 'shortcuts', label: 'Shortcuts list', defaults: Object.freeze(['KeyM', null]) }),
+    Object.freeze({ id: 'editPerspective', label: 'Edit guide points', defaults: Object.freeze(['KeyG', null]) })
   ]);
   const BINDING_RE = /^(Ctrl\+)?(Alt\+)?(Shift\+)?([A-Za-z][A-Za-z0-9]{0,23})$/;
   // Keys that can never be a hotkey.

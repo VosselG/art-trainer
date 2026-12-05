@@ -44,7 +44,9 @@ function saveViewNow() {
     clearTimeout(viewSaveTimer);
     viewSaveTimer = null;
   }
-  if (typeof ViewZoom !== 'undefined') ViewZoom.saveView(appStorage, { scale, cameraX, cameraY, angle: cameraAngle });
+  // Until js/app/26-perspective-guides.js has loaded, keep what was saved.
+  const perspective = typeof getPerspectiveState === 'function' ? getPerspectiveState() : savedView.perspective;
+  if (typeof ViewZoom !== 'undefined') ViewZoom.saveView(appStorage, { scale, cameraX, cameraY, angle: cameraAngle, perspective });
 }
 function saveViewSoon() {
   if (viewSaveTimer !== null) clearTimeout(viewSaveTimer);

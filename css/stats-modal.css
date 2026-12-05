@@ -1,12 +1,12 @@
-/* Stats modal: the cluster that holds the HUD, the modal shell, the rail, and the shared parts of the views inside.
+/* Stats modal: the cluster that holds the bottom box, the modal shell, the rail, and the shared parts of the views inside.
    The modal works like the Settings modal (fade 300ms, dim, cutout title behind the box), see docs/DESIGN_LANGUAGE.md. */
 
-/* Cluster: the HUD sits here, at the bottom right. */
+/* Cluster: the bottom box sits here, at the bottom right. */
 .stats-cluster {
   position: absolute;
   right: 24px;
   bottom: 24px;
-  z-index: 110;
+  z-index: 113; /* above the prompt station (112), so an opened box draws over the card on a short window */
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
@@ -78,11 +78,11 @@
   .stats-rail-button { width:auto; margin:0; white-space:nowrap; }
 }
 
-/* Strips: the one segmented control for every selector (subview strip, History range and metric, shape picker, map-mode picker). */
-.stats-subnav, .history-range-selector, .history-metric-selector, .stats-map-modes { display:flex; flex-wrap:wrap; gap:2px; box-sizing:border-box; padding:3px; border:1px solid var(--panel-border); border-radius:8px; background:var(--surface-1); }
+/* Strips: the one segmented control for every selector (subview strip, shape picker, map-mode picker). */
+.stats-subnav, .stats-map-modes { display:flex; flex-wrap:wrap; gap:2px; box-sizing:border-box; padding:3px; border:1px solid var(--panel-border); border-radius:8px; background:var(--surface-1); }
 .stats-subnav { flex:0 0 auto; margin:24px 20px 0 24px; }
 .stats-subnav[hidden] { display:none; }
-.variation-section > .history-metric-selector, .variation-section > .stats-map-modes { margin-top:8px; }
+.variation-section > .stats-map-modes { margin-top:8px; }
 .stats-subnav-button { appearance:none; flex:1 1 auto; min-width:0; min-height:26px; padding:4px 8px; border:0; border-radius:6px; background:transparent; color:var(--text-color); font:inherit; font-size:var(--font-sm); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; opacity:var(--opacity-muted); cursor:pointer; transition:opacity 90ms var(--ease-out-quart), background-color 90ms var(--ease-out-quart); }
 .stats-subnav-button:hover, .stats-subnav-button:focus-visible { opacity:1; background:var(--surface-2); }
 .stats-subnav-button.is-selected { opacity:1; background:var(--surface-3); }

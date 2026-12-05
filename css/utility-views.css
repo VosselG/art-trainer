@@ -1,42 +1,237 @@
-/* Utility views: History charts, Settings parts, Shortcuts, Rules and the notes box. They are drawn inside the stats modal or the Settings modal. */
+/* Utility views: History graphs, Settings parts, Shortcuts, Rules and the notes box. They are drawn inside the stats modal or the Settings modal. */
 
-.history-chart {
-  height: 64px;
+/* History graphs (section 14 of docs/DESIGN_LANGUAGE.md). Line colours are set by script. */
+.history-graph-top {
   display: flex;
-  align-items: flex-end;
-  gap: 1px;
-  margin-top: 8px;
-  padding: 0;
-  border-bottom: 1px solid var(--panel-border);
-  overflow: hidden;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.history-chart .variation-empty {
-  align-self: center;
-  width: 100%;
+.history-graph-hint {
+  font-size: var(--font-xs);
+  opacity: var(--opacity-faint);
 }
 
-.history-bar-slot {
-  flex: 1 1 0;
-  min-width: 1px;
-  height: 64px;
+.history-graph-range {
   display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  cursor: default;
+  flex: 0 0 auto;
+  gap: 10px;
 }
 
-.history-bar {
-  width: 100%;
-  min-width: 1px;
-  min-height: 1px;
-  border-radius: 2px 2px 0 0;
-  background: currentColor;
-  opacity: var(--opacity-mark);
+.history-graph-range-button {
+  appearance: none;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  font-size: var(--font-xs);
+  font-weight: 600;
+  opacity: var(--opacity-faint);
+  cursor: pointer;
   transition: opacity 90ms var(--ease-out-quart);
 }
 
-.history-bar-slot:hover .history-bar { opacity: 1; }
+.history-graph-range-button:hover,
+.history-graph-range-button:focus-visible {
+  opacity: var(--opacity-muted);
+}
+
+.history-graph-range-button.is-selected {
+  opacity: 1;
+}
+
+.history-graph-plot {
+  position: relative;
+  margin-top: 8px;
+  cursor: crosshair;
+  user-select: none;
+}
+
+.history-graph-plot.is-dragging {
+  cursor: grabbing;
+}
+
+.history-graph {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The marks never take the pointer: the plot redraws them on every move, and a mark replaced under the pointer would hide the panel from the brush ring code (js/app/16-input-pointer.js). The pointer target over the plot stays the graph itself. */
+.history-graph * { pointer-events: none; }
+
+.history-graph text {
+  font-family: var(--font-body);
+  font-size: var(--font-xs);
+}
+
+.history-graph .hg-tick {
+  fill: var(--text-color);
+  opacity: var(--opacity-faint);
+}
+
+.history-graph .hg-end {
+  font-weight: 600;
+}
+
+.history-graph .hg-base {
+  stroke: var(--panel-border);
+  stroke-width: 1;
+}
+
+.history-graph .hg-grid {
+  stroke: var(--divider);
+  stroke-width: 1;
+}
+
+.history-graph .hg-cross {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+
+.history-graph .hg-line {
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  opacity: var(--opacity-secondary);
+}
+
+.history-graph .hg-dot {
+  opacity: var(--opacity-secondary);
+}
+
+.history-graph .hg-ring {
+  fill: var(--surface-2);
+  stroke-width: 1.5;
+}
+
+.history-graph-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  padding: 0;
+}
+
+.history-graph-empty[hidden],
+.history-graph-tip[hidden] {
+  display: none;
+}
+
+.history-graph-tip {
+  position: absolute;
+  z-index: 2;
+  padding: 8px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: var(--panel-bg-solid);
+  box-shadow: var(--shadow-panel);
+  font-size: var(--font-xs);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.history-graph-tip-day {
+  margin-bottom: 4px;
+  opacity: var(--opacity-muted);
+}
+
+.history-graph-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.history-graph-tip-name {
+  margin-right: 12px;
+  opacity: var(--opacity-muted);
+}
+
+.history-graph-tip-gain {
+  opacity: var(--opacity-faint);
+}
+
+.history-graph-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--divider);
+}
+
+.history-graph-pick-group + .history-graph-pick-group {
+  margin-top: 12px;
+}
+
+.history-graph-pick-label {
+  margin-bottom: 4px;
+  font-size: var(--font-xs);
+  opacity: var(--opacity-faint);
+}
+
+.history-graph-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 4px 8px;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: var(--surface-1);
+  color: var(--text-color);
+  font: inherit;
+  font-size: var(--font-sm);
+  text-align: left;
+  opacity: var(--opacity-muted);
+  cursor: pointer;
+  transition: background-color 90ms var(--ease-out-quart), opacity 90ms var(--ease-out-quart);
+}
+
+.history-graph-pick:hover,
+.history-graph-pick:focus-visible {
+  background: var(--surface-2);
+}
+
+.history-graph-pick.is-on {
+  background: var(--surface-3);
+  opacity: 1;
+}
+
+.history-graph-pick-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.history-graph-pick-total {
+  font-variant-numeric: tabular-nums;
+  opacity: var(--opacity-faint);
+}
+
+.history-graph-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--c);
+  border-radius: 50%;
+}
+
+.history-graph-dot.is-on,
+.history-graph-pick.is-on .history-graph-dot {
+  background: var(--c);
+}
+
+@media (max-width: 640px) {
+  .history-graph-picker { grid-template-columns: minmax(0, 1fr); }
+}
 
 .settings-message {
   margin: 2px 0 8px;
@@ -115,6 +310,22 @@
 .mini-slider-fill { position:absolute; top:0; bottom:0; left:0; width:var(--slider-fill, 0%); background:var(--text-color); pointer-events:none; }
 .mini-slider-text { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:var(--font-sm); font-weight:600; line-height:1; font-variant-numeric:tabular-nums; color:var(--text-color); pointer-events:none; }
 .mini-slider-text-inverted { color:var(--bg-color); clip-path:inset(0 calc(100% - var(--slider-fill, 0%)) 0 0); }
+/* Stepped mini slider (the stroke lock goal): a step button each side. See docs/DESIGN_LANGUAGE.md, "Mini slider". */
+.mini-stepper { display:flex; flex:0 0 auto; align-items:center; gap:6px; }
+.mini-step { appearance:none; position:relative; flex:0 0 28px; width:28px; height:28px; padding:0; border:1px solid var(--panel-border); border-radius:6px; background:var(--surface-1); color:var(--text-color); cursor:pointer; opacity:var(--opacity-muted); transition:background-color 90ms var(--ease-out-quart), opacity 90ms var(--ease-out-quart), border-color 90ms var(--ease-out-quart); }
+.mini-step:hover, .mini-step:focus-visible { background:var(--surface-2); opacity:1; outline:none; }
+.mini-step:focus-visible { border-color:var(--border-strong); }
+.mini-step::before { content:''; position:absolute; top:50%; left:50%; width:6px; height:6px; border-left:1px solid currentColor; border-bottom:1px solid currentColor; }
+.mini-step-down::before { margin-left:2px; transform:translate(-50%, -50%) rotate(45deg); }
+.mini-step-up::before { margin-left:-2px; transform:translate(-50%, -50%) rotate(-135deg); }
+.settings-option-row.is-locked { opacity:var(--opacity-faint); }
+.rules-lock-holder { padding-top:2px; }
+.rules-choice-row { padding:6px 0; }
+.rules-choice-row > .settings-slider-label { display:block; padding-bottom:4px; }
+.rules-choice-strip .stats-subnav-button.is-locked { cursor:default; }
+.rules-choice-strip .stats-subnav-button.is-locked:not(.is-selected) { opacity:var(--opacity-faint); background:var(--surface-1); }
+.rules-locked-text { padding:8px 0 4px; font-size:var(--font-sm); line-height:1.4; overflow-wrap:anywhere; white-space:pre-wrap; }
+.rules-past-row.is-released .rules-past-text { opacity:var(--opacity-muted); }
 .settings-option-checkbox { flex:0 0 auto; width:13px; height:13px; accent-color:var(--text-color); }
 .settings-backup-actions { display:flex; flex-wrap:wrap; gap:6px; padding-top:8px; }
 
@@ -179,12 +390,60 @@
   -webkit-mask-position:50% 50%; mask-position:50% 50%; }
 .notes-overlay.is-open ~ .notes-title-fade { opacity:calc(1 - var(--opacity-dim)); }
 .notes-overlay[hidden] ~ .notes-title-fade { display:none; }
-.notes-box { position:relative; z-index:1; pointer-events:auto; width:min(772px, calc(100vw - 48px)); height:min(772px, calc(100vh - 48px)); box-sizing:border-box; resize:none; padding:24px; background:var(--panel-bg-solid); border:1px dashed var(--panel-border); border-radius:12px; box-shadow:var(--shadow-panel); color:var(--text-color); font:inherit; font-size:var(--font-lg); font-weight:400; line-height:1.5; outline:none; opacity:0; transition:opacity 0.3s var(--ease-out-quart); }
+/* The panel carries the look of the box (fill, dashed border, radius, shadow, the fade). It holds the text box, the strip and the list. */
+.notes-panel { position:relative; z-index:1; pointer-events:auto; display:flex; flex-direction:column; box-sizing:border-box; width:min(772px, calc(100vw - 48px)); min-width:0; max-width:min(772px, calc(100vw - 48px)); max-height:min(772px, calc(100vh - 48px)); overflow:hidden; background:var(--panel-bg-solid); border:1px dashed var(--panel-border); border-radius:12px; box-shadow:var(--shadow-panel); opacity:0; transform:translateY(var(--notes-shift, 0px)); transition:opacity 0.3s var(--ease-out-quart), transform 0.3s var(--ease-out-quart); }
+.notes-panel.is-instant, .notes-panel.is-instant .notes-list-wrap { transition:none; }
+.notes-overlay.is-open .notes-panel { opacity:1; }
+.notes-panel:focus-within { border-color:var(--border-strong); }
+.notes-box { display:block; flex:0 1 auto; min-height:0; width:min(772px, calc(100vw - 50px)); height:min(772px, calc(100vh - 80px)); box-sizing:border-box; resize:none; padding:24px; background:transparent; border:0; border-radius:0; color:var(--text-color); font:inherit; font-size:var(--font-lg); font-weight:400; line-height:1.5; outline:none; }
 @supports (field-sizing: content) {
-  .notes-box { field-sizing:content; width:auto; height:auto; min-width:calc(18ch + 50px); max-width:min(772px, calc(100vw - 48px)); max-height:min(772px, calc(100vh - 48px)); }
+  .notes-box { field-sizing:content; width:auto; height:auto; min-width:calc(18ch + 48px); max-width:100%; max-height:calc(min(772px, 100vh - 48px) - 30px); }
 }
-.notes-overlay.is-open .notes-box { opacity:1; }
-.notes-box:focus { border-color:var(--border-strong); }
+/* The strip: a short full-width button under the text with a chevron (the chevron of the Settings Reset data head). */
+.notes-strip { flex:0 0 auto; display:flex; align-items:center; justify-content:center; width:100%; height:28px; padding:0; border:0; border-top:1px solid var(--divider); background:transparent; color:var(--text-color); cursor:pointer; outline:none; transition:background-color 90ms var(--ease-out-quart); }
+.notes-strip:hover, .notes-strip:focus-visible { background:var(--surface-2); }
+.notes-strip-chevron { width:6px; height:6px; border-right:1px solid currentColor; border-bottom:1px solid currentColor; opacity:var(--opacity-faint); transform:translateY(-2px) rotate(45deg); transition:transform 200ms var(--ease-out-quart), opacity 90ms var(--ease-out-quart); }
+.notes-strip:hover .notes-strip-chevron, .notes-strip:focus-visible .notes-strip-chevron { opacity:var(--opacity-muted); }
+.notes-panel.is-list-open .notes-strip-chevron { transform:translateY(2px) rotate(-135deg); }
+/* The panel is always full width (772px, or the window minus 24px a side), wide enough for two or three cards across when the list is open. */
+/* The list: its height is set by script (0 when collapsed); it scrolls past 400px. It holds the tools row (stays at the top) and the grid of cards. */
+.notes-list-wrap { flex:0 0 auto; height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--border-strong) transparent; transition:height 0.3s var(--ease-out-quart); }
+.notes-tools { position:sticky; top:0; z-index:1; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 12px; background:var(--panel-bg-solid); border-top:1px solid var(--divider); border-bottom:1px solid var(--divider); }
+.notes-search { flex:1 1 140px; min-width:0; height:28px; box-sizing:border-box; padding:0 10px; background:var(--surface-1); border:1px solid var(--panel-border); border-radius:6px; color:var(--text-color); font:inherit; font-size:var(--font-sm); outline:none; transition:background-color 90ms var(--ease-out-quart), border-color 90ms var(--ease-out-quart); }
+.notes-search::placeholder { color:var(--text-color); opacity:var(--opacity-faint); }
+.notes-search:hover { background:var(--surface-2); }
+.notes-search:focus { border-color:var(--border-strong); }
+.notes-filter { appearance:none; flex:0 1 auto; max-width:45%; height:28px; box-sizing:border-box; padding:0 10px; border:1px solid var(--panel-border); border-radius:6px; background:var(--surface-2); color:var(--text-color); font:inherit; font-size:var(--font-xs); font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; outline:none; transition:background-color 90ms var(--ease-out-quart), border-color 90ms var(--ease-out-quart); }
+.notes-filter[hidden] { display:none; }
+.notes-filter:hover, .notes-filter:focus-visible { background:var(--surface-3); }
+.notes-filter:focus-visible { border-color:var(--border-strong); }
+.notes-undo { flex:1 0 100%; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:var(--font-xs); }
+.notes-undo[hidden] { display:none; }
+.notes-undo-text { opacity:var(--opacity-muted); }
+.notes-undo-button { appearance:none; height:22px; padding:0 8px; border:1px solid var(--panel-border); border-radius:6px; background:var(--surface-1); color:var(--text-color); font:inherit; font-size:var(--font-xs); font-weight:600; cursor:pointer; outline:none; transition:background-color 90ms var(--ease-out-quart), border-color 90ms var(--ease-out-quart); }
+.notes-undo-button:hover, .notes-undo-button:focus-visible { background:var(--surface-2); }
+.notes-undo-button:focus-visible { border-color:var(--border-strong); }
+.notes-list { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:8px; align-items:start; padding:12px; }
+.notes-empty { grid-column:1 / -1; padding:12px 4px; font-size:var(--font-xs); opacity:var(--opacity-faint); }
+.notes-group { grid-column:1 / -1; font-size:var(--font-xs); opacity:var(--opacity-faint); }
+.notes-group:not(:first-child) { margin-top:4px; }
+.notes-card { display:flex; flex-direction:column; min-width:0; background:var(--surface-1); border:1px solid var(--panel-border); border-radius:8px; transition:border-color 90ms var(--ease-out-quart); }
+.notes-card.is-editing { border-color:var(--border-strong); }
+.notes-card-text { appearance:none; display:block; min-width:0; padding:10px 12px 6px; border:0; background:transparent; color:var(--text-color); font:inherit; font-size:var(--font-sm); line-height:1.4; text-align:left; cursor:text; opacity:var(--opacity-secondary); outline:none; transition:opacity 90ms var(--ease-out-quart); }
+.notes-card-text:hover, .notes-card-text:focus-visible { opacity:1; }
+.notes-card-clamp { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:6; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; }
+.notes-card-edit { display:block; width:100%; min-width:0; box-sizing:border-box; resize:none; padding:10px 12px 6px; border:0; background:transparent; color:var(--text-color); font:inherit; font-size:var(--font-sm); line-height:1.4; outline:none; }
+@supports (field-sizing: content) {
+  .notes-card-edit { field-sizing:content; max-height:calc(var(--font-sm) * 14 + 16px); }
+}
+.notes-card-foot { display:flex; align-items:center; gap:4px; padding:4px 6px 6px 8px; }
+.notes-card-tag, .notes-card-pin, .notes-card-delete { appearance:none; height:20px; padding:0 6px; border:1px solid transparent; border-radius:6px; background:transparent; color:var(--text-color); font:inherit; font-size:var(--font-xs); line-height:1; white-space:nowrap; cursor:pointer; opacity:var(--opacity-faint); outline:none; transition:opacity 90ms var(--ease-out-quart), background-color 90ms var(--ease-out-quart), border-color 90ms var(--ease-out-quart); }
+.notes-card-tag { flex:1 1 auto; min-width:0; text-align:left; font-variant-numeric:tabular-nums; overflow:hidden; text-overflow:ellipsis; }
+.notes-card-pin, .notes-card-delete { flex:0 0 auto; }
+.notes-card-delete { min-width:22px; font-size:var(--font-md); }
+.notes-card-tag:hover, .notes-card-pin:hover, .notes-card-delete:hover, .notes-card-tag:focus-visible, .notes-card-pin:focus-visible, .notes-card-delete:focus-visible { opacity:1; background:var(--surface-2); }
+.notes-card-tag:focus-visible, .notes-card-pin:focus-visible, .notes-card-delete:focus-visible { border-color:var(--border-strong); }
+.notes-card-pin[aria-pressed="true"] { opacity:1; background:var(--surface-2); }
 
 /* Settings modal. It works like the notes box (fade 300ms, dim, cutout title behind the box), see docs/DESIGN_LANGUAGE.md.
    The title SETTINGS is Passion One drawn as a path (no font has to load); redraw it from fonts/passion-one-latin-400-normal.woff2 if the word changes.

@@ -104,7 +104,10 @@ window.addEventListener('pointermove', (e) => {
   if (customCursor) {
     customCursor.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate3d(-50%, -50%, 0)`;
     // Hide the ring over any panel: the system cursor takes over there. While a stroke or a pan holds the pointer, the target is the input surface, so the ring stays.
-    customCursor.classList.toggle('is-over-ui', !!(e.target && e.target.closest && e.target.closest('.ui-element, #storage-warning, .notes-overlay, .settings-overlay, .stats-overlay')));
+    // A target a script has already removed from the page (the History graph redraws its hover marks on every move) can no longer be matched to a panel, so the ring keeps the state it had for that event.
+    if (!e.target || e.target.isConnected !== false) {
+      customCursor.classList.toggle('is-over-ui', !!(e.target && e.target.closest && e.target.closest('.ui-element, #storage-warning, .notes-overlay, .settings-overlay, .stats-overlay, .perspective-handle')));
+    }
   }
 
   lastMouseX = e.clientX;

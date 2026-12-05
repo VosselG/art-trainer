@@ -1,10 +1,9 @@
-/* HUD: a compact, grouped panel. Same data and element ids as before; the three
-   recognized-shape counts sit in one row of tiles and the practice totals are labelled rows. */
+/* The bottom box (#shape-hud): it holds only the perspective section. */
 .shape-hud {
   position: absolute;
   bottom: 24px;
   right: 24px;
-  --panel-open-width: 188px;
+  --panel-open-width: min(244px, calc(100vw - 32px));
   width: var(--panel-open-width);
   box-sizing: border-box;
   background-color: var(--panel-bg);
@@ -20,127 +19,17 @@
   color: var(--text-color);
 }
 
-.hud-utility-strip {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 3px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--panel-border);
-  pointer-events: auto;
-}
-
-.hud-utility-button {
-  appearance: none;
-  display: grid;
-  place-items: center;
-  height: 28px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-color);
-  opacity: var(--opacity-muted);
-  cursor: pointer;
-  transition: opacity 90ms var(--ease-out-quart), background-color 90ms var(--ease-out-quart);
-}
-
-.hud-utility-button:hover,
-.hud-utility-button:focus-visible,
-.hud-utility-button.is-selected {
-  opacity: 1;
-  background: var(--surface-2);
-  border-color: var(--panel-border);
-}
-
-.hud-utility-button:focus-visible,
-.shape-stat-button:focus-visible {
-  outline: 1px solid var(--text-color);
-  outline-offset: 1px;
-}
-
-.hud-group { display: grid; gap: 4px; }
-
-.hud-shapes {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 4px;
-}
-
-.hud-tile,
-.hud-row {
-  box-sizing: border-box;
-  color: var(--text-color);
-  font: inherit;
-  border-radius: 6px;
-  border: 1px solid transparent;
-  background: var(--surface-1);
-  transition: background-color 90ms var(--ease-out-quart), border-color 90ms var(--ease-out-quart);
-}
-
-.hud-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 8px 0 7px;
-}
-
-.hud-group > .hud-row { width: 100%; }
-
-.hud-row {
-  display: grid;
-  grid-template-columns: 18px 1fr auto;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  margin-top: 0;
-  text-align: left;
-}
-
-.hud-row-label { font-size: var(--font-sm); opacity: var(--opacity-muted); }
-
-.hud-icon {
-  display: inline-grid;
-  place-items: center;
-  opacity: var(--opacity-secondary);
-}
-
-.hud-count {
-  font-size: var(--font-md);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-/* Rows that open a statistics view are real buttons. */
-.shape-stat-button {
-  appearance: none;
-  margin: 0;
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-.shape-stat-button:hover,
-.shape-stat-button:focus-visible,
-.shape-stat-button.is-selected {
-  background: var(--surface-2);
-  border-color: var(--panel-border);
-}
-
-.shape-stat-button.is-selected {
-  background: var(--surface-3);
-  border-color: var(--panel-border);
-}
-
-@keyframes hud-count-flash {
-  0% { color: #4ade80; text-shadow: 0 0 8px rgba(74, 222, 128, 0.5); transform: scale(1.22); }
-  100% { color: var(--text-color); text-shadow: none; transform: scale(1); }
-}
-
-.hud-flash .hud-count {
-  display: inline-block;
-  animation: hud-count-flash 0.6s var(--ease-out-quart);
-}
-
+/* Perspective guides section: the whole bottom box. Its buttons are .prompt-mode-button and .prompt-secondary-button (css/prompt-card.css). */
+.perspective-section { display: grid; pointer-events: auto; }
+.perspective-body { display: grid; gap: 6px; }
+.perspective-modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.perspective-mode-button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 38px; padding: 2px 0; }
+.perspective-mode-label { font-size: var(--font-sm); line-height: 1.2; }
+.perspective-mode-count { font-size: var(--font-xs); font-weight: 600; line-height: 1.2; font-variant-numeric: tabular-nums; opacity: var(--opacity-muted); }
+.perspective-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.perspective-action { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 4px 6px; white-space: nowrap; }
+.perspective-action svg { display: block; flex: none; }
+.perspective-action[aria-pressed="true"] { opacity: 1; background: var(--surface-2); }
 .slider-wrapper { position:relative; width:100%; height:100%; }
 .size-fill { position:absolute; left:0; right:0; bottom:0; height:var(--size-fill, 0%); background:var(--text-color); pointer-events:none; }
 .size-display { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; color:var(--text-color); font-variant-numeric:tabular-nums; pointer-events:none; opacity:1; transition:opacity 0.4s var(--ease-out-quart); }
@@ -193,12 +82,103 @@
 .zoom-indicator[hidden] { display: none; }
 .zoom-indicator:hover { background-image: linear-gradient(var(--surface-2), var(--surface-2)); }
 .zoom-indicator:focus-visible { outline: 1px solid var(--text-color); outline-offset: 1px; }
-.rule-line { position:absolute; top:24px; left:50%; transform:translateX(-50%); z-index:100; display:flex; align-items:baseline; gap:8px; min-width:0; max-width:min(520px, max(160px, calc(100vw - 800px))); padding:6px 12px; background:var(--panel-bg); border:1px solid var(--panel-border); border-radius:8px; color:var(--text-color); font:inherit; font-size:var(--font-sm); cursor:pointer; opacity:var(--opacity-muted); }
-.rule-line.has-rule { opacity:var(--opacity-secondary); }
-.rule-line:hover, .rule-line:focus-visible { opacity:1; }
-.rule-line-text { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.rule-line-count { flex:0 0 auto; font-variant-numeric:tabular-nums; opacity:var(--opacity-muted); }
-.rule-line-count[hidden] { display:none; }
+/* Command bar: the slim bar at top centre (docs/DESIGN_LANGUAGE.md, section 9). 48px high open, centred, 24px from the top. Its width keeps 300px free on each side,
+   so it never reaches the left dock or the prompt card. The buttons sit in a fixed-height box anchored to the top, so nothing moves while the bar changes height. */
+.command-bar {
+  position: absolute;
+  top: 24px;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  --cmd-bar-height: 48px;
+  --panel-open-width: min(680px, max(360px, calc(100vw - 600px)));
+  width: var(--panel-open-width);
+  height: var(--cmd-bar-height);
+  box-sizing: border-box;
+  background-color: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-panel);
+  color: var(--text-color);
+  overflow: hidden;
+  z-index: 100;
+}
+.command-bar-inner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--cmd-bar-height) - 2px);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+}
+.command-bar-sep { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--divider); }
+.cmd-button {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  font-size: var(--font-sm);
+  font-weight: 600;
+  opacity: var(--opacity-muted);
+  cursor: pointer;
+  transition: opacity 90ms var(--ease-out-quart), background-color 90ms var(--ease-out-quart);
+}
+.cmd-button svg { flex: none; }
+.cmd-rule { flex: 1 1 auto; min-width: 0; justify-content: flex-start; font-weight: 400; }
+.cmd-rule.has-rule, .cmd-rule.is-rule-done { opacity: var(--opacity-secondary); }
+.cmd-button:hover,
+.cmd-button:focus-visible,
+.cmd-button.is-selected {
+  opacity: 1;
+  background: var(--surface-2);
+  border-color: var(--panel-border);
+}
+.cmd-button:focus-visible { outline: 1px solid var(--text-color); outline-offset: 1px; }
+.cmd-rule-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.cmd-rule-count { flex: 0 0 auto; font-size: var(--font-md); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cmd-rule-count[hidden] { display: none; }
+
+/* Goal notice (docs/DESIGN_LANGUAGE.md, section 9). Open bar: the Rule button's text fades from --notice to white over 1s.
+   Resting bar: its top line glows --notice once. The glow is a sibling laid by script (announceRuleDone, js/app/19-rules-notes.js), not a child of the bar,
+   because the bar clips its children and is dimmed at rest. */
+.cmd-rule.is-rule-done-fresh .cmd-rule-text, .cmd-rule.is-rule-done-fresh .cmd-rule-count { animation: rule-done-text 1000ms var(--ease-out-quart); }
+@keyframes rule-done-text { from { color: var(--notice); } }
+.rule-done-glow { position: fixed; z-index: 101; height: 2px; border-radius: 1px; background: var(--notice); box-shadow: 0 0 8px var(--notice); opacity: 0; pointer-events: none; }
+.rule-done-glow.is-playing { animation: rule-done-glow 1000ms var(--ease-out-quart); }
+@keyframes rule-done-glow { from { opacity: 1; } to { opacity: 0; } }
+
+/* Receding (mouse and pen only): the command bar rests as a 12px bar along the top edge, dimmed to --opacity-rest, and opens when the mouse is near.
+   It changes its real height like the other panels (constant radius, overflow: hidden), so the border, shadow and corners travel with the edge.
+   The line is the panel's own top border drawn as a border image (see docs/DESIGN_LANGUAGE.md, section 9). The class is-expanded is set by updateRecedingPanels() in js/app/13-render-and-strokes.js. */
+@media (hover: hover) {
+  .command-bar {
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), height 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart) !important;
+    border-image-slice: 1 0 0 0;
+    border-image-width: 1px 0 0 0;
+  }
+  .command-bar-inner { transition: opacity 0.4s var(--ease-out-quart), visibility 0.4s var(--ease-out-quart); }
+  .command-bar:not(.is-expanded) {
+    height: 12px;
+    border-color: transparent;
+    --edge-line: var(--text-color);
+    border-image-source: linear-gradient(to right, transparent 0, transparent 6px, var(--edge-line) 6px, var(--edge-line) calc(100% - 6px), transparent calc(100% - 6px));
+    transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart), height 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart), --edge-line 0.2s var(--ease-out-quart) 0.2s, border-image-source 0s var(--ease-out-quart) 0.2s allow-discrete !important;
+    pointer-events: none;
+  }
+  body:not(.ui-hidden) .command-bar:not(.is-expanded) { opacity: var(--opacity-rest); }
+  .command-bar:not(.is-expanded) .command-bar-inner { opacity: 0; visibility: hidden; }
+}
 
 /* Rotation reset: shown only while the canvas is turned. Sits directly above the zoom readout. */
 .rotation-reset-btn {
@@ -223,7 +203,8 @@
 .rotation-reset-btn:hover { background-image: linear-gradient(var(--surface-2), var(--surface-2)); }
 .rotation-reset-btn:active { transform: translateY(1px); }
 
-/* Receding (mouse and pen only): the HUD rests as a thin bar on its right edge, dimmed to --opacity-rest, and opens when the mouse is near.
+/* Receding (mouse and pen only): the bottom box (the perspective section) rests as one thin bar on its right edge, dimmed to --opacity-rest, and opens when the mouse is near.
+   On a window 679px high or less it rests even with the Interface setting off (boxShortQuery in js/app/13-render-and-strokes.js).
    The zoom readout and the rotation reset are too small to become a bar, so they only dim: the zoom readout rests at --opacity-muted, the same as the rule line, and the rotation reset at --opacity-rest.
    The bar changes its real width like the brush panel (constant radius, overflow: hidden), so the border, shadow and corners travel with the edge.
    The class is-expanded is set by updateRecedingPanels() in js/app/13-render-and-strokes.js. */
@@ -252,6 +233,8 @@
   /* The zoom readout and the rotation reset have no transition of their own, so they take the 0.4s fade here. */
   .zoom-indicator, .rotation-reset-btn { transition: opacity 0.4s var(--ease-out-quart), transform 0.3s var(--ease-out-quart) !important; }
 }
+
+body.ui-hidden .rule-done-glow { display: none; }
 
 /* F12: hide the interface. The tracing ghost (#trace-reference-layer) is not listed, so it stays. */
 body.ui-hidden .ui-element,

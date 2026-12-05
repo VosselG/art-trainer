@@ -1,7 +1,6 @@
 // --- Phase 9.1 Prompt Randomizer -----------------------------------------------
 
 const recentPromptDescriptors = [];
-let promptCardOpen = false;
 
 function promptTelemetryContext() {
   const relation = shapeRelationshipStats.snapshot();
@@ -173,22 +172,6 @@ function generatePromptForCurrentMode() {
   return target;
 }
 
-function setPromptCardOpen(open) {
-  const snap = promptSession.snapshot();
-  const sessionRunning = snap.state === 'active' || snap.state === 'completing';
-  if (sessionRunning && !open) open = true;
-  promptCardOpen = !!open;
-  const card = document.getElementById('prompt-card');
-  const button = document.getElementById('utility-randomizer');
-  if (card) card.hidden = !promptCardOpen;
-  if (button) {
-    button.classList.toggle('is-selected', promptCardOpen);
-    button.setAttribute('aria-pressed', promptCardOpen ? 'true' : 'false');
-  }
-  if (promptCardOpen) renderPromptCard();
-  return promptCardOpen;
-}
-
 function promptTitleText(target) {
   if (!target) return 'Prompts';
   if (target.family === 'composition2d') return `${target.items?.length || 0} shapes`;
@@ -277,13 +260,25 @@ function promptCategoryCounts(tally){return{line:tally.line,shape:tally.shape.tr
 // Legacy saved combinations that the single chip row cannot show map onto a chip.
 function normalizePromptChoice(){const s=promptSession.state();if(s.category==='shape'&&s.mode==='mixed')promptSession.setMode('2d');else if(s.category==='mixed'&&s.mode!=='mixed')promptSession.setMode('mixed');}
 function promptTallyRows(tally){return[['Line',tally.line],['Corner',tally.angle],['Triangle',tally.shape.triangle],['Rectangle',tally.shape.rectangle],['Circle',tally.shape.circle],['Arch',tally.shape.arch],['Spiral',tally.pattern.spiral],['Figure-8',tally.pattern.figure8],['Parallel lines',tally.pattern.parallel],['Relationship',tally.relationship],['Composition',tally.composition],['3D form',tally.form],['Total',tally.total]];}
+// While a rule is locked the nine category chips are replaced by one plain line naming the locked category (docs/DESIGN_LANGUAGE.md, section 7). Called by renderPromptCard and syncLockControls.
+function updatePromptLockedLine() {
+  const locked = !!practicePreferences?.getLock?.();
+  const selector = document.getElementById('prompt-category-selector');
+  const line = document.getElementById('prompt-locked-category');
+  if (selector) selector.hidden = locked;
+  if (!line) return;
+  line.hidden = !locked;
+  if (!locked) return;
+  const pressed = document.querySelector('.prompt-category-chip[aria-pressed="true"]');
+  const name = pressed && pressed.firstChild ? pressed.firstChild.textContent.trim() : 'Mixed';
+  line.textContent = `${name} · locked by rule`;
+}
 function renderPromptCard() {
   const card = document.getElementById('prompt-card');
   if (!card) return;
   const snap = promptSession.snapshot();
   const idle = document.getElementById('prompt-idle');
   const active = document.getElementById('prompt-active');
-  const close = document.getElementById('prompt-close');
   const title = document.getElementById('prompt-title');
   const reference = document.getElementById('prompt-reference');
   const categorySelector = document.getElementById('prompt-category-selector');
@@ -291,7 +286,6 @@ function renderPromptCard() {
   if (idle) idle.hidden = snap.state !== 'idle';
   if (active) active.hidden = !(snap.state === 'active' || acknowledging);
   card.classList.toggle('has-active-prompt', !!active && !active.hidden);
-  if (close) close.hidden = snap.state !== 'idle';
   const displayTarget = snap.active?.target || promptCompletionAck?.target || null;
   if (title) title.textContent = promptTitleText(displayTarget);
   if ((snap.state === 'active' || acknowledging) && displayTarget) {
@@ -306,8 +300,6 @@ function renderPromptCard() {
   if(categorySelector)for(const chip of ['line','angle','arch','spiral','figure8','parallel','shape','form','mixed']){const button=document.getElementById(`prompt-category-${chip}`);if(!button)continue;const pressed=chip==='shape'?snap.category==='shape'&&snap.mode!=='3d':chip==='form'?snap.category==='shape'&&snap.mode==='3d':snap.category===chip;button.setAttribute('aria-pressed',pressed?'true':'false');}
   const tally=PromptStats.completedTally(promptStats.snapshot()),counts=promptCategoryCounts(tally);
   for(const category of Object.keys(counts)){const count=document.getElementById('prompt-count-'+category);if(count)count.textContent=String(counts[category]);}
-  const tallyList=document.getElementById('prompt-tally');
-  if(tallyList){tallyList.textContent='';for(const [label,value] of promptTallyRows(tally)){const row=document.createElement('div');row.className='prompt-tally-row';const name=document.createElement('span');name.textContent=label;const number=document.createElement('strong');number.textContent=String(value);row.appendChild(name);row.appendChild(number);tallyList.appendChild(row);}}
   const frame = document.querySelector('.prompt-reference-frame');
   if (frame) {
     if (acknowledging) {
@@ -324,9 +316,12 @@ function renderPromptCard() {
   }
   for (const id of ['prompt-skip']) { const b = document.getElementById(id); if (b) b.disabled = acknowledging; }
   const prefs=practicePreferences?.snapshot();
+  card.classList.toggle('trace-guide-on', !!(prefs && prefs.trace && prefs.trace.enabled));
   const traceButton=document.getElementById('prompt-trace-toggle');
   if(traceButton){traceButton.setAttribute('aria-pressed',prefs?.trace.enabled?'true':'false');traceButton.disabled=!!isDrawing;}
   renderTraceReference(snap);
+  updatePromptLockedLine();
   renderPromptApproximation();
+  if (typeof updateRecedingPanels === 'function') updateRecedingPanels();
 }
 

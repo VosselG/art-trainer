@@ -316,6 +316,7 @@ function applyCameraPreview() {
 }
 
 function requestCameraPreview() {
+  if (typeof schedulePerspectiveRedraw === 'function') schedulePerspectiveRedraw();
   if (previewFrame !== null) return;
   previewFrame = requestAnimationFrame(applyCameraPreview);
 }
@@ -352,6 +353,7 @@ function commitCameraExactNow(force = false) {
   committedCameraY = cameraY;
   committedScale = scale;
   committedCameraAngle = cameraAngle;
+  if (typeof schedulePerspectiveRedraw === 'function') schedulePerspectiveRedraw();
   saveViewSoon();
 
   if (force || changed || !canvasViewIsValid) {
@@ -488,6 +490,7 @@ function applyResize() {
   committedCameraAngle = cameraAngle;
   if (backingChanged || cssSizeChanged || !canvasViewIsValid) scheduleFullRedraw();
   renderTraceReference();
+  if (typeof schedulePerspectiveRedraw === 'function') schedulePerspectiveRedraw();
 }
 
 function scheduleResize() {
@@ -709,8 +712,16 @@ function finishStroke(clientX, clientY) {
       distanceCssPx: completedPracticeDistance,
       cornerAnglesDeg: cornerAnalysis.anglesDeg
     })) {
-      updatePracticeHUD();
-      if (practicePreferences && practicePreferences.addRuleStroke()) updateRuleLine();
+      const lockedBefore = !!(practicePreferences && practicePreferences.getLock());
+      if (practicePreferences && practicePreferences.addRuleStroke()) {
+        updateRuleLine();
+        // When this stroke reached the lock's goal, the lock has just lifted: unmark the frozen controls and show the goal notice.
+        if (lockedBefore && !practicePreferences.getLock()) {
+          if (typeof syncLockControls === 'function') syncLockControls();
+          if (typeof announceRuleDone === 'function') announceRuleDone();
+        }
+      }
+      if (typeof recordPerspectiveStroke === 'function') recordPerspectiveStroke();
     }
     historyStats.recordStroke({
       distanceCssPx: completedPracticeDistance,
@@ -809,11 +820,15 @@ toolGroup.addEventListener('wheel', (e) => {
 const PANEL_NEAR_CSS_PX = 48;
 const brushPanel = document.querySelector('.toolbar');
 const promptCardPanel = document.getElementById('prompt-card');
+const commandBarPanel = document.getElementById('command-bar'); // the slim bar at top centre; it grows in height (css/hud.css)
+// The bottom box (#shape-hud) holds the perspective section (js/app/26-perspective-guides.js). On a window 679px high or less
+// it rests even with the Interface setting off, so it cannot cover the prompt card (the same height as in docs/DESIGN_LANGUAGE.md, section 9).
+const shapeHudPanel = document.getElementById('shape-hud');
+const perspectivePanel = document.getElementById('perspective-panel'); // a section of the box; js/app/26-perspective-guides.js reads it
+const boxShortQuery = window.matchMedia('(max-height: 679px)');
 const recedingPanels = [brushPanel, document.getElementById('download-btn'), document.getElementById('clear-btn'),
-  document.getElementById('shape-hud'), promptCardPanel,
+  shapeHudPanel, promptCardPanel, commandBarPanel,
   document.getElementById('zoom-indicator'), document.getElementById('rotation-reset-btn')].filter(Boolean);
-// A panel that was just shown stays open until the mouse has visited it or a stroke starts.
-const heldOpenPanels = new Set();
 let brushPanelDragging = false, recedingPointer = null;
 // A bar's full width is --panel-open-width, which can be a min() that JavaScript cannot read as pixels.
 // So a hidden probe (one per panel, made on first use) is measured instead.
@@ -842,7 +857,12 @@ function panelOpenRect(panel) {
   if (panel.id === 'download-btn' || panel.id === 'clear-btn') {
     return { left: rect.left, top: rect.top, right: rect.left + panelOpenWidth(panel), bottom: rect.bottom };
   }
-  if (panel.id === 'shape-hud' || panel === promptCardPanel) {
+  if (panel === commandBarPanel) {
+    // The command bar grows downward: its near zone is the open height, not the 12px bar.
+    const openHeight = parseFloat(getComputedStyle(panel).getPropertyValue('--cmd-bar-height')) || 48;
+    return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.top + openHeight };
+  }
+  if (panel === shapeHudPanel || panel === promptCardPanel) {
     return { left: rect.right - panelOpenWidth(panel), top: rect.top, right: rect.right, bottom: rect.bottom };
   }
   return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom };
@@ -857,24 +877,19 @@ function updateRecedingPanels() {
   const recede = typeof practicePreferences !== 'undefined' && !!practicePreferences && practicePreferences.getPanelsRecede();
   for (const panel of recedingPanels) {
     const dragging = panel === brushPanel && brushPanelDragging;
+    const boxRests = panel === shapeHudPanel && boxShortQuery.matches;
+    // A prompt that is running with the Trace guide off keeps its card fully open (renderPromptCard sets has-active-prompt and trace-guide-on).
+    const cardStaysOpen = panel === promptCardPanel && panel.classList.contains('has-active-prompt') && !panel.classList.contains('trace-guide-on');
     let near = false, inside = false;
     // With the setting off only the brush panel needs its rect (to hide the cursor ring over it); the others are always open.
-    if (!busy && !panel.hidden && recedingPointer && (recede || panel === brushPanel)) {
+    if (!busy && !panel.hidden && recedingPointer && (recede || boxRests || panel === brushPanel)) {
       const rect = panelOpenRect(panel);
       near = pointerWithin(rect, PANEL_NEAR_CSS_PX);
       inside = near && pointerWithin(rect, 0);
     }
-    if (busy || near || panel.hidden) heldOpenPanels.delete(panel);
-    panel.classList.toggle('is-expanded', !recede || dragging || near || heldOpenPanels.has(panel));
+    panel.classList.toggle('is-expanded', !(recede || boxRests) || dragging || near || cardStaysOpen);
     if (panel === brushPanel) customCursor?.classList.toggle('is-over-brush-panel', dragging || inside);
   }
-}
-if (promptCardPanel) {
-  new MutationObserver(() => {
-    if (promptCardPanel.hidden) heldOpenPanels.delete(promptCardPanel);
-    else heldOpenPanels.add(promptCardPanel);
-    updateRecedingPanels();
-  }).observe(promptCardPanel, { attributes: true, attributeFilter: ['hidden'] });
 }
 window.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') recedingPointer = { x:e.clientX, y:e.clientY }; updateRecedingPanels(); });
 document.documentElement.addEventListener('mouseleave', () => { recedingPointer = null; updateRecedingPanels(); });
@@ -883,6 +898,7 @@ brushSizeInput.addEventListener('pointerdown', () => { brushPanelDragging = true
 window.addEventListener('pointerdown', () => { setTimeout(updateRecedingPanels, 0); });
 window.addEventListener('pointerup', () => { brushPanelDragging = false; setTimeout(updateRecedingPanels, 0); });
 window.addEventListener('pointercancel', () => { brushPanelDragging = false; setTimeout(updateRecedingPanels, 0); });
+boxShortQuery.addEventListener('change', updateRecedingPanels);
 updateRecedingPanels();
 
 inputSurface.addEventListener('contextmenu', e => e.preventDefault());

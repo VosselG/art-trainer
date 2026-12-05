@@ -198,6 +198,26 @@ window.addEventListener('keydown', (e) => {
     clearCanvasNow();
     return;
   }
+  if (action === 'editPerspective') {
+    // Edit points: shows or hides the handles of the perspective guides (js/app/26-perspective-guides.js). Does nothing while the guides are off.
+    if (e.repeat) return;
+    if (dataOperationInProgress || isDrawing || isPanning) return;
+    if (isInteractiveKeyboardTarget(e.target)) return;
+    if (typeof togglePerspectiveEditing === 'function' && togglePerspectiveEditing()) e.preventDefault();
+    return;
+  }
+  if (action === 'traceToggle') {
+    // The same as the Trace button on the prompt card (it presses that button, so its guards apply); does nothing when no prompt is running.
+    if (e.repeat) return;
+    if (dataOperationInProgress || isDrawing || isPanning) return;
+    if (isInteractiveKeyboardTarget(e.target)) return;
+    const traceCard = document.getElementById('prompt-card');
+    const traceButton = document.getElementById('prompt-trace-toggle');
+    if (!traceCard || !traceButton || !traceCard.classList.contains('has-active-prompt')) return;
+    e.preventDefault();
+    traceButton.click();
+    return;
+  }
   if (action === 'nextPrompt' || action === 'stopPrompt') {
     // The same as the Skip and Stop buttons on the prompt card; both do nothing when no prompt is running.
     if (e.repeat) return;

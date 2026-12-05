@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Mockup A: small multiples</title>
+<style>
+/* Dummy mockup styles for the History graph overhaul. Not part of the app.
+   Values copied from docs/DESIGN_LANGUAGE.md. Series colours are PLACEHOLDERS (new design values, need owner approval). */
+@font-face { font-family: "Manrope"; src: url("../../../fonts/manrope-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; }
+@font-face { font-family: "Passion One"; src: url("../../../fonts/passion-one-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+:root {
+  --bg-color: #000; --text-color: #fff;
+  --panel-bg-solid: rgba(18, 18, 18, 0.97);
+  --surface-1: rgba(255, 255, 255, 0.04); --surface-2: rgba(255, 255, 255, 0.08); --surface-3: rgba(255, 255, 255, 0.14);
+  --divider: rgba(255, 255, 255, 0.06); --panel-border: rgba(255, 255, 255, 0.1); --border-strong: rgba(255, 255, 255, 0.2);
+  --opacity-muted: 0.6; --opacity-faint: 0.4; --opacity-mark: 0.5; --opacity-mark-faint: 0.12;
+  --font-xs: 10px; --font-sm: 11px; --font-md: 13px; --font-xl: 30px;
+  --font-body: Manrope, ui-sans-serif, system-ui, sans-serif; --font-title: "Passion One", Manrope, sans-serif;
+  --shadow-panel: 0 4px 12px rgba(0, 0, 0, 0.2); --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg-color); color: var(--text-color); font-family: var(--font-body); font-size: var(--font-sm); }
+body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px; gap: 12px; }
+.banner { max-width: 800px; width: 100%; font-size: var(--font-xs); opacity: var(--opacity-faint); line-height: 1.5; }
+.modal { width: min(800px, 100%); height: 680px; display: flex; background: var(--panel-bg-solid); border: 1px solid var(--panel-border); border-radius: 12px; box-shadow: var(--shadow-panel); overflow: hidden; }
+.rail { width: 176px; flex: none; border-right: 1px solid var(--divider); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+.rail-label { font-family: var(--font-title); font-weight: 400; text-transform: uppercase; font-size: calc(var(--font-xs) * 2); letter-spacing: 0.1em; opacity: 0.2; padding: 6px 10px 4px; }
+.rail-btn { border: 0; background: none; color: inherit; font: inherit; font-size: var(--font-sm); text-align: left; padding: 7px 10px; border-radius: 6px; opacity: var(--opacity-muted); }
+.rail-btn.sel { background: var(--surface-3); opacity: 1; }
+.scroll { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.card { background: var(--surface-1); border: 1px solid var(--panel-border); border-radius: 8px; padding: 14px 16px; }
+.card-head { font-family: var(--font-title); font-weight: 400; text-transform: uppercase; font-size: calc(var(--font-xs) * 2); letter-spacing: 0.1em; opacity: var(--opacity-muted); padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--divider); }
+/* discreet range switch: plain text, no box (replaces the big strip) */
+.range { display: flex; justify-content: flex-end; gap: 10px; font-size: var(--font-xs); }
+.range button { border: 0; background: none; color: var(--text-color); font: inherit; font-weight: 600; opacity: var(--opacity-faint); padding: 2px 0; cursor: pointer; transition: opacity 90ms var(--ease-out-quart); }
+.range button:hover { opacity: var(--opacity-muted); }
+.range button.sel { opacity: 1; }
+.hint { font-size: var(--font-xs); opacity: var(--opacity-faint); }
+svg.g { display: block; width: 100%; font-family: var(--font-body); font-size: var(--font-xs); }
+svg.g text { fill: var(--text-color); opacity: var(--opacity-faint); }
+svg.g .end { opacity: 1; font-weight: 600; font-size: var(--font-sm); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
+.mini-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.mini-name { opacity: var(--opacity-muted); }
+.mini-total { font-size: var(--font-md); font-weight: 600; }
+.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; }
+.big-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.big-title { font-size: var(--font-md); font-weight: 600; }
+/* picker strip */
+.picker { display: flex; flex-direction: column; gap: 8px; }
+.pick-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pick-label { width: 56px; flex: none; font-size: var(--font-xs); opacity: var(--opacity-faint); }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--panel-border); background: var(--surface-1); color: inherit; font: inherit; font-size: var(--font-sm); border-radius: 6px; padding: 4px 8px; opacity: var(--opacity-muted); cursor: pointer; transition: background 90ms var(--ease-out-quart), opacity 90ms var(--ease-out-quart); }
+.chip:hover { background: var(--surface-2); }
+.chip.on { background: var(--surface-3); opacity: 1; }
+.chip .dot { margin: 0; opacity: var(--opacity-faint); }
+.chip.on .dot { opacity: 1; }
+.note { font-size: var(--font-xs); opacity: var(--opacity-faint); }
+</style></head><body>
+<div class="banner"><b>Mockup A: grouped small multiples.</b> Dummy data, dummy file, not part of the app. Every graph is visible at once, in cards by group. Series colours are placeholders (new design values, need your approval). Range switch is plain text (7D / 30D / All) instead of the big strip.</div>
+<div class="modal">
+  <div class="rail">
+    <div class="rail-label">Practice</div>
+    <button class="rail-btn">Line directions</button><button class="rail-btn">Corner angles</button><button class="rail-btn sel">History</button><button class="rail-btn">Rules</button>
+    <div class="rail-label">Help</div><button class="rail-btn">Shortcuts</button>
+  </div>
+  <div class="scroll" id="scroll">
+    <div class="range" id="range"></div>
+    <div class="card"><div class="card-head">Time on app</div><svg class="g" id="g-time"></svg><div class="hint" style="margin-top:4px">Active time only (minutes with input). Scales from minutes to hours to days.</div></div>
+    <div id="groups" style="display:flex;flex-direction:column;gap:12px"></div>
+  </div>
+</div>
+<script>
+// Dummy mockup code for the History graph overhaul. Not part of the app. Data is invented.
+const N = 90; // days of fake history
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function dayLabel(i) { const d = new Date(2026, 11, 4); d.setDate(d.getDate() - (N - 1 - i)); return MONTHS[d.getMonth()] + ' ' + d.getDate(); }
+let seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+const fmtInt = v => Math.round(v).toLocaleString('en-US');
+function fmtTime(min) { min = Math.round(min); if (min < 60) return min + ' min'; const h = min / 60; if (h < 24) return Math.floor(h) + ' h ' + (min % 60) + ' min'; const d = Math.floor(h / 24); return d + ' d ' + Math.floor(h % 24) + ' h'; }
+const fmtDist = v => (v / 1000).toFixed(1) + 'k px';
+// placeholder colours, except Strokes which is white by default (as the owner asked)
+const SERIES = [
+  { id: 'time',   name: 'Time on app',  group: 'Time',    color: '#ffffff', per: 55,  fmt: fmtTime },
+  { id: 'strokes',name: 'Strokes',      group: 'Drawing', color: '#ffffff', per: 320, fmt: fmtInt },
+  { id: 'dist',   name: 'Distance',     group: 'Drawing', color: '#7cc4ff', per: 90000, fmt: fmtDist },
+  { id: 'corners',name: 'Corners',      group: 'Drawing', color: '#ffb36b', per: 140, fmt: fmtInt },
+  { id: 'rel',    name: 'Relationships',group: 'Drawing', color: '#c79bff', per: 30,  fmt: fmtInt },
+  { id: 'tri',    name: 'Triangle',     group: 'Shapes',  color: '#ff8fa3', per: 9,   fmt: fmtInt },
+  { id: 'rect',   name: 'Rectangle',    group: 'Shapes',  color: '#8be28b', per: 12,  fmt: fmtInt },
+  { id: 'circ',   name: 'Circle',       group: 'Shapes',  color: '#ffd84d', per: 7,   fmt: fmtInt },
+  { id: 'box',    name: 'Box',          group: 'Forms',   color: '#5ee0c8', per: 2,   fmt: fmtInt },
+  { id: 'prism',  name: 'Triangular prism', group: 'Forms', color: '#ff9f80', per: 1.2, fmt: fmtInt },
+  { id: 'pyr',    name: 'Pyramid',      group: 'Forms',   color: '#9db4ff', per: 1.2, fmt: fmtInt },
+  { id: 'cyl',    name: 'Cylinder',     group: 'Forms',   color: '#f2a1e6', per: 1.5, fmt: fmtInt },
+  { id: 'cone',   name: 'Cone',         group: 'Forms',   color: '#b6e36b', per: 1.2, fmt: fmtInt },
+  { id: 'sph',    name: 'Sphere',       group: 'Forms',   color: '#6bd0ff', per: 1.5, fmt: fmtInt },
+  { id: 'pdone',  name: 'Completed',    group: 'Prompts', color: '#ffd0a8', per: 18,  fmt: fmtInt },
+  { id: 'pskip',  name: 'Skipped',      group: 'Prompts', color: '#a8c8ff', per: 5,   fmt: fmtInt },
+  { id: 'pstop',  name: 'Stopped',      group: 'Prompts', color: '#d0a8ff', per: 3,   fmt: fmtInt },
+];
+SERIES.forEach(s => {
+  let t = 0; s.cum = [];
+  for (let i = 0; i < N; i++) {
+    const idle = rnd() < 0.18; // some days nothing is practised: the line stays flat
+    t += idle ? 0 : s.per * (0.4 + rnd() * 1.2);
+    s.cum.push(t);
+  }
+});
+const byId = id => SERIES.find(s => s.id === id);
+
+// Draws one or more cumulative series into an <svg>. win = {lo, hi} in day indices.
+function drawGraph(svg, list, win, o) {
+  const W = svg.clientWidth || 600, H = o.height;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+  const multi = list.length > 1;
+  const pl = o.axes && !multi ? 44 : 6, pr = 70, pt = 8, pb = o.axes ? 20 : 6;
+  const w = W - pl - pr, h = H - pt - pb, lo = win.lo, hi = win.hi, span = Math.max(hi - lo, 1e-6);
+  const X = i => pl + (i - lo) / span * w;
+  const i0 = Math.max(0, Math.ceil(lo)), i1 = Math.min(N - 1, Math.floor(hi));
+  const nVis = i1 - i0 + 1, r = nVis <= 14 ? 3 : nVis <= 45 ? 2 : 1.5;
+  let out = `<defs><clipPath id="${o.id}"><rect x="${pl - 4}" y="0" width="${w + 8}" height="${H}"/></clipPath></defs>`;
+  // baseline (panel border), as in the other charts
+  out += `<line x1="${pl}" y1="${pt + h}" x2="${pl + w}" y2="${pt + h}" stroke="rgba(255,255,255,0.1)"/>`;
+  let ymin = 0, ymax = 1;
+  if (!multi) { const s = list[0]; ymax = s.cum[i1]; ymin = i0 > 0 ? s.cum[i0 - 1] : 0; if (ymax - ymin < 1) ymax = ymin + 1; }
+  if (o.axes && !multi) {
+    for (let g = 0; g <= 3; g++) {
+      const v = ymin + (ymax - ymin) * g / 3, y = pt + h - h * g / 3;
+      if (g > 0) out += `<line x1="${pl}" y1="${y}" x2="${pl + w}" y2="${y}" stroke="rgba(255,255,255,0.06)"/>`;
+      out += `<text x="${pl - 6}" y="${y + 3}" text-anchor="end">${list[0].fmt(v)}</text>`;
+    }
+  }
+  if (o.axes) {
+    for (let t = 0; t <= 4; t++) { const i = lo + span * t / 4; out += `<text x="${X(i)}" y="${H - 4}" text-anchor="${t === 0 ? 'start' : t === 4 ? 'end' : 'middle'}">${dayLabel(Math.round(Math.min(N - 1, Math.max(0, i))))}</text>`; }
+  }
+  out += `<g clip-path="url(#${o.id})">`;
+  const ends = [];
+  list.forEach(s => {
+    let a = ymin, b = ymax;
+    if (multi) { a = i0 > 0 ? s.cum[i0 - 1] : 0; b = s.cum[i1]; if (b - a < 1) b = a + 1; }
+    const Y = v => pt + h - (v - a) / (b - a) * h;
+    let pts = '', dots = '';
+    for (let i = i0; i <= i1; i++) { const x = X(i), y = Y(s.cum[i]); pts += (pts ? ' ' : '') + x.toFixed(1) + ',' + y.toFixed(1); dots += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" fill="${s.color}"/>`; }
+    out += `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="1.5" stroke-opacity="0.7" stroke-linejoin="round"/>` + dots;
+    ends.push({ s, x: X(i1), y: Y(s.cum[i1]) });
+  });
+  out += '</g>';
+  // end label: the current total, so there are no bare numbers
+  ends.forEach(e => { out += `<text class="end" x="${Math.min(e.x + 8, W - pr + 8)}" y="${e.y + 4}" style="fill:${e.s.color}">${e.s.fmt(e.s.cum[Math.min(N - 1, Math.floor(hi))])}</text>`; });
+  svg.innerHTML = out;
+}
+const RANGES = { '7D': 7, '30D': 30, 'All': N };
+function rangeWin(key) { return { lo: N - RANGES[key], hi: N - 1 }; }
+</script>
+<script>
+let cur = '30D';
+const groups = ['Drawing', 'Shapes', 'Forms', 'Prompts'];
+const host = document.getElementById('groups');
+groups.forEach(g => {
+  const card = document.createElement('div'); card.className = 'card';
+  card.innerHTML = `<div class="card-head">${g}</div><div class="grid2"></div>`;
+  SERIES.filter(s => s.group === g).forEach(s => {
+    const c = document.createElement('div');
+    c.innerHTML = `<div class="mini-head"><span class="mini-name"><span class="dot" style="background:${s.color}"></span>${s.name}</span><span class="mini-total" id="t-${s.id}"></span></div><svg class="g" id="g-${s.id}"></svg>`;
+    card.querySelector('.grid2').appendChild(c);
+  });
+  host.appendChild(card);
+});
+function render() {
+  const win = rangeWin(cur);
+  drawGraph(document.getElementById('g-time'), [byId('time')], win, { id: 'c-time', height: 130, axes: true });
+  SERIES.filter(s => s.id !== 'time').forEach(s => {
+    drawGraph(document.getElementById('g-' + s.id), [s], win, { id: 'c-' + s.id, height: 56, axes: false });
+    document.getElementById('t-' + s.id).textContent = s.fmt(s.cum[N - 1]);
+  });
+  document.querySelectorAll('#range button').forEach(b => b.classList.toggle('sel', b.textContent === cur));
+}
+const rg = document.getElementById('range');
+Object.keys(RANGES).forEach(k => { const b = document.createElement('button'); b.textContent = k; b.onclick = () => { cur = k; render(); }; rg.appendChild(b); });
+render(); addEventListener('resize', render);
+</script></body></html>

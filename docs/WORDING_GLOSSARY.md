@@ -23,9 +23,10 @@ Internal keys such as `StraightRun`, `Square`, `angle` are unchanged; this gloss
 | Relationship counts | **relationships** | observations |
 | A practice rule the user sets (its strokes are counted) | **Rule**, with its **strokes** count | — |
 | The modal view for rules | **Rules** | — |
-| Rules that were replaced or stopped | **Past rules** | — |
+| Rules that reached their stroke goal or were released | **Past rules** (a released rule is tagged **Not counted**, with **reset at 24/100**) | — |
+| Making a rule, which also locks it | **Lock rule** (there is no Start rule, Start new rule, Stop rule or Save wording) | Start rule, Stop rule |
 | A short note the user writes about something noticed | **Insight** | — |
-| What is written in the notes box (hold the right button still). Stored internally as an insight (key `insights`); not shown anywhere yet | **Note** | — |
+| What is written in the notes box (hold the right button still). Stored internally as an insight (key `insights`); listed under the strip at the bottom of the notes box | **Note** | — |
 | The soft ring that travels out when a prompt is completed | **Ripple** (setting: **Ripple when a prompt is completed**) | — |
 | The Settings group for the drawing canvas | **Canvas** (group note: Visual only) | — |
 | The card that offers things to draw, its title when no prompt is running, and its HUD button | **Prompts** (reset row: **Prompt statistics**) | Prompt Randomizer, Randomizer, What should I draw? |

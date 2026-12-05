@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>HUD mockup B: vertical strip on the right edge</title>
+<link rel="stylesheet" href="mockup_common.css">
+<style>
+/* Layout B only: the command strip on the right edge, above the practice dock. The rule line stays a display at top centre. */
+.cmd { right: 24px; top: 24px; width: 12px; height: 312px; border-radius: 12px; border-color: transparent; opacity: var(--opacity-rest); }
+.cmd::after { right: 0; top: 6px; bottom: 6px; width: 1px; }
+.cmd-in { position: absolute; right: 0; top: 0; width: 46px; height: 310px; display: flex; flex-direction: column; align-items: center; padding: 6px 0; gap: 2px; opacity: 0; }
+.cb { width: 36px; height: 36px; justify-content: center; flex: none; }
+.cb span, .cb b { display: none; }
+.cb-sep { width: 20px; height: 1px; margin: 4px 0; }
+#stage[data-cmd-open="1"] .cmd { width: 48px; opacity: 1; border-color: var(--panel-border); }
+#stage[data-cmd-open="1"] .cmd .cmd-in { opacity: 1; }
+#stage[data-cmd-open="1"] .cmd::after { opacity: 0; transition-delay: 0s; }
+.dock { top: 348px; }
+.ruleline { position: absolute; left: 50%; top: 24px; transform: translateX(-50%); max-width: 520px; padding: 6px 12px; display: flex; gap: 10px; align-items: baseline; background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 8px; box-shadow: var(--shadow-panel); opacity: var(--opacity-muted); font-size: var(--font-sm); white-space: nowrap; }
+.ruleline .rt { overflow: hidden; text-overflow: ellipsis; }
+.ruleline b { font-size: var(--font-md); font-weight: 600; }
+</style></head>
+<body data-layout="b">
+<div class="banner"><b>Mockup B: vertical strip on the right edge.</b> Dummy data, dummy file, not part of the app. 1440 by 900, built only from the design variables. Use the switches to see each state: nothing running, a prompt running with Trace off, a prompt running with Trace on, and a popover open. Click the strip's buttons too. When the mouse is away every panel rests as a 12px bar with its edge line; only the practice dock with Trace off stays open. The practice dock appears only while a prompt runs, below the strip.</div>
+<div class="controls" id="controls"></div>
+<div class="caption" id="caption"></div>
+<div class="stage-wrap"><div class="stage" id="stage">
+  <div class="ruleline"><span class="rt">Rule: Only start a line from the end of another line</span><b>128</b></div>
+  <div class="panel cmd" id="cmd"><div class="cmd-in">
+    <button class="cb" type="button" data-btn="prompts" title="Prompts"><svg class="ic"><use href="#i-prompts"/></svg></button>
+    <button class="cb" type="button" data-btn="guides" title="Guides"><svg class="ic"><use href="#i-guides"/></svg></button>
+    <span class="cb-sep"></span>
+    <button class="cb" type="button" data-btn="rule" title="Rule"><svg class="ic"><use href="#i-rule"/></svg></button>
+    <span class="cb-sep"></span>
+    <button class="cb" type="button" data-btn="stats" title="Stats"><svg class="ic"><use href="#i-stats"/></svg></button>
+    <button class="cb" type="button" data-btn="settings" title="Settings"><svg class="ic"><use href="#i-settings"/></svg></button>
+    <button class="cb" type="button" data-btn="notes" title="Notes"><svg class="ic"><use href="#i-notes"/></svg></button>
+  </div></div>
+</div></div>
+<div class="legend">
+  <b>What this layout answers.</b> <b>Open item B (layout):</b> the strip is a 48px-wide, 312px-high panel on the right edge, 24px from the top; the practice dock sits 12px below it; popovers open to the left of the strip, 272px wide, 8px away, level with the button that opened them. Strip order, top to bottom: Prompts, Guides, Trace, then Rule, then Stats, Settings, Notes (icon only; the popover head names the button, and a tooltip names it too). <b>C (rule line):</b> the rule line stays where it is today, as a display at top centre; the Rule button opens the Rule popover (wording, Start, Stop). <b>D (Stop and Skip):</b> shown as two small buttons in the practice dock. <b>E (Trace):</b> one toggle button in the strip, no popover. <b>G (Notes):</b> shown as a button; remove it if you want the right-button hold to be the only way in.<br>
+  <b>Left out of the screen on purpose:</b> shape counts, Strokes, Distance and Corners (they live in Stats). <b>Not drawn:</b> the rotation reset (it appears above the zoom readout only while the canvas is turned), the storage warning, the stroke lock look (locked buttons would be dimmed in the strip and popovers), and F12 (hides every panel).
+</div>
+<script src="mockup_common.js"></script>
+</body></html>

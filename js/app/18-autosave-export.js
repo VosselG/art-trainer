@@ -118,6 +118,10 @@ function flushSessionDataForLifecycle(){
 }
 window.addEventListener('pagehide', flushSessionDataForLifecycle);
 window.addEventListener('beforeunload', flushSessionDataForLifecycle);
+// Active time on the app (History): any input counts, anywhere in the window. The window is the target so a modal, a panel and the canvas are all covered; capture and passive so nothing can stop it and it never delays scrolling.
+['pointerdown', 'pointermove', 'wheel', 'keydown'].forEach((type) => {
+  window.addEventListener(type, () => { historyStats.recordActivity(); }, { capture: true, passive: true });
+});
 
 // --- Download PNG Logic ---
 
@@ -225,7 +229,7 @@ function clearCanvasNow() {
     committedCameraAngle = cameraAngle;
     scheduleFullRedraw();
   }
-  if (promptCardOpen) renderPromptCard();
+  renderPromptCard();
 }
 
 document.getElementById('clear-btn')?.addEventListener('click', () => clearCanvasNow());

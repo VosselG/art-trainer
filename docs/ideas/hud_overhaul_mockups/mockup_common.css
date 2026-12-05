@@ -1,0 +1,110 @@
+/* Shared styles for the HUD overhaul mockups. Dummy data, not part of the app.
+   Every value comes from docs/DESIGN_LANGUAGE.md. No new colour, radius, shadow, font or easing. */
+@font-face { font-family: "Manrope"; src: url("../../../fonts/manrope-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; }
+@font-face { font-family: "Passion One"; src: url("../../../fonts/passion-one-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+:root {
+  --bg-color: #000; --text-color: #fff;
+  --panel-bg: rgba(20, 20, 20, 0.88); --panel-bg-solid: rgba(18, 18, 18, 0.97);
+  --surface-1: rgba(255, 255, 255, 0.04); --surface-2: rgba(255, 255, 255, 0.08); --surface-3: rgba(255, 255, 255, 0.14);
+  --divider: rgba(255, 255, 255, 0.06); --panel-border: rgba(255, 255, 255, 0.1); --border-strong: rgba(255, 255, 255, 0.2);
+  --opacity-secondary: 0.85; --opacity-muted: 0.6; --opacity-faint: 0.4; --opacity-rest: 0.25;
+  --font-xs: 10px; --font-sm: 11px; --font-md: 13px; --font-xl: 30px;
+  --font-body: Manrope, ui-sans-serif, system-ui, sans-serif; --font-title: "Passion One", Manrope, sans-serif;
+  --shadow-panel: 0 4px 12px rgba(0, 0, 0, 0.2); --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --s: 1;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg-color); color: var(--text-color); font-family: var(--font-body); font-size: var(--font-sm); }
+body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 16px 24px 40px; gap: 12px; }
+button { font: inherit; color: inherit; }
+
+/* page furniture (outside the mocked window) */
+.banner, .legend { max-width: 1100px; width: 100%; font-size: var(--font-xs); opacity: var(--opacity-muted); line-height: 1.6; }
+.legend { opacity: var(--opacity-faint); }
+.legend b, .banner b { font-weight: 600; opacity: 1; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: center; }
+.ctl { display: flex; align-items: center; gap: 8px; }
+.ctl-label { font-size: var(--font-xs); opacity: var(--opacity-faint); }
+.strip { display: flex; padding: 3px; gap: 2px; border: 1px solid var(--panel-border); border-radius: 8px; background: var(--surface-1); }
+.strip button { border: 0; background: none; font-size: var(--font-sm); font-weight: 600; opacity: var(--opacity-muted); padding: 5px 10px; border-radius: 6px; cursor: pointer; transition: background 90ms var(--ease-out-quart), opacity 90ms var(--ease-out-quart); }
+.strip button:hover { background: var(--surface-2); }
+.strip button.sel { background: var(--surface-3); opacity: 1; }
+.caption { min-height: 14px; font-size: var(--font-xs); opacity: var(--opacity-muted); }
+
+/* the mocked window: 1440 x 900, scaled to fit */
+.stage-wrap { width: calc(1440px * var(--s)); height: calc(900px * var(--s)); position: relative; box-shadow: 0 0 0 1px var(--panel-border); overflow: hidden; flex: none; }
+.stage { width: 1440px; height: 900px; position: absolute; left: 0; top: 0; transform-origin: 0 0; transform: scale(var(--s)); background: var(--bg-color); overflow: hidden; }
+.canvas { position: absolute; inset: 0; width: 1440px; height: 900px; }
+.canvas .stroke { fill: none; stroke: var(--text-color); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+.canvas .guide { fill: none; stroke: var(--text-color); stroke-width: 6; stroke-linecap: round; opacity: 0.15; transition: opacity 0.3s var(--ease-out-quart); }
+.canvas .guide-dot { fill: var(--text-color); opacity: 0.15; transition: opacity 0.3s var(--ease-out-quart); }
+#stage[data-guide="0"] .canvas .guide, #stage[data-guide="0"] .canvas .guide-dot { opacity: 0; }
+
+/* one panel frame: fill, 1px border, one shadow, and the rest line */
+.panel { position: absolute; background: var(--panel-bg); border: 1px solid var(--panel-border); box-shadow: var(--shadow-panel); overflow: hidden;
+  transition: width 0.4s var(--ease-out-quart), height 0.4s var(--ease-out-quart), opacity 0.4s var(--ease-out-quart), border-color 0.4s var(--ease-out-quart); }
+.panel::after { content: ""; position: absolute; background: var(--text-color); opacity: 0; pointer-events: none; transition: opacity 0.2s var(--ease-out-quart); }
+.panel-in { transition: opacity 0.4s var(--ease-out-quart); }
+.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+
+/* left dock: Save, Clear, brush size (always the same in both layouts) */
+.lp { left: 24px; width: 48px; border-radius: 12px; }
+.lp::after { left: 0; top: 6px; bottom: 6px; width: 1px; }
+.lp .panel-in { position: absolute; left: 0; top: 0; width: 46px; height: 100%; display: flex; align-items: center; justify-content: center; }
+#save { top: 24px; height: 48px; } #clear { top: 84px; height: 48px; }
+#brush { top: 310px; height: 280px; }
+#brush .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: var(--text-color); }
+#brush .num { position: absolute; left: 0; width: 46px; top: 50%; transform: translateY(-50%); text-align: center; font-size: 19px; line-height: 1; }
+#brush .num small { display: block; margin-top: 3px; font-size: var(--font-xs); opacity: var(--opacity-muted); }
+#stage[data-left-open="0"] .lp { width: 12px; opacity: var(--opacity-rest); border-color: transparent; }
+#stage[data-left-open="0"] .lp::after { opacity: 1; transition-delay: 0.2s; }
+#stage[data-left-open="0"] .lp .panel-in:not(.keep) { opacity: 0; }
+.zoom { position: absolute; left: 24px; bottom: 24px; padding: 6px 10px; border-radius: 8px; background: var(--panel-bg); border: 1px solid var(--panel-border); box-shadow: var(--shadow-panel); font-size: var(--font-sm); opacity: var(--opacity-muted); }
+
+/* right dock: the running prompt. A display, with Stop and Skip. */
+.dock { right: 24px; width: 244px; height: 334px; border-radius: 10px; }
+.dock::after { right: 0; top: 6px; bottom: 6px; width: 1px; }
+.dock-in { position: absolute; right: 0; top: 0; width: 242px; padding: 12px; }
+.pd-title { font-family: var(--font-title); font-weight: 400; text-transform: uppercase; font-size: var(--font-md); letter-spacing: 0.06em; margin-bottom: 8px; }
+.pd-preview { width: 218px; height: 218px; border: 1px solid var(--panel-border); background: var(--surface-1); border-radius: 8px; }
+.pd-preview svg { display: block; width: 100%; height: 100%; }
+.pd-row { display: flex; justify-content: space-between; align-items: baseline; margin: 8px 2px 10px; }
+.pd-row span { opacity: var(--opacity-muted); }
+.pd-row b { font-size: var(--font-md); font-weight: 600; }
+.pd-btns { display: flex; gap: 6px; }
+.pd-btns button { flex: 1; height: 28px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--panel-border); background: var(--surface-1); border-radius: 6px; font-size: var(--font-sm); font-weight: 600; opacity: var(--opacity-muted); cursor: pointer; transition: background 90ms var(--ease-out-quart), opacity 90ms var(--ease-out-quart); }
+.pd-btns button:hover { background: var(--surface-2); opacity: 1; }
+/* the bar or strip at rest: a straight edge line, like every other resting panel */
+#stage[data-cmd-open="0"] .cmd::after { opacity: 1; transition-delay: 0.2s; }
+#stage[data-dock="hidden"] .dock { width: 0; opacity: 0; border-color: transparent; box-shadow: none; pointer-events: none; }
+#stage[data-dock="rest"] .dock { width: 12px; opacity: var(--opacity-rest); border-color: transparent; }
+#stage[data-dock="rest"] .dock::after { opacity: 1; transition-delay: 0.2s; }
+#stage[data-dock="rest"] .dock .dock-in { opacity: 0; }
+
+/* command buttons (shared look; each layout sets size and place) */
+.cb { display: flex; align-items: center; border: 0; background: none; font-size: var(--font-sm); font-weight: 600; border-radius: 6px; opacity: var(--opacity-muted); cursor: pointer; transition: background 90ms var(--ease-out-quart), opacity 90ms var(--ease-out-quart); }
+.cb:hover { background: var(--surface-2); opacity: 1; }
+#stage[data-pop="prompts"] [data-btn="prompts"], #stage[data-pop="guides"] [data-btn="guides"], #stage[data-pop="rule"] [data-btn="rule"],
+#stage[data-trace-on="1"] [data-btn="trace"] { background: var(--surface-3); opacity: 1; }
+.cb-sep { flex: none; background: var(--divider); }
+
+/* popovers: one at a time, fade only, open from the bar */
+.pop { position: absolute; width: 272px; padding: 14px 16px; background: var(--panel-bg-solid); border: 1px solid var(--panel-border); border-radius: 12px; box-shadow: var(--shadow-panel); opacity: 0; pointer-events: none; transition: opacity 0.2s var(--ease-out-quart); z-index: 5; }
+#stage[data-pop="prompts"] #pop-prompts, #stage[data-pop="guides"] #pop-guides, #stage[data-pop="rule"] #pop-rule { opacity: 1; pointer-events: auto; }
+.pop-head { font-family: var(--font-title); font-weight: 400; text-transform: uppercase; font-size: calc(var(--font-xs) * 2); letter-spacing: 0.1em; opacity: var(--opacity-muted); padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--divider); }
+.chips { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 10px; }
+.chip { display: flex; justify-content: center; align-items: baseline; gap: 5px; padding: 6px 8px; border: 1px solid var(--panel-border); background: var(--surface-1); border-radius: 6px; font-size: var(--font-xs); opacity: var(--opacity-muted); }
+.chip i { font-style: normal; opacity: var(--opacity-faint); }
+.chip.wide { grid-column: 1 / -1; }
+.chip.sel { background: var(--surface-3); opacity: 1; }
+.wide-btn { display: block; width: 100%; padding: 7px 10px; border: 1px solid var(--panel-border); background: var(--surface-2); border-radius: 6px; font-size: var(--font-sm); font-weight: 600; cursor: pointer; text-align: center; margin-top: 4px; }
+.list-btn { display: block; width: 100%; padding: 6px 10px; border: 1px solid var(--panel-border); background: var(--surface-1); border-radius: 6px; font-size: var(--font-sm); text-align: left; margin-top: 4px; opacity: var(--opacity-muted); cursor: pointer; }
+.list-btn:hover { background: var(--surface-2); opacity: 1; }
+.pop .strip { margin-bottom: 4px; }
+.pop .strip button { flex: 1; padding: 5px 0; }
+.pop .counts { display: flex; margin-bottom: 8px; padding: 0 3px; font-size: var(--font-xs); opacity: var(--opacity-faint); }
+.pop .counts span { flex: 1; text-align: center; }
+.row { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 0 8px; border-bottom: 1px solid var(--divider); margin-bottom: 8px; }
+.row span { opacity: var(--opacity-muted); } .row b { font-size: var(--font-md); font-weight: 600; }
+.textbox { padding: 8px 10px; border: 1px solid var(--panel-border); background: var(--surface-1); border-radius: 6px; font-size: var(--font-sm); line-height: 1.5; min-height: 64px; }
+.pop-note { margin-top: 8px; font-size: var(--font-xs); opacity: var(--opacity-faint); line-height: 1.5; }

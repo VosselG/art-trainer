@@ -124,19 +124,22 @@ function performResetDomain(domain) {
     statsDrawerState.backupMessage = '';
     result = practicePreferences ? {ok: practicePreferences.resetHotkeys() && practicePreferences.flush()} : {ok: false, error: new Error(
         'Hotkeys are unavailable.')};
+  } else if (domain === 'release-lock') {
+    result = practicePreferences ? {ok: practicePreferences.releaseLock() && practicePreferences.flush()} : {ok: false, error: new Error(
+        'Preferences are unavailable.')};
+    if (resetResultOk(result) && typeof syncLockControls === 'function') syncLockControls();
   }
   if (resetResultOk(result) && !['history', 'relationships', 'prompts', 'forms', 'all-telemetry', 'adaptive-learning',
-      'trace-preferences', 'hotkeys'].includes(domain)) {
+      'trace-preferences', 'hotkeys', 'release-lock'].includes(domain)) {
     const historyResult = historyStats.resetDomain(domain, currentTelemetrySnapshot());
     if (!resetResultOk(historyResult)) result = historyResult;
   }
   if (resetResultOk(result)) {
-    updateShapeHUD();
-    updatePracticeHUD();
     statsDrawerState.resetMessage = domain === 'all-telemetry' ? 'All counters and telemetry reset. Drawing preserved.' :
         domain === 'adaptive-learning' ? 'Adaptive learning reset. Practice history and your drawing were preserved.' :
         domain === 'trace-preferences' ? 'Tracing reset to off, behind the strokes, with the default opacity and size.' :
-        domain === 'hotkeys' ? 'Hotkeys reset to their defaults.' : 'Reset complete.';
+        domain === 'hotkeys' ? 'Hotkeys reset to their defaults.' :
+        domain === 'release-lock' ? 'Lock released. The rule stays in Past rules, marked as not counted.' : 'Reset complete.';
   } else {
     statsDrawerState.resetMessage = 'Reset could not be fully saved. Check browser storage.';
     console.warn('Telemetry reset failed:', result && result.error);
@@ -161,7 +164,7 @@ function appendResetRow(container, labelText, domain, description = '') {
       refreshSettingsView();
     });
     const confirm = createStatsElement('button', 'settings-button is-danger', domain === 'all-telemetry' ?
-        'Reset everything' : 'Reset');
+        'Reset everything' : domain === 'release-lock' ? 'Release lock' : 'Reset');
     confirm.type = 'button';
     confirm.addEventListener('click', () => performResetDomain(domain));
     actions.appendChild(cancel);
@@ -529,6 +532,8 @@ function renderSettingsView(container) {
   const traceToggle = createStatsElement('input', 'settings-option-checkbox');
   traceToggle.type = 'checkbox';
   traceToggle.checked = !!trace.enabled;
+  traceToggle.disabled = !!(practicePreferences && practicePreferences.getLock());
+  traceOption.classList.toggle('is-locked', traceToggle.disabled);
   traceToggle.addEventListener('change', () => {
     changeTracePreferences({enabled: !!traceToggle.checked});
     statsDrawerState.backupMessage = 'Tracing preference updated. Storage status is shown above.';
@@ -629,11 +634,23 @@ function renderSettingsView(container) {
   }));
   section.appendChild(thinnestRow);
   container.appendChild(section);
+  if (typeof appendGuidesCard === 'function') appendGuidesCard(container);
   if (typeof appendHotkeysCard === 'function') appendHotkeysCard(container);
   const resetGroup = createStatsElement('details', 'settings-reset-group');
   resetGroup.open = !!statsDrawerState.resetGroupOpen || !!statsDrawerState.pendingResetDomain;
   resetGroup.addEventListener('toggle', () => { statsDrawerState.resetGroupOpen = resetGroup.open; });
   resetGroup.appendChild(createStatsElement('summary', '', 'Reset data'));
+  section = createStatsSection('Stroke lock', 'Ends a lock early');
+  const strokeLock = practicePreferences ? practicePreferences.getLock() : null;
+  if (strokeLock) {
+    const confirmingRelease = statsDrawerState.pendingResetDomain === 'release-lock';
+    appendResetRow(section, 'Release lock', 'release-lock', confirmingRelease ?
+        `Are you sure? The rule moves to Past rules, marked as not counted (reset at ${strokeLock.done.toLocaleString()}/${strokeLock.goal.toLocaleString()}). The Strokes total and your drawing stay as they are.` :
+        `Ends the lock now (${strokeLock.done.toLocaleString()} of ${strokeLock.goal.toLocaleString()} strokes drawn). The rule stays in Past rules, marked as not counted.`);
+  } else {
+    section.appendChild(createStatsElement('div', 'settings-reset-description', 'No lock is running.'));
+  }
+  resetGroup.appendChild(section);
   section = createStatsSection('Adaptive practice', 'Clears what the app has learned');
   appendResetRow(section, 'Reset adaptive learning', 'adaptive-learning',
       'Clears the adaptive model and summaries; keeps history, telemetry, settings, and drawing.');

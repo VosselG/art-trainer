@@ -1,6 +1,6 @@
 /* Mini slider: a small horizontal copy of the brush panel slider. The fill grows from the left with the value and the
    number sits in the middle, turning black where the fill is behind it. Press or drag to set the value.
-   Keys: arrows, PageUp/PageDown, Home/End. No wheel handling, so a scrolling panel keeps scrolling.
+   Keys: arrows, PageUp/PageDown, Home/End. No wheel handling, so a scrolling panel keeps scrolling, unless the option wheel is true (only the stepped slider below sets it).
    createMiniSlider({ label, min, max, step, value, format, disabled, onInput, dataKey }) returns the element.
    format(n) gives the text shown (for example n => n + ' px'). onInput(n) is called on every change by the user. */
 function createMiniSlider(options) {
@@ -77,6 +77,11 @@ function createMiniSlider(options) {
         paint();
       }
       setDisabled(!!isDisabled);
+    },
+    // One step up (direction 1) or down (-1), as if by the arrow keys. Calls onInput. Used by the step buttons and the wheel.
+    nudge(direction) {
+      if (root.classList.contains('is-disabled')) return;
+      setValue(value + (direction < 0 ? -step : step), true);
     }
   };
 
@@ -116,5 +121,61 @@ function createMiniSlider(options) {
     e.stopPropagation();
     setValue(next, true);
   });
+  if (o.wheel) {
+    // The wheel steps the value while the pointer is over the slider (one step a notch). The panel does not scroll there.
+    root.addEventListener('wheel', (e) => {
+      if (root.classList.contains('is-disabled') || !e.deltaY) return;
+      e.preventDefault();
+      e.stopPropagation();
+      root.miniSlider.nudge(e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+  }
   return root;
+}
+
+// Holding a step button: one step at once, then after SLIDER_HOLD_DELAY_MS a step every SLIDER_HOLD_INTERVAL_MS, at a fixed rate (it never speeds up).
+const SLIDER_HOLD_DELAY_MS = 350;
+const SLIDER_HOLD_INTERVAL_MS = 40;
+
+// A mini slider with a step button on each side (left: one step less, right: one step more) and the wheel over the slider stepping it too.
+// Holding a step button repeats the step (see above). Takes the options of createMiniSlider. Returns a wrapper (.mini-stepper); its .miniSlider is the slider's own (set, nudge).
+function createSteppedMiniSlider(options) {
+  const slider = createMiniSlider(Object.assign({}, options, { wheel: true }));
+  const wrap = document.createElement('div');
+  wrap.className = 'mini-stepper';
+  const makeStep = (direction, label) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `mini-step ${direction < 0 ? 'mini-step-down' : 'mini-step-up'}`;
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    let holdDelay = null, holdRepeat = null;
+    const stopHold = () => {
+      if (holdDelay !== null) { clearTimeout(holdDelay); holdDelay = null; }
+      if (holdRepeat !== null) { clearInterval(holdRepeat); holdRepeat = null; }
+    };
+    // One step. Ends the hold when the button has left the page (the view redrew) or the slider has been disabled.
+    const stepOnce = () => {
+      if (!button.isConnected || slider.classList.contains('is-disabled')) { stopHold(); return; }
+      slider.miniSlider.nudge(direction);
+    };
+    button.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      stopHold();
+      stepOnce();
+      holdDelay = setTimeout(() => {
+        holdDelay = null;
+        holdRepeat = setInterval(stepOnce, SLIDER_HOLD_INTERVAL_MS);
+      }, SLIDER_HOLD_DELAY_MS);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) button.addEventListener(type, stopHold);
+    // A pointer press already stepped in pointerdown; only a keyboard activation (Enter or Space, detail 0) steps here.
+    button.addEventListener('click', (e) => { if (e.detail === 0) stepOnce(); });
+    return button;
+  };
+  wrap.appendChild(makeStep(-1, 'One less'));
+  wrap.appendChild(slider);
+  wrap.appendChild(makeStep(1, 'One more'));
+  wrap.miniSlider = slider.miniSlider;
+  return wrap;
 }

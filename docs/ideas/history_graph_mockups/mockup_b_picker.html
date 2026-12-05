@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Mockup B: three graphs (counts, distance, time)</title>
+<style>
+/* Dummy mockup styles for the History graph overhaul. Not part of the app.
+   Values copied from docs/DESIGN_LANGUAGE.md. Series colours are PLACEHOLDERS (new design values, need owner approval). */
+@font-face { font-family: "Manrope"; src: url("../../../fonts/manrope-latin-wght-normal.woff2") format("woff2"); font-weight: 200 800; }
+@font-face { font-family: "Passion One"; src: url("../../../fonts/passion-one-latin-400-normal.woff2") format("woff2"); font-weight: 400; }
+:root {
+  --bg-color: #000; --text-color: #fff;
+  --panel-bg-solid: rgba(18, 18, 18, 0.97);
+  --surface-1: rgba(255, 255, 255, 0.04); --surface-2: rgba(255, 255, 255, 0.08); --surface-3: rgba(255, 255, 255, 0.14);
+  --divider: rgba(255, 255, 255, 0.06); --panel-border: rgba(255, 255, 255, 0.1); --border-strong: rgba(255, 255, 255, 0.2);
+  --opacity-muted: 0.6; --opacity-faint: 0.4; --opacity-mark: 0.5; --opacity-mark-faint: 0.12;
+  --font-xs: 10px; --font-sm: 11px; --font-md: 13px; --font-xl: 30px;
+  --font-body: Manrope, ui-sans-serif, system-ui, sans-serif; --font-title: "Passion One", Manrope, sans-serif;
+  --shadow-panel: 0 4px 12px rgba(0, 0, 0, 0.2); --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg-color); color: var(--text-color); font-family: var(--font-body); font-size: var(--font-sm); }
+body { min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 24px; gap: 12px; }
+.banner { max-width: 800px; width: 100%; font-size: var(--font-xs); opacity: var(--opacity-faint); line-height: 1.5; }
+.modal { width: min(800px, 100%); height: 680px; display: flex; background: var(--panel-bg-solid); border: 1px solid var(--panel-border); border-radius: 12px; box-shadow: var(--shadow-panel); overflow: hidden; }
+.rail { width: 176px; flex: none; border-right: 1px solid var(--divider); padding: 14px 10px; display: flex; flex-direction: column; gap: 2px; }
+.rail-label { font-family: var(--font-title); font-weight: 400; text-transform: uppercase; font-size: calc(var(--font-xs) * 2); letter-spacing: 0.1em; opacity: 0.2; padding: 6px 10px 4px; }
+.rail-btn { border: 0; background: none; color: inherit; font: inherit; font-size: var(--font-sm); text-align: left; padding: 7px 10px; border-radius: 6px; opacity: var(--opacity-muted); }
+.rail-btn.sel { background: var(--surface-3); opacity: 1; }
+.scroll { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; }
+.card { background: var(--surface-1); border: 1px solid var(--panel-border); border-radius: 8px; padding: 14px 16px; }
+.card-head { font-family: var(--font-title); font-weight: 400; text-transform: uppercase; font-size: calc(var(--font-xs) * 2); letter-spacing: 0.1em; opacity: var(--opacity-muted); padding-bottom: 8px; margin-bottom: 10px; border-bottom: 1px solid var(--divider); }
+/* discreet range switch: plain text, no box (replaces the big strip) */
+.range { display: flex; justify-content: flex-end; gap: 10px; font-size: var(--font-xs); }
+.range button { border: 0; background: none; color: var(--text-color); font: inherit; font-weight: 600; opacity: var(--opacity-faint); padding: 2px 0; cursor: pointer; transition: opacity 90ms var(--ease-out-quart); }
+.range button:hover { opacity: var(--opacity-muted); }
+.range button.sel { opacity: 1; }
+.hint { font-size: var(--font-xs); opacity: var(--opacity-faint); }
+svg.g { display: block; width: 100%; font-family: var(--font-body); font-size: var(--font-xs); }
+svg.g text { fill: var(--text-color); opacity: var(--opacity-faint); }
+svg.g .end { opacity: 1; font-weight: 600; font-size: var(--font-sm); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
+.mini-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.mini-name { opacity: var(--opacity-muted); }
+.mini-total { font-size: var(--font-md); font-weight: 600; }
+.dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; }
+.big-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.big-title { font-size: var(--font-md); font-weight: 600; }
+/* picker strip */
+.picker { display: flex; flex-direction: column; gap: 8px; }
+.pick-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pick-label { width: 56px; flex: none; font-size: var(--font-xs); opacity: var(--opacity-faint); }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--panel-border); background: var(--surface-1); color: inherit; font: inherit; font-size: var(--font-sm); border-radius: 6px; padding: 4px 8px; opacity: var(--opacity-muted); cursor: pointer; transition: background 90ms var(--ease-out-quart), opacity 90ms var(--ease-out-quart); }
+.chip:hover { background: var(--surface-2); }
+.chip.on { background: var(--surface-3); opacity: 1; }
+.chip .dot { margin: 0; opacity: var(--opacity-faint); }
+.chip.on .dot { opacity: 1; }
+.toprow { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pick-sep { border-top: 1px solid var(--divider); margin-top: 12px; padding-top: 12px; }
+.note { font-size: var(--font-xs); opacity: var(--opacity-faint); }
+/* hover on a dot */
+.plot { position: relative; }
+.tip { position: absolute; left: 0; top: 0; opacity: 0; pointer-events: none; background: var(--panel-bg-solid); border: 1px solid var(--border-strong); border-radius: 6px; box-shadow: var(--shadow-panel); padding: 7px 10px; font-size: var(--font-sm); white-space: nowrap; transition: opacity 90ms var(--ease-out-quart); }
+.tip-day { font-size: var(--font-xs); opacity: var(--opacity-muted); margin-bottom: 3px; }
+.tip-row { display: flex; align-items: center; margin-top: 3px; }
+.tip-row .nm { opacity: var(--opacity-muted); min-width: 84px; }
+.tip-row b { font-weight: 600; font-size: var(--font-md); margin-left: 12px; }
+.tip-row .gain { margin-left: 8px; font-size: var(--font-xs); opacity: var(--opacity-faint); font-variant-numeric: tabular-nums; }
+/* picker: three columns of groups, each a list of list buttons */
+.pcols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 14px; align-items: start; }
+.pcol { display: flex; flex-direction: column; gap: 14px; }
+.pgroup { display: flex; flex-direction: column; gap: 4px; }
+.pg-label { font-size: var(--font-xs); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; opacity: var(--opacity-faint); padding: 0 2px 2px; }
+.row-btn { display: flex; align-items: center; gap: 8px; width: 100%; border: 1px solid var(--panel-border); background: var(--surface-1); color: inherit; font: inherit; font-size: var(--font-sm); text-align: left; border-radius: 6px; padding: 5px 8px; cursor: pointer; transition: background 90ms var(--ease-out-quart); }
+.row-btn:hover { background: var(--surface-2); }
+.row-btn.on { background: var(--surface-3); }
+.row-btn .dot { margin: 0; flex: none; background: transparent; box-shadow: inset 0 0 0 1px var(--c); transition: background 90ms var(--ease-out-quart); }
+.row-btn.on .dot { background: var(--c); }
+.row-btn .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: var(--opacity-muted); }
+.row-btn.on .nm { opacity: 1; }
+.row-btn .tt { font-size: var(--font-xs); opacity: var(--opacity-faint); font-variant-numeric: tabular-nums; }
+</style></head><body>
+<div class="banner"><b>Mockup B: three graphs.</b> Dummy data, dummy file, not part of the app. Counts (with a picker, Strokes in white by default), Distance and Time each have their own graph because they have their own units. One 7D / 30D / All switch, one zoom and one pan move all three. Series colours are placeholders (new design values, need your approval).</div>
+<div class="modal">
+  <div class="rail">
+    <div class="rail-label">Practice</div>
+    <button class="rail-btn">Line directions</button><button class="rail-btn">Corner angles</button><button class="rail-btn sel">History</button><button class="rail-btn">Rules</button>
+    <div class="rail-label">Help</div><button class="rail-btn">Shortcuts</button>
+  </div>
+  <div class="scroll">
+    <div class="toprow"><div class="hint" id="hint"></div><div class="range" id="range"></div></div>
+    <div class="card">
+      <div class="big-head"><span class="big-title" id="title">Strokes</span></div>
+      <div class="plot"><svg class="g" id="big" style="cursor:grab;touch-action:none"></svg><div class="tip" id="tip"></div></div>
+      <div class="pick-sep"><div class="pcols" id="picker"></div></div>
+    </div>
+    <div class="card">
+      <div class="big-head"><span class="big-title">Distance</span></div>
+      <div class="plot"><svg class="g" id="dist" style="cursor:grab;touch-action:none"></svg><div class="tip" id="tipd"></div></div>
+    </div>
+    <div class="card">
+      <div class="big-head"><span class="big-title">Time on app</span></div>
+      <div class="plot"><svg class="g" id="time" style="cursor:grab;touch-action:none"></svg><div class="tip" id="tipt"></div></div>
+    </div>
+  </div>
+</div>
+<script>
+// Dummy mockup code for the History graph overhaul. Not part of the app. Data is invented.
+const N = 90; // days of fake history
+const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+function dayLabel(i) { const d = new Date(2026, 11, 4); d.setDate(d.getDate() - (N - 1 - i)); return MONTHS[d.getMonth()] + ' ' + d.getDate(); }
+let seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+const fmtInt = v => Math.round(v).toLocaleString('en-US');
+function fmtTime(min) { min = Math.round(min); if (min < 60) return min + ' min'; const h = min / 60; if (h < 24) return Math.floor(h) + ' h ' + (min % 60) + ' min'; const d = Math.floor(h / 24); return d + ' d ' + Math.floor(h % 24) + ' h'; }
+// same cm / m / km steps as the HUD (formatStrokeDistance in js/app/04-shape-hud.js); value is in CSS px
+const PX_PER_M = 3779.5;
+function fmtDist(px) { const m = px / PX_PER_M; if (m < 1) { const c = m * 100; return +c.toFixed(c < 10 ? 2 : 1) + ' cm'; } if (m < 1000) return +m.toFixed(m < 100 ? 2 : 1) + ' m'; const k = m / 1000; return +k.toFixed(k < 100 ? 2 : 1) + ' km'; }
+// placeholder colours, except Strokes which is white by default (as the owner asked)
+const SERIES = [
+  { id: 'time',   name: 'Time on app',  group: 'Time',    color: '#ffffff', per: 55,  fmt: fmtTime },
+  { id: 'strokes',name: 'Strokes',      group: 'Drawing', color: '#ffffff', per: 320, fmt: fmtInt },
+  { id: 'dist',   name: 'Distance',     group: 'Drawing', color: '#ffffff', per: 90000, fmt: fmtDist },
+  { id: 'corners',name: 'Corners',      group: 'Drawing', color: '#ffb36b', per: 140, fmt: fmtInt },
+  { id: 'rel',    name: 'Relationships',group: 'Drawing', color: '#c79bff', per: 30,  fmt: fmtInt },
+  { id: 'tri',    name: 'Triangle',     group: 'Shapes drawn',  color: '#ff8fa3', per: 9,   fmt: fmtInt },
+  { id: 'rect',   name: 'Rectangle',    group: 'Shapes drawn',  color: '#8be28b', per: 12,  fmt: fmtInt },
+  { id: 'circ',   name: 'Circle',       group: 'Shapes drawn',  color: '#ffd84d', per: 7,   fmt: fmtInt },
+  { id: 'box',    name: 'Box',          group: 'Forms drawn',   color: '#5ee0c8', per: 2,   fmt: fmtInt },
+  { id: 'prism',  name: 'Triangular prism', group: 'Forms drawn', color: '#ff9f80', per: 1.2, fmt: fmtInt },
+  { id: 'pyr',    name: 'Pyramid',      group: 'Forms drawn',   color: '#9db4ff', per: 1.2, fmt: fmtInt },
+  { id: 'cyl',    name: 'Cylinder',     group: 'Forms drawn',   color: '#f2a1e6', per: 1.5, fmt: fmtInt },
+  { id: 'cone',   name: 'Cone',         group: 'Forms drawn',   color: '#b6e36b', per: 1.2, fmt: fmtInt },
+  { id: 'sph',    name: 'Sphere',       group: 'Forms drawn',   color: '#6bd0ff', per: 1.5, fmt: fmtInt },
+  // prompts completed, one line per type (the 12 rows of the Completed by type tally) plus their total
+  { id: 'ptotal', name: 'Total',        group: 'Prompts completed', color: '#ffd0a8', per: 0,   fmt: fmtInt },
+  { id: 'pline',  name: 'Line',         group: 'Prompts completed', color: '#ffb36b', per: 5,   fmt: fmtInt },
+  { id: 'pcorner',name: 'Corner',       group: 'Prompts completed', color: '#ff8fa3', per: 4,   fmt: fmtInt },
+  { id: 'ptri',   name: 'Triangle',     group: 'Prompts completed', color: '#f2a1e6', per: 2,   fmt: fmtInt },
+  { id: 'prect',  name: 'Rectangle',    group: 'Prompts completed', color: '#c79bff', per: 2.5, fmt: fmtInt },
+  { id: 'pcirc',  name: 'Circle',       group: 'Prompts completed', color: '#9db4ff', per: 1.8, fmt: fmtInt },
+  { id: 'parch',  name: 'Arch',         group: 'Prompts completed', color: '#6bd0ff', per: 1.5, fmt: fmtInt },
+  { id: 'pspiral',name: 'Spiral',       group: 'Prompts completed', color: '#5ee0c8', per: 1,   fmt: fmtInt },
+  { id: 'pfig8',  name: 'Figure-8',     group: 'Prompts completed', color: '#8be28b', per: 1,   fmt: fmtInt },
+  { id: 'ppar',   name: 'Parallel lines',group: 'Prompts completed', color: '#b6e36b', per: 1.2, fmt: fmtInt },
+  { id: 'prel',   name: 'Relationship', group: 'Prompts completed', color: '#ffd84d', per: 0.8, fmt: fmtInt },
+  { id: 'pcomp',  name: 'Composition',  group: 'Prompts completed', color: '#ff9f80', per: 0.6, fmt: fmtInt },
+  { id: 'p3d',    name: '3D form',      group: 'Prompts completed', color: '#a8c8ff', per: 1.3, fmt: fmtInt },
+  { id: 'pskip',  name: 'Skipped',      group: 'Other prompts', color: '#a8c8ff', per: 5,   fmt: fmtInt },
+  { id: 'pstop',  name: 'Stopped',      group: 'Other prompts', color: '#d0a8ff', per: 3,   fmt: fmtInt },
+];
+SERIES.forEach(s => {
+  let t = 0; s.cum = [];
+  for (let i = 0; i < N; i++) {
+    const idle = rnd() < 0.18; // some days nothing is practised: the line stays flat
+    t += idle ? 0 : s.per * (0.4 + rnd() * 1.2);
+    s.cum.push(t);
+  }
+});
+// the Total is the sum of the twelve types
+{ const tot = SERIES.find(s => s.id === 'ptotal'), types = SERIES.filter(s => s.group === 'Prompts completed' && s.id !== 'ptotal'); tot.cum = tot.cum.map((_, i) => types.reduce((a, s) => a + s.cum[i], 0)); }
+const byId = id => SERIES.find(s => s.id === id);
+
+// Draws one or more cumulative series into an <svg>. win = {lo, hi} in day indices.
+function drawGraph(svg, list, win, o) {
+  const W = svg.clientWidth || 600, H = o.height;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+  const multi = list.length > 1;
+  const pl = o.axes ? 54 : 6, pr = 70, pt = 8, pb = o.axes ? 20 : 6;
+  const w = W - pl - pr, h = H - pt - pb, lo = win.lo, hi = win.hi, span = Math.max(hi - lo, 1e-6);
+  const X = i => pl + (i - lo) / span * w;
+  const i0 = Math.max(0, Math.ceil(lo)), i1 = Math.min(N - 1, Math.floor(hi));
+  const nVis = i1 - i0 + 1, r = nVis <= 14 ? 3 : nVis <= 45 ? 2 : 1.5;
+  let out = `<defs><clipPath id="${o.id}"><rect x="${pl - 4}" y="0" width="${w + 8}" height="${H}"/></clipPath></defs>`;
+  // baseline (panel border), as in the other charts
+  out += `<line x1="${pl}" y1="${pt + h}" x2="${pl + w}" y2="${pt + h}" stroke="rgba(255,255,255,0.1)"/>`;
+  let ymin = 0, ymax = 1;
+  // one shared scale for every line (they all count the same kind of thing), so a small count sits far below a big one
+  ymax = Math.max(...list.map(s => s.cum[i1])); ymin = Math.min(...list.map(s => i0 > 0 ? s.cum[i0 - 1] : 0)); if (ymax - ymin < 1) ymax = ymin + 1;
+  // grid backdrop: horizontal and vertical lines (--divider), labels on the ticks
+  const GY = 4, GX = 6;
+  for (let g = 0; g <= GY; g++) {
+    const y = pt + h - h * g / GY;
+    if (g > 0) out += `<line x1="${pl}" y1="${y}" x2="${pl + w}" y2="${y}" stroke="rgba(255,255,255,0.06)"/>`;
+    if (o.axes) out += `<text x="${pl - 6}" y="${y + 3}" text-anchor="end">${list[0].fmt(ymin + (ymax - ymin) * g / GY)}</text>`;
+  }
+  for (let t = 0; t <= GX; t++) {
+    const x = pl + w * t / GX, i = lo + span * t / GX;
+    out += `<line x1="${x}" y1="${pt}" x2="${x}" y2="${pt + h}" stroke="rgba(255,255,255,0.06)"/>`;
+    if (o.axes) out += `<text x="${x}" y="${H - 4}" text-anchor="${t === 0 ? 'start' : t === GX ? 'end' : 'middle'}">${dayLabel(Math.round(Math.min(N - 1, Math.max(0, i))))}</text>`;
+  }
+  out += `<g clip-path="url(#${o.id})">`;
+  const ends = []; const geo = { pl, w, pt, h, lo, span, i0, i1, r, X, list: [] };
+  list.forEach(s => {
+    const Y = v => pt + h - (v - ymin) / (ymax - ymin) * h;
+    let pts = '', dots = '';
+    for (let i = i0; i <= i1; i++) {
+      const x = X(i).toFixed(1), y = Y(s.cum[i]).toFixed(1); pts += (pts ? ' ' : '') + x + ',' + y;
+      dots += `<circle cx="${x}" cy="${y}" r="${r}" fill="${s.color}"/>`;
+    }
+    geo.list.push({ s, Y });
+    out += `<polyline points="${pts}" fill="none" stroke="${s.color}" stroke-width="1.5" stroke-opacity="0.7" stroke-linejoin="round"/>` + dots;
+    ends.push({ s, x: X(i1), y: Y(s.cum[i1]) });
+  });
+  out += '</g>';
+  // end label: the current total, so there are no bare numbers; pushed apart so they never overlap
+  ends.sort((p, q) => p.y - q.y); ends.forEach((e, k) => { e.ly = e.y; if (k && e.ly < ends[k - 1].ly + 14) e.ly = ends[k - 1].ly + 14; });
+  ends.forEach(e => { out += `<text class="end" x="${Math.min(e.x + 8, W - pr + 8)}" y="${e.ly + 4}" style="fill:${e.s.color}">${e.s.fmt(e.s.cum[Math.min(N - 1, Math.floor(hi))])}</text>`; });
+  svg.innerHTML = out; svg._geo = geo;
+}
+const RANGES = { '7D': 7, '30D': 30, 'All': N };
+function rangeWin(key) { return { lo: N - RANGES[key], hi: N - 1 }; }
+</script>
+<script>
+const $ = id => document.getElementById(id);
+const on = new Set(['strokes']);
+let win = rangeWin('30D'), cur = '30D';
+const COUNTS = SERIES.filter(s => s.id !== 'time' && s.id !== 'dist');
+// three graphs, one unit each; they share the window (range, zoom, pan)
+const graphs = [
+  { svg: $('big'),  tip: $('tip'),  id: 'b', height: 260, list: () => COUNTS.filter(s => on.has(s.id)) },
+  { svg: $('dist'), tip: $('tipd'), id: 'd', height: 150, list: () => [byId('dist')] },
+  { svg: $('time'), tip: $('tipt'), id: 't', height: 150, list: () => [byId('time')] },
+];
+function render() {
+  const cl = COUNTS.filter(s => on.has(s.id));
+  $('title').textContent = cl.length === 1 ? cl[0].name : cl.length ? cl.length + ' lines, one shared scale' : 'Nothing selected';
+  $('hint').textContent = 'Scroll to zoom, drag to pan, hover for the values on that day.';
+  graphs.forEach(g => {
+    g.tip.style.opacity = 0;
+    const list = g.list();
+    if (list.length) drawGraph(g.svg, list, win, { id: g.id, height: g.height, axes: true }); else { g.svg.innerHTML = ''; g.svg.setAttribute('height', 40); }
+  });
+  document.querySelectorAll('#range button').forEach(b => b.classList.toggle('sel', b.textContent === cur));
+}
+const pk = $('picker');
+[['Drawing', 'Other prompts'], ['Prompts completed'], ['Shapes drawn', 'Forms drawn']].forEach(groups => {
+  const col = document.createElement('div'); col.className = 'pcol';
+  groups.forEach(g => {
+    const box = document.createElement('div'); box.className = 'pgroup'; box.innerHTML = `<div class="pg-label">${g}</div>`;
+    COUNTS.filter(s => s.group === g).forEach(s => {
+      const c = document.createElement('button'); c.className = 'row-btn' + (on.has(s.id) ? ' on' : ''); c.style.setProperty('--c', s.color);
+      c.setAttribute('aria-pressed', on.has(s.id));
+      c.innerHTML = `<span class="dot"></span><span class="nm">${s.name}</span><span class="tt">${s.fmt(s.cum[N - 1])}</span>`;
+      c.onclick = () => { on.has(s.id) ? on.delete(s.id) : on.add(s.id); c.classList.toggle('on', on.has(s.id)); c.setAttribute('aria-pressed', on.has(s.id)); render(); };
+      box.appendChild(c);
+    });
+    col.appendChild(box);
+  });
+  pk.appendChild(col);
+});
+let dragging = null; // {x, lo, hi, svg}
+function clamp() { const span = win.hi - win.lo; if (win.lo < 0) win = { lo: 0, hi: span }; if (win.hi > N - 1) win = { lo: N - 1 - span, hi: N - 1 }; }
+// hover anywhere over a graph: snaps to the nearest day, with a guide line, a ring on each line's dot,
+// and a tooltip listing every visible line's running total and what it gained that day
+graphs.forEach(gr => {
+  const { svg, tip } = gr;
+  function hideCross() { tip.style.opacity = 0; const c = svg.querySelector('#cross'); if (c) c.remove(); }
+  svg.addEventListener('pointermove', e => {
+    if (dragging) return;
+    const g = svg._geo; if (!g || !svg.innerHTML) return;
+    const x = e.clientX - svg.getBoundingClientRect().left;
+    if (x < g.pl - 8 || x > g.pl + g.w + 8) { hideCross(); return; }
+    const i = Math.min(g.i1, Math.max(g.i0, Math.round(g.lo + (x - g.pl) / g.w * g.span))), cx = g.X(i);
+    let marks = `<line x1="${cx}" y1="${g.pt}" x2="${cx}" y2="${g.pt + g.h}" stroke="rgba(255,255,255,0.2)"/>`, rows = '', sumY = 0;
+    g.list.forEach(({ s, Y }) => {
+      const cy = Y(s.cum[i]); sumY += cy;
+      marks += `<circle cx="${cx}" cy="${cy}" r="${g.r + 3}" fill="rgba(255,255,255,0.08)" stroke="${s.color}" stroke-opacity="0.8"/><circle cx="${cx}" cy="${cy}" r="${g.r + 1}" fill="${s.color}"/>`;
+      const gain = s.cum[i] - (i ? s.cum[i - 1] : 0);
+      rows += `<div class="tip-row"><span class="dot" style="background:${s.color}"></span><span class="nm">${s.name}</span><b>${s.fmt(s.cum[i])}</b><span class="gain">+${s.fmt(gain)}</span></div>`;
+    });
+    const old = svg.querySelector('#cross'); if (old) old.remove();
+    svg.insertAdjacentHTML('beforeend', `<g id="cross" style="pointer-events:none">${marks}</g>`);
+    tip.innerHTML = `<div class="tip-day">${dayLabel(i)}</div>${rows}`;
+    const tw = tip.offsetWidth, th = tip.offsetHeight, H = svg.clientHeight;
+    tip.style.left = (cx + 16 + tw > svg.clientWidth - 4 ? cx - 16 - tw : cx + 16) + 'px';
+    tip.style.top = Math.min(Math.max(sumY / g.list.length - th / 2, 4), H - th - 24) + 'px';
+    tip.style.opacity = 1;
+  });
+  svg.addEventListener('pointerleave', hideCross);
+  // zoom (wheel) and pan (drag), shared by all three graphs
+  svg.addEventListener('wheel', e => {
+    e.preventDefault();
+    const rect = svg.getBoundingClientRect(), f = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const span = win.hi - win.lo, ns = Math.min(N - 1, Math.max(4, span * (e.deltaY > 0 ? 1.15 : 0.87))), anchor = win.lo + span * f;
+    win = { lo: anchor - ns * f, hi: anchor + ns * (1 - f) }; clamp(); cur = ''; render();
+  }, { passive: false });
+  svg.addEventListener('pointerdown', e => { hideCross(); dragging = { x: e.clientX, lo: win.lo, hi: win.hi, svg }; svg.setPointerCapture(e.pointerId); svg.style.cursor = 'grabbing'; });
+  svg.addEventListener('pointermove', e => {
+    if (!dragging || dragging.svg !== svg) return;
+    const span = dragging.hi - dragging.lo, d = (e.clientX - dragging.x) / svg.clientWidth * span;
+    win = { lo: dragging.lo - d, hi: dragging.hi - d }; clamp(); cur = ''; render();
+  });
+  svg.addEventListener('pointerup', () => { dragging = null; svg.style.cursor = 'grab'; });
+});
+const rg = $('range');
+Object.keys(RANGES).forEach(k => { const b = document.createElement('button'); b.textContent = k; b.onclick = () => { win = rangeWin(k); cur = k; render(); }; rg.appendChild(b); });
+render(); addEventListener('resize', render);
+</script></body></html>

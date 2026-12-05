@@ -1,10 +1,3 @@
-function renderHistorySubviewNavigation(nav) {
-  renderThreeWaySubnav(nav, [['overview','Overview'],['shapes','Shapes'],['coverage','Coverage'],['prompts','Prompts']], statsDrawerState.historyView, value => {
-    statsDrawerState.historyView = value;
-    renderStatsDrawer();
-  });
-}
-
 function renderRelationshipSubviewNavigation(nav) {
   renderThreeWaySubnav(nav, [['overview','Overview'],['pairs','Pairs'],['canvas','Canvas']], statsDrawerState.relationshipView, value => {
     statsDrawerState.relationshipView = value;
@@ -17,275 +10,425 @@ function historyDayDate(dayKey) {
   return parts.length === 3 && parts.every(Number.isFinite) ? new Date(parts[0], parts[1] - 1, parts[2]) : null;
 }
 
-function freshHistoryDisplayDay() {
-  return {
-    strokeCount: 0,
-    strokeDistanceCssPx: 0,
-    cornerCount: 0,
-    angleBins: {},
-    directionRunCount: 0,
-    straightDistanceCssPx: 0,
-    shapeCounts: { Triangle: 0, Square: 0, Circle: 0 },
-    relationships: { total: 0, byPair: {}, byRelation: {} },
-    // Missing calendar days are display-only zeros, not recorded coverage
-    // snapshots. Keeping this null lets the Coverage view find the latest
-    // genuine snapshot rather than treating an inactive day as a reset.
-    coverageSnapshot: null,
-    prompts: { shown: 0, completed: 0, skipped: 0, stopped: 0, completed2D: 0, completed3D: 0, visibleMs: 0, drawingMs: 0 },
-    forms: Object.fromEntries(FormPracticeStats.FORMS.map(form => [form, 0]))
-  };
+// History graphs: three stacked graphs (Counts, Distance, Time on app). Each plots a lifetime total
+// that only grows, one point per day, from HistoryStats. Descriptive only: no goals, no marks.
+const HISTORY_GRAPH_MIN_SPAN = 4;
+const HISTORY_GRAPH_MIN_DAYS = 7;
+const HISTORY_GRAPH_MAX_DAYS = 36600;
+const HISTORY_GRAPH_PAD = { left: 54, right: 76, top: 8, bottom: 20 };
+const HISTORY_GRAPH_GRID_Y = 4;
+const HISTORY_GRAPH_GRID_X = 6;
+const HISTORY_GRAPH_HEIGHTS = { counts: 260, distance: 150, time: 150 };
+const HISTORY_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const HISTORY_GROUP_LABELS = { drawing: 'Drawing', other: 'Other prompts', prompts: 'Prompts completed', shapes: 'Shapes drawn', forms: 'Forms drawn' };
+const HISTORY_GROUP_COLUMNS = [['drawing', 'other'], ['prompts'], ['shapes', 'forms']];
+// Line colours are drawn by script (DESIGN_LANGUAGE.md section 8, "Drawn by JavaScript").
+const HISTORY_PROMPT_SERIES = [
+  ['line', 'Line', '#ffb36b'], ['corner', 'Corner', '#ff8fa3'], ['triangle', 'Triangle', '#f2a1e6'],
+  ['rectangle', 'Rectangle', '#c79bff'], ['circle', 'Circle', '#9db4ff'], ['arch', 'Arch', '#6bd0ff'],
+  ['spiral', 'Spiral', '#5ee0c8'], ['figure8', 'Figure-8', '#8be28b'], ['parallel', 'Parallel lines', '#b6e36b'],
+  ['relationship', 'Relationship', '#ffd84d'], ['composition', 'Composition', '#ff9f80'], ['form', '3D form', '#a8c8ff']
+];
+const HISTORY_SHAPE_SERIES = [['Triangle', 'Triangle', '#ff8fa3'], ['Square', 'Rectangle', '#8be28b'], ['Circle', 'Circle', '#ffd84d']];
+const HISTORY_FORM_SERIES = [
+  ['Box', 'Box', '#5ee0c8'], ['TriangularPrism', 'Triangular prism', '#ff9f80'], ['Pyramid', 'Pyramid', '#9db4ff'],
+  ['Cylinder', 'Cylinder', '#f2a1e6'], ['Cone', 'Cone', '#b6e36b'], ['Sphere', 'Sphere', '#6bd0ff']
+];
+
+function historyDayNumber(value) {
+  return Math.max(0, Number(value) || 0);
 }
 
-function historyEntriesForRange(range) {
-  const snap = historyStats.snapshot();
-  const byDay = snap.days || {};
-  const entries = Object.entries(byDay).sort((a,b) => a[0].localeCompare(b[0]));
-  if (range === 'all') return entries;
+function formatHistoryCount(value) {
+  return Math.round(historyDayNumber(value)).toLocaleString();
+}
 
-  // Fixed recent ranges are calendar ranges, not merely "last N active days".
-  // Synthesize zero-valued inactive days for rendering only; they are never
-  // written back into history storage.
-  const count = range === '7d' ? 7 : 30;
-  const today = new Date();
-  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-  start.setDate(start.getDate() - (count - 1));
-  const out = [];
-  for (let i = 0; i < count; i++) {
-    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-    const key = HistoryStats.dayKeyFromMs(d.getTime());
-    out.push([key, byDay[key] || freshHistoryDisplayDay()]);
+// The unit comes from `ref` (the largest value on the axis) so every tick of one axis shares a unit.
+function formatHistoryDistance(px, ref) {
+  const value = historyDayNumber(px) / CSS_PX_PER_METER;
+  const scale = (ref === undefined ? historyDayNumber(px) : historyDayNumber(ref)) / CSS_PX_PER_METER;
+  if (scale < 1) return `${trimFixed(value * 100, scale * 100 < 10 ? 2 : 1)} cm`;
+  if (scale < 1000) return `${trimFixed(value, scale < 100 ? 2 : 1)} m`;
+  return `${trimFixed(value / 1000, scale / 1000 < 100 ? 2 : 1)} km`;
+}
+
+function formatHistoryTime(ms, ref) {
+  const value = historyDayNumber(ms);
+  const scale = ref === undefined ? value : historyDayNumber(ref);
+  if (scale < 3600000) return `${trimFixed(value / 60000, scale / 60000 < 10 ? 1 : 0)} min`;
+  if (scale < 86400000) return `${trimFixed(value / 3600000, scale / 3600000 < 10 ? 1 : 0)} h`;
+  return `${trimFixed(value / 86400000, scale / 86400000 < 10 ? 1 : 0)} d`;
+}
+
+function historyCountSeries() {
+  const list = [];
+  const add = (id, group, label, full, color, get) => list.push({ id, group, label, full, color, get, format: formatHistoryCount, minRange: HISTORY_GRAPH_MIN_SPAN });
+  add('strokes', 'drawing', 'Strokes', 'Strokes', '#ffffff', d => d.strokeCount);
+  add('corners', 'drawing', 'Corners', 'Corners', '#ffb36b', d => d.cornerCount);
+  add('relationships', 'drawing', 'Relationships', 'Relationships', '#c79bff', d => d.relationships && d.relationships.total);
+  add('skipped', 'other', 'Skipped', 'Skipped prompts', '#a8c8ff', d => d.prompts && d.prompts.skipped);
+  add('stopped', 'other', 'Stopped', 'Stopped prompts', '#d0a8ff', d => d.prompts && d.prompts.stopped);
+  add('completed', 'prompts', 'Total', 'Prompts completed', '#ffd0a8', d => d.prompts && d.prompts.completed);
+  for (const [key, label, color] of HISTORY_PROMPT_SERIES) add(`p-${key}`, 'prompts', label, `${label} prompts`, color, d => d.promptTypes && d.promptTypes[key]);
+  for (const [key, label, color] of HISTORY_SHAPE_SERIES) add(`shape-${key}`, 'shapes', label, `${label} drawn`, color, d => d.shapeCounts && d.shapeCounts[key]);
+  for (const [key, label, color] of HISTORY_FORM_SERIES) add(`form-${key}`, 'forms', label, `${label} drawn`, color, d => d.forms && d.forms[key]);
+  return list;
+}
+
+const HISTORY_COUNT_SERIES = historyCountSeries();
+const HISTORY_DISTANCE_SERIES = { id: 'distance', label: 'Distance', full: 'Distance', color: '#ffffff', get: d => d.strokeDistanceCssPx, format: formatHistoryDistance, minRange: CSS_PX_PER_METER / 100 };
+const HISTORY_TIME_SERIES = { id: 'time', label: 'Time on app', full: 'Time on app', color: '#ffffff', get: d => d.activeMs, format: formatHistoryTime, minRange: 60000 };
+
+// One row per calendar day from the first recorded day (or 7 days ago, whichever is earlier) to today.
+function historyGraphAxis() {
+  const days = historyStats.snapshot().days || {};
+  const keys = Object.keys(days).sort();
+  if (!keys.length) return null;
+  const first = historyDayDate(keys[0]);
+  const last = historyDayDate(keys[keys.length - 1]);
+  if (!first || !last) return null;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const padded = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (HISTORY_GRAPH_MIN_DAYS - 1));
+  let start = first.getTime() < padded.getTime() ? first : padded;
+  const end = last.getTime() > today.getTime() ? last : today;
+  let count = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+  if (count > HISTORY_GRAPH_MAX_DAYS) {
+    count = HISTORY_GRAPH_MAX_DAYS;
+    start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - (count - 1));
   }
+  const rows = [];
+  for (let i = 0; i < count; i++) {
+    const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const key = HistoryStats.dayKeyFromMs(date.getTime());
+    rows.push({ key, date, day: days[key] || null });
+  }
+  return { rows };
+}
+
+function historyGraphCumulative(view, series) {
+  if (view.cache[series.id]) return view.cache[series.id];
+  const rows = view.axis.rows;
+  const out = new Array(rows.length);
+  let sum = 0;
+  for (let i = 0; i < rows.length; i++) {
+    if (rows[i].day) sum += historyDayNumber(series.get(rows[i].day));
+    out[i] = sum;
+  }
+  view.cache[series.id] = out;
   return out;
 }
 
-function renderHistoryRangeSelector(container) {
-  const row = createStatsElement('div', 'history-range-selector');
-  for (const [value,label] of [['7d','7D'],['30d','30D'],['all','All']]) {
-    const b = createStatsElement('button', `stats-subnav-button${statsDrawerState.historyRange === value ? ' is-selected' : ''}`, label);
-    b.type = 'button';
-    b.setAttribute?.('aria-pressed', statsDrawerState.historyRange === value ? 'true' : 'false');
-    b.addEventListener('click', () => { statsDrawerState.historyRange = value; renderStatsDrawer(); });
-    row.appendChild(b);
-  }
-  container.appendChild(row);
+function historyGraphClampWindow(win, n) {
+  const maxSpan = Math.max(1, n - 1);
+  const span = Math.min(maxSpan, Math.max(Math.min(HISTORY_GRAPH_MIN_SPAN, maxSpan), win[1] - win[0]));
+  const lo = Math.max(0, Math.min(n - 1 - span, win[0]));
+  return [lo, lo + span];
 }
 
-function historyMetricValue(day, metric) {
-  if (metric === 'distance') return Number(day.strokeDistanceCssPx) || 0;
-  if (metric === 'corners') return Number(day.cornerCount) || 0;
-  if (metric === 'straight-runs') return Number(day.directionRunCount) || 0;
-  return Number(day.strokeCount) || 0;
+function historyRangeWindow(range, n) {
+  const days = range === '7d' ? 7 : range === '30d' ? 30 : n;
+  return historyGraphClampWindow([n - days, n - 1], n);
 }
 
-function historyMonthKey(dayKey) {
-  return String(dayKey).slice(0, 7);
+function historyGraphWindow(view, key) {
+  const n = view.axis.rows.length;
+  const own = statsDrawerState.historyWindows && statsDrawerState.historyWindows[key];
+  return historyGraphClampWindow(own || historyRangeWindow(statsDrawerState.historyRange, n), n);
 }
 
-function historyWeekKey(dayKey) {
-  const d = historyDayDate(dayKey);
-  if (!d) return dayKey;
-  const start = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  start.setDate(start.getDate() - start.getDay());
-  const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
-  return `${HistoryStats.dayKeyFromMs(start.getTime())}–${HistoryStats.dayKeyFromMs(end.getTime())}`;
+function historyGraphSetWindow(view, key, win) {
+  statsDrawerState.historyWindows[key] = historyGraphClampWindow(win, view.axis.rows.length);
+  if (view.updateRange) view.updateRange();
 }
 
-function aggregateHistoryChartRows(entries, valueFn, aggregationMode) {
-  const raw = entries.map(([key, day]) => ({ key, value: Math.max(0, Number(valueFn(day)) || 0) }));
-  if (raw.length <= 60) return raw;
-
-  const useLatest = aggregationMode === 'latest';
-  const groupBy = raw.length <= 365 ? historyWeekKey : historyMonthKey;
-  const grouped = new Map();
-  for (const row of raw) {
-    const key = groupBy(row.key);
-    if (!grouped.has(key)) grouped.set(key, { key, value: 0 });
-    if (useLatest) grouped.get(key).value = row.value;
-    else grouped.get(key).value += row.value;
-  }
-  let rows = [...grouped.values()];
-
-  // Sparse activity spread over many years can still yield more than 90
-  // weekly columns. Fall back to monthly grouping rather than silently
-  // sampling/discarding observations.
-  if (rows.length > 90 && groupBy !== historyMonthKey) {
-    const monthly = new Map();
-    for (const row of raw) {
-      const key = historyMonthKey(row.key);
-      if (!monthly.has(key)) monthly.set(key, { key, value: 0 });
-      if (useLatest) monthly.get(key).value = row.value;
-      else monthly.get(key).value += row.value;
-    }
-    rows = [...monthly.values()];
-  }
-  return rows;
+function historyGraphDayLabel(row, withYear) {
+  const date = row.date;
+  return `${date.getDate()} ${HISTORY_MONTHS[date.getMonth()]}${withYear ? ` ${date.getFullYear()}` : ''}`;
 }
 
-function renderHistoryBars(container, entries, valueFn, formatter, aggregationMode = 'sum') {
-  const chart = createStatsElement('div', 'history-chart');
-  if (entries.length === 0) {
-    chart.appendChild(createStatsElement('div', 'variation-empty', 'No data yet'));
-    container.appendChild(chart);
+function historyGraphDraw(view, g) {
+  const list = g.getSeries();
+  const P = HISTORY_GRAPH_PAD;
+  const height = g.height;
+  const width = Math.max(240, Math.round(g.plot.clientWidth || 600));
+  g.hideHover();
+  if (!list.length) {
+    g.empty.hidden = false;
+    g.svg.style.display = 'none';
+    g.geo = null;
     return;
   }
-  const visible = aggregateHistoryChartRows(entries, valueFn, aggregationMode);
-  const visiblePeak = Math.max(...visible.map(row => row.value), 1);
-  for (const row of visible) {
-    const value = row.value;
-    const slot = createStatsElement('div', 'history-bar-slot');
-    const bar = createStatsElement('div', 'history-bar');
-    const fraction = value / visiblePeak;
-    bar.style.height = value > 0 ? `${Math.max(3, Math.round(62 * fraction))}px` : '1px';
-    const text = `${formatter ? formatter(value) : value.toLocaleString()} · ${row.key}`;
-    slot.setAttribute?.('aria-label', text);
-    slot.addEventListener('mouseenter', e => showVariationBarTooltip(text, e));
-    slot.addEventListener('mousemove', positionVariationBarTooltip);
-    slot.addEventListener('mouseleave', () => hideVariationBarTooltip());
-    slot.appendChild(bar); chart.appendChild(slot);
+  g.empty.hidden = true;
+  g.svg.style.display = '';
+  const plotW = width - P.left - P.right;
+  const plotH = height - P.top - P.bottom;
+  const rows = view.axis.rows;
+  const n = rows.length;
+  const win = historyGraphWindow(view, g.key);
+  const lo = win[0];
+  const hi = win[1];
+  const span = hi - lo;
+  const i0 = Math.max(0, Math.ceil(lo));
+  const i1 = Math.min(n - 1, Math.floor(hi));
+  let ymax = 0;
+  let ymin = Infinity;
+  let minRange = 0;
+  for (const s of list) {
+    const cum = historyGraphCumulative(view, s);
+    ymax = Math.max(ymax, cum[i1]);
+    ymin = Math.min(ymin, i0 > 0 ? cum[i0 - 1] : 0);
+    minRange = Math.max(minRange, s.minRange);
   }
-  container.appendChild(chart);
+  if (ymax - ymin < minRange) ymax = ymin + minRange;
+  const X = i => P.left + (i - lo) / span * plotW;
+  const Y = v => P.top + plotH - (v - ymin) / (ymax - ymin) * plotH;
+  const withYear = n > 300;
+  let svg = `<defs><clipPath id="hg-clip-${g.key}"><rect x="${P.left}" y="${P.top - 2}" width="${plotW}" height="${plotH + 4}"/></clipPath></defs>`;
+  for (let k = 0; k <= HISTORY_GRAPH_GRID_Y; k++) {
+    const v = ymin + (ymax - ymin) * k / HISTORY_GRAPH_GRID_Y;
+    const y = Y(v).toFixed(1);
+    svg += `<line class="${k === 0 ? 'hg-base' : 'hg-grid'}" x1="${P.left}" x2="${P.left + plotW}" y1="${y}" y2="${y}"/>`;
+    svg += `<text class="hg-tick" x="${P.left - 8}" y="${(Number(y) + 3).toFixed(1)}" text-anchor="end">${list[0].format(v, ymax)}</text>`;
+  }
+  for (let j = 0; j < HISTORY_GRAPH_GRID_X; j++) {
+    const idx = lo + span * j / (HISTORY_GRAPH_GRID_X - 1);
+    const row = rows[Math.max(0, Math.min(n - 1, Math.round(idx)))];
+    const x = X(idx).toFixed(1);
+    svg += `<line class="hg-grid" x1="${x}" x2="${x}" y1="${P.top}" y2="${P.top + plotH}"/>`;
+    const anchor = j === 0 ? 'start' : j === HISTORY_GRAPH_GRID_X - 1 ? 'end' : 'middle';
+    svg += `<text class="hg-tick" x="${x}" y="${height - 5}" text-anchor="${anchor}">${historyGraphDayLabel(row, withYear)}</text>`;
+  }
+  svg += `<g clip-path="url(#hg-clip-${g.key})">`;
+  const from = Math.max(0, Math.floor(lo) - 1);
+  const to = Math.min(n - 1, Math.ceil(hi) + 1);
+  const dots = i1 - i0 + 1 <= 120;
+  const dotRadius = i1 - i0 + 1 <= 31 ? 3 : i1 - i0 + 1 <= 60 ? 2 : 1.5;
+  const ends = [];
+  for (const s of list) {
+    const cum = historyGraphCumulative(view, s);
+    const points = [];
+    for (let i = from; i <= to; i++) points.push(`${X(i).toFixed(1)},${Y(cum[i]).toFixed(1)}`);
+    svg += `<polyline class="hg-line" fill="none" stroke="${s.color}" points="${points.join(' ')}"/>`;
+    if (dots) for (let i = i0; i <= i1; i++) svg += `<circle class="hg-dot" cx="${X(i).toFixed(1)}" cy="${Y(cum[i]).toFixed(1)}" r="${dotRadius}" fill="${s.color}"/>`;
+    ends.push({ y: Y(cum[i1]), text: s.format(cum[i1]), color: s.color });
+  }
+  svg += '</g>';
+  ends.sort((a, b) => a.y - b.y);
+  for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 14) ends[i].y = ends[i - 1].y + 14;
+  for (const e of ends) svg += `<text class="hg-end" x="${P.left + plotW + 6}" y="${(e.y + 3).toFixed(1)}" style="fill:${e.color}">${e.text}</text>`;
+  svg += '<g class="hg-hover"></g>';
+  g.svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  g.svg.innerHTML = svg;
+  g.geo = { width, plotW, plotH, lo, hi, span, i0, i1, X, Y, list, withYear };
 }
 
-function historyTotals(entries) {
-  const total = {strokeCount:0,strokeDistanceCssPx:0,cornerCount:0,directionRunCount:0,straightDistanceCssPx:0,shapeCounts:{Triangle:0,Square:0,Circle:0},relationships:0};
-  for (const [,day] of entries) {
-    total.strokeCount += Number(day.strokeCount)||0;
-    total.strokeDistanceCssPx += Number(day.strokeDistanceCssPx)||0;
-    total.cornerCount += Number(day.cornerCount)||0;
-    total.directionRunCount += Number(day.directionRunCount)||0;
-    total.straightDistanceCssPx += Number(day.straightDistanceCssPx)||0;
-    for (const shape of ShapeCounts.SHAPES) total.shapeCounts[shape] += Number(day.shapeCounts && day.shapeCounts[shape])||0;
-    total.relationships += Number(day.relationships && day.relationships.total)||0;
-  }
-  return total;
+function historyGraphPointerX(g, event) {
+  const rect = g.svg.getBoundingClientRect();
+  const scale = rect.width > 0 ? g.geo.width / rect.width : 1;
+  return (event.clientX - rect.left) * scale;
 }
 
-function renderHistoryOverview(container) {
-  renderHistoryRangeSelector(container);
-  const entries = historyEntriesForRange(statsDrawerState.historyRange);
-  const total = historyTotals(entries);
-  const totalCard = createStatsCard();
-  appendStatsTotal(totalCard, 'Strokes', total.strokeCount.toLocaleString());
-  appendStatsTotal(totalCard, 'Distance', formatStrokeDistance(total.strokeDistanceCssPx));
-  appendStatsTotal(totalCard, 'Corners', total.cornerCount.toLocaleString());
-  const linesRow = appendStatsTotal(totalCard, 'Lines', total.directionRunCount.toLocaleString());
-  linesRow.title = `Line distance ${formatStrokeDistance(total.straightDistanceCssPx)}`;
-  container.appendChild(totalCard);
-
-  const snap = historyStats.snapshot();
-  const section = createStatsSection('Timeline', `Since ${snap.startedDay}`);
-  section.title = 'Totals from before this date were not recorded.';
-  const selector = createStatsElement('div', 'history-metric-selector');
-  for (const [value,label] of [['strokes','Strokes'],['distance','Distance'],['corners','Corners'],['straight-runs','Lines']]) {
-    const b = createStatsElement('button', `stats-subnav-button${statsDrawerState.historyMetric===value?' is-selected':''}`, label);
-    b.type='button'; b.addEventListener('click',()=>{statsDrawerState.historyMetric=value;renderStatsDrawer();}); selector.appendChild(b);
+function historyGraphHover(view, g, event) {
+  const geo = g.geo;
+  if (!geo) return;
+  const P = HISTORY_GRAPH_PAD;
+  const rows = view.axis.rows;
+  const raw = geo.lo + (historyGraphPointerX(g, event) - P.left) / geo.plotW * geo.span;
+  const idx = Math.max(geo.i0, Math.min(geo.i1, Math.round(raw)));
+  const x = geo.X(idx);
+  let marks = `<line class="hg-cross" x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${P.top}" y2="${P.top + geo.plotH}"/>`;
+  clearStatsElement(g.tip);
+  g.tip.appendChild(createStatsElement('div', 'history-graph-tip-day', historyGraphDayLabel(rows[idx], true)));
+  for (const s of geo.list) {
+    const cum = historyGraphCumulative(view, s);
+    const gain = cum[idx] - (idx > 0 ? cum[idx - 1] : 0);
+    marks += `<circle class="hg-ring" cx="${x.toFixed(1)}" cy="${geo.Y(cum[idx]).toFixed(1)}" r="5" stroke="${s.color}"/>`;
+    const row = createStatsElement('div', 'history-graph-tip-row');
+    const dot = createStatsElement('span', 'history-graph-dot is-on');
+    dot.style.setProperty('--c', s.color);
+    row.appendChild(dot);
+    row.appendChild(createStatsElement('span', 'history-graph-tip-name', s.full));
+    row.appendChild(createStatsElement('strong', '', s.format(cum[idx])));
+    if (gain > 0) row.appendChild(createStatsElement('span', 'history-graph-tip-gain', `+${s.format(gain)}`));
+    g.tip.appendChild(row);
   }
-  section.appendChild(selector);
-  renderHistoryBars(section, entries, d => historyMetricValue(d, statsDrawerState.historyMetric), v => statsDrawerState.historyMetric==='distance' ? formatStrokeDistance(v) : Math.round(v).toLocaleString());
-  container.appendChild(section);
+  g.svg.querySelector('.hg-hover').innerHTML = marks;
+  g.tip.hidden = false;
+  const tipWidth = g.tip.offsetWidth || 160;
+  g.tip.style.left = `${Math.round(x > geo.width * 0.6 ? x - tipWidth - 12 : x + 12)}px`;
+  g.tip.style.top = `${P.top + 4}px`;
 }
 
-function renderHistoryShapes(container) {
-  renderHistoryRangeSelector(container);
-  const entries = historyEntriesForRange(statsDrawerState.historyRange);
-  const total = historyTotals(entries);
-  for (const shape of ShapeCounts.SHAPES) {
-    const section = createStatsSection(shapeDisplayName(shape), `${total.shapeCounts[shape].toLocaleString()} shapes`);
-    renderHistoryBars(section, entries, d => Number(d.shapeCounts && d.shapeCounts[shape])||0, v => `${Math.round(v).toLocaleString()} ${shapeDisplayName(shape).toLowerCase()}${v===1?'':'s'}`);
-    container.appendChild(section);
-  }
+function historyGraphWheel(view, g, event) {
+  event.preventDefault();
+  event.stopPropagation();
+  if (!g.geo) return;
+  const P = HISTORY_GRAPH_PAD;
+  const frac = Math.max(0, Math.min(1, (historyGraphPointerX(g, event) - P.left) / g.geo.plotW));
+  const win = historyGraphWindow(view, g.key);
+  const span = win[1] - win[0];
+  const nextSpan = span * (event.deltaY < 0 ? 0.87 : 1.15);
+  const anchor = win[0] + frac * span;
+  const lo = anchor - frac * nextSpan;
+  historyGraphSetWindow(view, g.key, [lo, lo + nextSpan]);
+  historyGraphDraw(view, g);
 }
 
-function latestHistoryCoverage(entries) {
-  for (let i=entries.length-1;i>=0;i--) {
-    const c = entries[i][1] && entries[i][1].coverageSnapshot;
-    if (c) return c;
-  }
-  return null;
+function historyGraphAttach(view, g) {
+  let drag = null;
+  g.plot.style.touchAction = 'none';
+  g.plot.addEventListener('wheel', e => historyGraphWheel(view, g, e), { passive: false });
+  g.plot.addEventListener('pointerdown', e => {
+    if (e.button !== 0 || !g.geo) return;
+    drag = { x: historyGraphPointerX(g, e), win: historyGraphWindow(view, g.key), id: e.pointerId };
+    g.plot.setPointerCapture?.(e.pointerId);
+    g.plot.classList.add('is-dragging');
+    g.hideHover();
+  });
+  g.plot.addEventListener('pointermove', e => {
+    if (!g.geo) return;
+    if (!drag) { historyGraphHover(view, g, e); return; }
+    const shift = (historyGraphPointerX(g, e) - drag.x) / g.geo.plotW * (drag.win[1] - drag.win[0]);
+    historyGraphSetWindow(view, g.key, [drag.win[0] - shift, drag.win[1] - shift]);
+    historyGraphDraw(view, g);
+  });
+  const end = () => { drag = null; g.plot.classList.remove('is-dragging'); };
+  g.plot.addEventListener('pointerup', end);
+  g.plot.addEventListener('pointercancel', end);
+  g.plot.addEventListener('pointerleave', () => { if (!drag) g.hideHover(); });
 }
 
-function renderHistoryCoverage(container) {
-  renderHistoryRangeSelector(container);
-  const entries = historyEntriesForRange(statsDrawerState.historyRange);
-  const latest = latestHistoryCoverage(entries);
-  const global = createStatsSection('Latest coverage', '');
-  const grid = createStatsElement('div','coverage-summary stats-overview-grid');
-  appendCoverageRow(grid,'Line direction', latest && latest.direction ? formatCoveragePercent(latest.direction.percent) : 'No data yet');
-  appendCoverageRow(grid,'Corner angles', latest && latest.angles ? formatCoveragePercent(latest.angles.percent) : 'No data yet');
-  global.appendChild(grid); container.appendChild(global);
-
-  const selector = createStatsElement('div','stats-map-modes');
-  for (const shape of ShapeCounts.SHAPES) {
-    const b=createStatsElement('button',`stats-subnav-button${statsDrawerState.historyShape===shape?' is-selected':''}`,shapeDisplayName(shape)); b.type='button';
-    b.addEventListener('click',()=>{statsDrawerState.historyShape=shape;renderStatsDrawer();}); selector.appendChild(b);
-  }
-  const shape = statsDrawerState.historyShape;
-  const shapeCov = latest && latest.shapes ? latest.shapes[shape] : null;
-  const section = createStatsSection(shapeDisplayName(shape), '');
-  section.appendChild(selector);
-  const sg=createStatsElement('div','coverage-summary stats-overview-grid');
-  appendCoverageRow(sg,'Size',shapeCov?formatCoveragePercent(shapeCov.sizeSpanPercent):'No data yet');
-  appendCoverageRow(sg,'Rotation',shapeCov&&shapeCov.rotationPercent!==null?formatCoveragePercent(shapeCov.rotationPercent):'No data yet');
-  appendCoverageRow(sg,'Proportion',shapeCov?formatCoveragePercent(shapeCov.proportionSpanPercent):'No data yet');
-  appendCoverageRow(sg,'Overall',shapeCov?formatCoveragePercent(shapeCov.jointPercent):'No data yet');
-  section.appendChild(sg); container.appendChild(section);
-
-  const metricSelector=createStatsElement('div','history-metric-selector');
-  for(const [value,label] of [['direction','Lines'],['angles','Corners'],['size','Size'],['rotation','Rotation'],['proportion','Proportion'],['joint','Overall']]){
-    const b=createStatsElement('button',`stats-subnav-button${statsDrawerState.historyCoverageMetric===value?' is-selected':''}`,label);b.type='button';b.addEventListener('click',()=>{statsDrawerState.historyCoverageMetric=value;renderStatsDrawer();});metricSelector.appendChild(b);
-  }
-  const metric=statsDrawerState.historyCoverageMetric;
-  const trend=createStatsSection('Over time', metric==='direction'||metric==='angles'?'':shapeDisplayName(shape));
-  trend.appendChild(metricSelector);
-  renderHistoryBars(trend, entries, d=>{
-    const c=d.coverageSnapshot||{};
-    if(metric==='direction')return c.direction&&c.direction.percent||0;
-    if(metric==='angles')return c.angles&&c.angles.percent||0;
-    const sc=c.shapes&&c.shapes[shape]; if(!sc)return 0;
-    if(metric==='size')return sc.sizeSpanPercent||0;
-    if(metric==='rotation')return sc.rotationPercent||0;
-    if(metric==='proportion')return sc.proportionSpanPercent||0;
-    return sc.jointPercent||0;
-  },v=>`${Number(v.toFixed(1))}%`,'latest');
-  container.appendChild(trend);
+function historyGraphCard(view, key, title, getSeries) {
+  const section = createStatsSection(title, '');
+  const plot = createStatsElement('div', 'history-graph-plot');
+  const height = HISTORY_GRAPH_HEIGHTS[key];
+  plot.style.height = `${height}px`;
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'history-graph');
+  const empty = createStatsElement('div', 'variation-empty history-graph-empty', 'Pick a line below.');
+  empty.hidden = true;
+  const tip = createStatsElement('div', 'history-graph-tip');
+  tip.hidden = true;
+  plot.append(svg, empty, tip);
+  section.appendChild(plot);
+  const g = { key, height, plot, svg, empty, tip, getSeries, geo: null, summary: section.querySelector('.variation-range') };
+  g.hideHover = () => {
+    tip.hidden = true;
+    const hover = svg.querySelector('.hg-hover');
+    if (hover) hover.innerHTML = '';
+  };
+  historyGraphAttach(view, g);
+  view.graphs.push(g);
+  return { section, g };
 }
 
-function renderHistoryPrompts(container) {
-  renderHistoryRangeSelector(container);
-  const entries = historyEntriesForRange(statsDrawerState.historyRange);
-  const total = { shown:0, completed:0, skipped:0, stopped:0, completed2D:0, completed3D:0, visibleMs:0, drawingMs:0, forms:Object.fromEntries(FormPracticeStats.FORMS.map(form => [form, 0])) };
-  for (const [,day] of entries) {
-    const p = day.prompts || {};
-    for (const key of ['shown','completed','skipped','stopped','completed2D','completed3D','visibleMs','drawingMs']) total[key] += Number(p[key]) || 0;
-    for (const form of FormPracticeStats.FORMS) total.forms[form] += Number(day.forms && day.forms[form]) || 0;
+function historyGraphSummary(g) {
+  const list = g.getSeries();
+  if (g.summary) g.summary.textContent = list.length === 0 ? '' : list.length === 1 ? list[0].full : `${list.length} lines, one shared scale`;
+}
+
+function historyGraphPicker(view, g) {
+  const picker = createStatsElement('div', 'history-graph-picker');
+  const buttons = [];
+  const refresh = () => {
+    for (const [id, button] of buttons) {
+      const on = statsDrawerState.historyPicked.includes(id);
+      button.classList.toggle('is-on', on);
+      button.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  };
+  for (const groups of HISTORY_GROUP_COLUMNS) {
+    const column = createStatsElement('div', 'history-graph-pick-col');
+    for (const group of groups) {
+      const block = createStatsElement('div', 'history-graph-pick-group');
+      block.appendChild(createStatsElement('div', 'history-graph-pick-label', HISTORY_GROUP_LABELS[group]));
+      for (const s of HISTORY_COUNT_SERIES.filter(item => item.group === group)) {
+        const cum = historyGraphCumulative(view, s);
+        const button = createStatsElement('button', 'history-graph-pick');
+        button.type = 'button';
+        const dot = createStatsElement('span', 'history-graph-dot');
+        dot.style.setProperty('--c', s.color);
+        button.append(dot, createStatsElement('span', 'history-graph-pick-name', s.label), createStatsElement('span', 'history-graph-pick-total', formatHistoryCount(cum[cum.length - 1])));
+        button.addEventListener('click', () => {
+          const picked = statsDrawerState.historyPicked;
+          const at = picked.indexOf(s.id);
+          if (at >= 0) picked.splice(at, 1); else picked.push(s.id);
+          refresh();
+          historyGraphSummary(g);
+          historyGraphDraw(view, g);
+        });
+        buttons.push([s.id, button]);
+        block.appendChild(button);
+      }
+      column.appendChild(block);
+    }
+    picker.appendChild(column);
   }
-  const totalCard = createStatsCard();
-  appendStatsTotal(totalCard, 'Prompts shown', total.shown.toLocaleString());
-  const completedRow = appendStatsTotal(totalCard, 'Completed', total.completed.toLocaleString());
-  completedRow.title = `${total.completed2D.toLocaleString()} 2D · ${total.completed3D.toLocaleString()} 3D`;
-  appendStatsTotal(totalCard, 'Skipped', total.skipped.toLocaleString());
-  appendStatsTotal(totalCard, 'Stopped', total.stopped.toLocaleString());
-  appendStatsTotal(totalCard, 'Drawing time', `${trimFixed(total.drawingMs / 60000, total.drawingMs < 600000 ? 1 : 0)} min`);
-  container.appendChild(totalCard);
-  const section = createStatsSection('Shown per day', '');
-  renderHistoryBars(section, entries, d => Number(d.prompts && d.prompts.shown) || 0, v => `${Math.round(v).toLocaleString()} shown`);
-  container.appendChild(section);
-  const forms = createStatsSection('3D forms', 'Completed');
-  const grid = createStatsElement('div','stats-overview-grid');
-  appendCoverageRow(grid,'Boxes',total.forms.Box.toLocaleString());
-  appendCoverageRow(grid,'Triangular prisms',total.forms.TriangularPrism.toLocaleString());
-  appendCoverageRow(grid,'Cylinders',total.forms.Cylinder.toLocaleString());
-  appendCoverageRow(grid,'Pyramids',total.forms.Pyramid.toLocaleString());
-  appendCoverageRow(grid,'Cones',total.forms.Cone.toLocaleString());
-  appendCoverageRow(grid,'Spheres',total.forms.Sphere.toLocaleString());
-  forms.appendChild(grid); container.appendChild(forms);
+  refresh();
+  return picker;
+}
+
+let historyGraphObserver = null;
+let historyGraphActiveView = null;
+
+function watchHistoryGraphWidth(view) {
+  historyGraphActiveView = view;
+  if (typeof ResizeObserver !== 'function') return;
+  if (!historyGraphObserver) {
+    historyGraphObserver = new ResizeObserver(() => {
+      const active = historyGraphActiveView;
+      if (!active || !active.root.isConnected) return;
+      const width = active.root.clientWidth;
+      if (!width || width === active.lastWidth) return;
+      active.lastWidth = width;
+      active.graphs.forEach(g => historyGraphDraw(active, g));
+    });
+  }
+  historyGraphObserver.disconnect();
+  historyGraphObserver.observe(view.root);
 }
 
 function renderHistoryView(container) {
-  if (statsDrawerState.historyView === 'shapes') renderHistoryShapes(container);
-  else if (statsDrawerState.historyView === 'coverage') renderHistoryCoverage(container);
-  else if (statsDrawerState.historyView === 'prompts') renderHistoryPrompts(container);
-  else renderHistoryOverview(container);
+  const axis = historyGraphAxis();
+  if (!axis) { appendStatsEmpty(container, 'No data yet'); return; }
+  const view = { axis, cache: {}, graphs: [], root: container, lastWidth: 0, updateRange: null };
+
+  const top = createStatsElement('div', 'history-graph-top');
+  top.appendChild(createStatsElement('span', 'history-graph-hint', 'Scroll to zoom, drag to pan, hover for the values on a day.'));
+  const range = createStatsElement('div', 'history-graph-range');
+  const rangeButtons = [['7d', '7D'], ['30d', '30D'], ['all', 'All']].map(([value, label]) => {
+    const button = createStatsElement('button', 'history-graph-range-button', label);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      statsDrawerState.historyRange = value;
+      statsDrawerState.historyWindows = { counts: null, distance: null, time: null };
+      view.updateRange();
+      view.graphs.forEach(g => historyGraphDraw(view, g));
+    });
+    range.appendChild(button);
+    return [value, button];
+  });
+  view.updateRange = () => {
+    const w = statsDrawerState.historyWindows;
+    const free = !w.counts && !w.distance && !w.time;
+    for (const [value, button] of rangeButtons) {
+      const on = free && statsDrawerState.historyRange === value;
+      button.classList.toggle('is-selected', on);
+      button.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+  };
+  top.appendChild(range);
+  container.appendChild(top);
+
+  const counts = historyGraphCard(view, 'counts', 'Counts', () => HISTORY_COUNT_SERIES.filter(s => statsDrawerState.historyPicked.includes(s.id)));
+  counts.section.appendChild(historyGraphPicker(view, counts.g));
+  const distance = historyGraphCard(view, 'distance', 'Distance', () => [HISTORY_DISTANCE_SERIES]);
+  const time = historyGraphCard(view, 'time', 'Time on app', () => [HISTORY_TIME_SERIES]);
+  for (const card of [counts, distance, time]) container.appendChild(card.section);
+  view.updateRange();
+  view.graphs.forEach(g => { historyGraphSummary(g); historyGraphDraw(view, g); });
+  watchHistoryGraphWidth(view);
 }
 
 function relationshipPairLabel(key) { return String(key).split('|').map(shapeDisplayName).join(' + '); }

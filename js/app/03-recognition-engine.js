@@ -294,9 +294,7 @@ function applyRecognitionResults(results) {
       }
     }
 
-    updateShapeHUD();
     if (statsDrawerState.mode === 'history') renderStatsDrawer();
-    flashHUDItem(result.name);
   }
 }
 const recognitionEngine = createRecognitionEngine((results) => {

@@ -1,24 +1,10 @@
-// --- Shape HUD Logic ---
+// --- Shape names, distance format, stats modal state and the coverage snapshot ---
+// (The old HUD counts and practice rows are gone; the bottom box holds only the perspective panel.)
 
 // Display names for internal shape keys (the stored key stays `Square`).
 function shapeDisplayName(name) { return name === 'Square' ? 'Rectangle' : name; }
 
-function updateShapeHUD() {
-  const tEl = document.getElementById('count-triangle');
-  const sEl = document.getElementById('count-square');
-  const cEl = document.getElementById('count-circle');
-  const counts = shapeCountsStore.snapshot();
-  if (tEl) tEl.innerText = counts.Triangle;
-  if (sEl) sEl.innerText = counts.Square;
-  if (cEl) cEl.innerText = counts.Circle;
-}
-
 const CSS_PX_PER_METER = 96 / 0.0254;
-
-function formatLifetimeStrokeCount(value) {
-  const safe = Number.isInteger(value) && value >= 0 ? value : 0;
-  return safe.toLocaleString();
-}
 
 function trimFixed(value, decimals) {
   const rounded = Number(value.toFixed(decimals));
@@ -39,25 +25,14 @@ function formatStrokeDistance(cssPx) {
   return `${trimFixed(kilometers, kilometers < 100 ? 2 : 1)} km`;
 }
 
-function updatePracticeHUD() {
-  const strokeEl = document.getElementById('count-strokes');
-  const distanceEl = document.getElementById('count-distance');
-  const cornerEl = document.getElementById('count-corners');
-  if (strokeEl) strokeEl.innerText = formatLifetimeStrokeCount(practiceStats.getStrokeCount());
-  if (distanceEl) distanceEl.innerText = formatStrokeDistance(practiceStats.getStrokeDistanceCssPx());
-  if (cornerEl) cornerEl.innerText = formatLifetimeStrokeCount(practiceStats.getCornerCount());
-}
-
 const statsDrawerState = {
   mode: null,
   shape: null,
   shapeView: 'overview',
   mapModeByShape: Object.create(null),
-  historyView: 'overview',
   historyRange: '30d',
-  historyMetric: 'strokes',
-  historyShape: 'Triangle',
-  historyCoverageMetric: 'direction',
+  historyPicked: ['strokes'],
+  historyWindows: { counts: null, distance: null, time: null },
   relationshipView: 'overview',
   relationshipPair: null,
   pendingResetDomain: null,

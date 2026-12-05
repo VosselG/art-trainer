@@ -29,3 +29,12 @@ Open points
 - Should the guides be saved in the drawing's save or in the preferences record? A new storage key needs the backup code changed too (see the project overview, "Adding a persisted setting safely").
 - How do 3-point guides behave when the canvas is rotated?
 - Fisheye or curvilinear perspective: leave out until the straight kind works.
+
+Built so far (the perspective sandbox, js/app/26-perspective-guides.js; see docs/PROJECT_OVERVIEW.md, Perspective guides)
+- Guides: Off / 1 / 2 / 3 point, a horizon and vanishing points drawn as a web of faint lines under the strokes. They only guide, never snap. They pan, zoom and rotate with the canvas and are saved with the view (art-trainer-view), not in backups.
+- Edit points (key G) drags the points; Randomize moves only the current mode's points. Each mode keeps its own points.
+- A plain stroke count for each mode, in the preferences record. No "degrees off" number and no score.
+- Settings -> Guides: lines from each point and the guide strength.
+
+Still open from the list above
+- Perspective prompts, the perspective grid, stacked boxes and cylinders, the descriptive stats (lines toward each point, "where your lines would meet"), perspective rule wording, 4-point (fisheye) and 5-point guides, and rotating objects (a form prompt that turns after every completed trace until all its views have been drawn).

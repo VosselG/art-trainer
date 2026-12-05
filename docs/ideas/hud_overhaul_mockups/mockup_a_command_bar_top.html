@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>HUD mockup A: command bar on the top edge</title>
+<link rel="stylesheet" href="mockup_common.css">
+<style>
+/* Layout A only: the command bar, top centre, where the rule line is today. */
+.cmd { left: 380px; top: 24px; width: 680px; height: 12px; border-radius: 10px; border-color: transparent; opacity: var(--opacity-rest); }
+.cmd::after { left: 6px; right: 6px; top: 0; height: 1px; }
+.cmd-in { position: absolute; left: 0; top: 0; width: 678px; height: 46px; display: flex; align-items: center; gap: 2px; padding: 0 6px; opacity: 0; }
+.cb { height: 34px; padding: 0 10px; gap: 6px; flex: none; }
+.cb.rule { flex: 1; min-width: 0; }
+.cb.rule .rt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; font-weight: 400; }
+.cb.rule .rc { font-size: var(--font-md); font-weight: 600; }
+.cb-sep { width: 1px; height: 18px; margin: 0 4px; }
+#stage[data-cmd-open="1"] .cmd { height: 48px; opacity: 1; border-color: var(--panel-border); }
+#stage[data-cmd-open="1"] .cmd .cmd-in { opacity: 1; }
+#stage[data-cmd-open="1"] .cmd::after { opacity: 0; transition-delay: 0s; }
+.dock { top: 24px; }
+</style></head>
+<body data-layout="a">
+<div class="banner"><b>Mockup A: command bar on the top edge.</b> Dummy data, dummy file, not part of the app. 1440 by 900, built only from the design variables. Use the switches to see each state: nothing running, a prompt running with Trace off, a prompt running with Trace on, and a popover open. Click the bar's buttons too. When the mouse is away every panel rests as a 12px bar with its edge line; only the practice dock with Trace off stays open. The practice dock appears only while a prompt runs.</div>
+<div class="controls" id="controls"></div>
+<div class="caption" id="caption"></div>
+<div class="stage-wrap"><div class="stage" id="stage">
+  <div class="panel cmd" id="cmd"><div class="cmd-in">
+    <button class="cb" type="button" data-btn="prompts">
+      <svg class="ic"><use href="#i-prompts"/></svg><span>Prompts</span></button>
+    <button class="cb" type="button" data-btn="guides">
+      <svg class="ic"><use href="#i-guides"/></svg><span>Guides</span></button>
+    <span class="cb-sep"></span>
+    <button class="cb rule" type="button" data-btn="rule">
+      <svg class="ic"><use href="#i-rule"/></svg><span class="rt">Only start a line from the end of another line</span><b class="rc">128</b></button>
+    <span class="cb-sep"></span>
+    <button class="cb" type="button" data-btn="stats">
+      <svg class="ic"><use href="#i-stats"/></svg><span>Stats</span></button>
+    <button class="cb" type="button" data-btn="settings">
+      <svg class="ic"><use href="#i-settings"/></svg><span>Settings</span></button>
+    <button class="cb" type="button" data-btn="notes">
+      <svg class="ic"><use href="#i-notes"/></svg><span>Notes</span></button>
+  </div></div>
+</div></div>
+<div class="legend">
+  <b>What this layout answers.</b> <b>Open item B (layout):</b> the bar is a 48px-high, 680px-wide panel at top centre; popovers open under the button that opened them, 272px wide, 8px below the bar, and close when drawing starts, on Escape, or on a press outside. <b>C (rule line):</b> the Rule button carries the rule text and its stroke count as its label, so there is no separate rule line; the text is cut with an ellipsis when long and the full text is in the Rule popover. <b>D (Stop and Skip):</b> shown here as two small buttons in the practice dock; they could be keyboard only (N and B). <b>E (Trace):</b> no bar button; Trace stays on the running prompt card (left of Stop and Skip), as today, because it only matters while a prompt runs. <b>G (Notes):</b> shown as a button; remove it if you want the right-button hold to be the only way in.<br>
+  <b>Left out of the screen on purpose:</b> shape counts, Strokes, Distance and Corners (they live in Stats). <b>Not drawn:</b> the rotation reset (it appears above the zoom readout only while the canvas is turned), the storage warning, the stroke lock look (locked buttons would be dimmed in the bar and popovers), and F12 (hides every panel).
+</div>
+<script src="mockup_common.js"></script>
+</body></html>

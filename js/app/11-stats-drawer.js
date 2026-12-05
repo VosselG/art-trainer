@@ -1,16 +1,4 @@
 function updateStatsHudSelection() {
-  const strokeRow = document.getElementById('practice-row-strokes');
-  const cornerRow = document.getElementById('practice-row-corners');
-  const strokeSelected = statsDrawerState.mode === 'stroke-direction';
-  const cornerSelected = statsDrawerState.mode === 'corner-angles';
-  if (strokeRow) {
-    strokeRow.classList.toggle('is-selected', strokeSelected);
-    strokeRow.setAttribute?.('aria-pressed', strokeSelected ? 'true' : 'false');
-  }
-  if (cornerRow) {
-    cornerRow.classList.toggle('is-selected', cornerSelected);
-    cornerRow.setAttribute?.('aria-pressed', cornerSelected ? 'true' : 'false');
-  }
   const statsButton = document.getElementById('utility-stats');
   if (statsButton) {
     const statsOpen = !!statsDrawerState.mode;
@@ -45,7 +33,8 @@ function renderShortcutsView(container) {
       ['Draw (touch)', 'One finger'],
       ['Clear canvas', `${shortcutKeys('clearCanvas')} (no undo)`],
       ['Next prompt', shortcutKeys('nextPrompt')],
-      ['Stop prompt', shortcutKeys('stopPrompt')]
+      ['Stop prompt', shortcutKeys('stopPrompt')],
+      ['Toggle trace (while a prompt runs)', shortcutKeys('traceToggle')]
     ]],
     ['Move around', [
       ['Pan', `${shortcutKeys('pan')} + drag`],
@@ -59,6 +48,7 @@ function renderShortcutsView(container) {
     ]],
     ['Interface', [
       ['Hide or show interface', shortcutKeys('hideInterface')],
+      ['Edit guide points', shortcutKeys('editPerspective')],
       ['Write a note', 'Hold right button still'],
       ['Close a panel or note', 'Esc'],
       ['This list', shortcutKeys('shortcuts')],
@@ -81,7 +71,7 @@ function renderStatsDrawer() {
   if (typeof updateStatsRailSelection === 'function') updateStatsRailSelection();
   if (!statsDrawerState.mode) return;
   if (typeof openStatsModal === 'function') openStatsModal();
-  const viewKey = [statsDrawerState.mode, statsDrawerState.historyView].join('|');
+  const viewKey = statsDrawerState.mode;
   const keepScroll = viewKey === renderStatsDrawer.lastViewKey ? content.scrollTop : 0;
   renderStatsDrawer.lastViewKey = viewKey;
   clearStatsElement(content);
@@ -95,7 +85,6 @@ function renderStatsDrawer() {
   } else if (statsDrawerState.mode === 'corner-angles') {
     renderCornerAngleView(content);
   } else if (statsDrawerState.mode === 'history') {
-    renderHistorySubviewNavigation(subnav);
     renderHistoryView(content);
   } else if (statsDrawerState.mode === 'shortcuts') {
     content.classList.add('shortcuts-view');
@@ -136,20 +125,7 @@ function openUtilityStatsDrawer(mode) {
   renderStatsDrawer();
 }
 
-document.getElementById('practice-row-strokes')?.addEventListener('click', () => openPracticeStatsDrawer('stroke-direction'));
-document.getElementById('practice-row-corners')?.addEventListener('click', () => openPracticeStatsDrawer('corner-angles'));
 document.getElementById('utility-stats')?.addEventListener('click', () => openUtilityStatsDrawer('history'));
 
-function flashHUDItem(shapeName) {
-  const el = document.getElementById(`count-${shapeName.toLowerCase()}`);
-  if (el && el.parentElement) {
-    el.parentElement.classList.remove('hud-flash');
-    void el.parentElement.offsetWidth;
-    el.parentElement.classList.add('hud-flash');
-  }
-}
-
-window.addEventListener('DOMContentLoaded', () => { updateShapeHUD(); updatePracticeHUD(); initializePromptRandomizerUI(); });
-updateShapeHUD();
-updatePracticeHUD();
+window.addEventListener('DOMContentLoaded', () => { initializePromptRandomizerUI(); });
 

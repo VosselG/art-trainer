@@ -19,6 +19,7 @@
   --danger-surface: rgba(255, 85, 85, 0.12);
   --danger-surface-strong: rgba(255, 85, 85, 0.2);
   --danger-border: rgba(255, 85, 85, 0.3);
+  --notice: #FCCF22;
   /* Opacity levels */
   --opacity-secondary: 0.85;
   --opacity-muted: 0.6;
@@ -139,6 +140,50 @@ input, textarea, [contenteditable="true"] { -webkit-user-select: text; user-sele
   pointer-events: none;
   opacity: 0;
 }
+
+/* Perspective guides (js/app/26-perspective-guides.js): the guide layer sits under the strokes (same level as the trace guide, later in the page) and never receives input.
+   The handle layer is above the drawing and takes input only on the handles, and only while Edit points is on. F12 hides the handles, not the guides. */
+#perspective-guide-layer {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  pointer-events: none;
+}
+#perspective-guide-layer[hidden], #perspective-handle-layer[hidden] { display: none; }
+#perspective-handle-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+body.ui-hidden #perspective-handle-layer { display: none; }
+.perspective-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  background-color: var(--panel-bg-solid);
+  box-shadow: var(--shadow-panel);
+  color: var(--text-color);
+  font-size: var(--font-xs);
+  font-weight: 600;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+}
+.perspective-handle[hidden] { display: none; }
+.perspective-handle:hover, .perspective-handle.is-dragging { background-image: linear-gradient(var(--surface-2), var(--surface-2)); }
+.perspective-handle.is-dragging { cursor: grabbing; }
 
 #infinite-canvas.camera-preview-active {
   will-change: transform;
